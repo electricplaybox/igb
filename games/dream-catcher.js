@@ -82,7 +82,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 	const CUT_R = 0.3;            // how near another's tail to cut it
 	const CUT_SAFE = 1.2;         // seconds a cut tail can't be cut again
 	const BANK_R = 1.1;           // how near an hourglass to bank
-	const SEG = 0.36;             // the spacing of a tail
+	const SEG = 0.44;             // the spacing of a tail (room for each little cloud)
 	const DREAM = 10, SWEET = 30; // what a dream is worth, and a golden sweet dream
 	const SWEET_CHANCE = 0.12;
 	const DREAM_EVERY = 9;        // seconds between a cottage's dreams (on average)
@@ -157,6 +157,8 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 	const ROOFS = [0xc8553d, 0x3d6fb6, 0x7a4fa8, 0x3e8f6b, 0xd99a3a, 0xb84a7a];
 	const WALLS = [0xf3e6cc, 0xf2d4d0, 0xd6e2f0, 0xe8f0d4];
 	const DREAM_COLS = ['#d6b8ff', '#ffb8e0', '#9ee8ff', '#a8ffd0', '#ffd0a8', '#c0c8ff'];
+	const DREAM_EMOJI = ['🦄', '🍰', '🌈', '🐱', '🎈', '🍭', '🚀', '🐶', '🏰', '🍕', '🦋', '🐳', '🎠', '🧁', '🐰', '🍩', '🌻', '🐢'];
+	const SWEET_EMOJI = ['👑', '💖', '🌟'];
 	const PYJAMAS = [0x9ec5ff, 0xffb3c7, 0xb8f0c0, 0xfff0a0, 0xd0b0ff];
 	const SKIN = [0xf6d0b0, 0xe0a980, 0xb87a54, 0x8a5636, 0xffe0c8];
 
@@ -570,7 +572,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		const d = {
 			maze: m.idx, owner: -1, state: 'rise', t: now ? 9 : 0, catchable: !!now,
 			hx: s.x, hz: s.z, sx: h.x, sy: 1.4, sz: h.z, x: now ? s.x : h.x, y: now ? 0.5 : 1.4, z: now ? s.z : h.z,
-			value: sweet ? SWEET : DREAM, sweet, col: sweet ? '#ffe28a' : pick(DREAM_COLS), seed: Math.random() * 6,
+			value: sweet ? SWEET : DREAM, sweet, col: sweet ? '#ffe28a' : pick(DREAM_COLS), emoji: pick(sweet ? SWEET_EMOJI : DREAM_EMOJI), seed: Math.random() * 6,
 		};
 		d.mesh = makeDreamMesh(d);
 		scene.add(d.mesh);
@@ -1317,21 +1319,53 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		return h;
 	}
 
-	// a dream: a glowing heart in a soft bubble (in a tail, the bubble takes its catcher's colour)
+		// a dream: a little puffy cloud with something dreamt in it (an emoji), facing
+	// whichever wall is looking, over a soft glow (in a tail, the glow takes its catcher's colour)
+	const cloudTex = {};
+	function cloudTexture(emoji, hex) {
+		const key = emoji + hex;
+		if (cloudTex[key]) return cloudTex[key];
+		const tint = new THREE.Color(hex);
+		const fill = '#' + new THREE.Color(1, 1, 1).lerp(tint, 0.35).getHexString();
+		const edge = '#' + tint.clone().multiplyScalar(0.62).getHexString();
+		const shade = '#' + new THREE.Color(1, 1, 1).lerp(tint, 0.6).getHexString();
+		const tex = canvasTexture(256, 200, function (c, w, h) {
+			c.clearRect(0, 0, w, h);
+			const puffs = [[128, 108, 62], [72, 120, 44], [186, 118, 46], [100, 80, 42], [158, 76, 44], [128, 138, 52], [44, 136, 28], [214, 134, 28]];
+			const shape = (grow) => { c.beginPath(); for (const [x, y, r] of puffs) { c.moveTo(x + r + grow, y); c.arc(x, y, r + grow, 0, Math.PI * 2); } };
+			c.fillStyle = edge;
+			shape(7); c.fill();
+			c.fillStyle = shade;
+			shape(0); c.fill();
+			// lit from above: the top of each puff paler
+			c.save();
+			shape(0); c.clip();
+			c.fillStyle = fill;
+			for (const [x, y, r] of puffs) { c.beginPath(); c.arc(x - r * 0.12, y - r * 0.16, r * 0.88, 0, Math.PI * 2); c.fill(); }
+			c.restore();
+			c.font = '84px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+			c.textAlign = 'center';
+			c.textBaseline = 'middle';
+			c.fillText(emoji, 128, 112);
+		});
+		cloudTex[key] = tex;
+		return tex;
+	}
 	function makeDreamMesh(d) {
 		const g = new THREE.Group();
 		const col = new THREE.Color(d.col);
-		const core = new THREE.Mesh(GEO.dream, new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(2.2) }));
-		const bubble = new THREE.Mesh(GEO.bubble, new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(0.5), transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
-		const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.soft, color: col.clone().multiplyScalar(1.1), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-		halo.scale.setScalar(d.sweet ? 0.9 : 0.65);
-		g.add(halo, bubble, core);
-		if (d.sweet) g.scale.setScalar(1.3);
+		const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.soft, color: col.clone().multiplyScalar(0.9), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+		halo.scale.setScalar(0.85);
+		const cloud = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTexture(d.emoji, d.col), transparent: true, depthWrite: false }));
+		cloud.scale.set(0.62, 0.62 * 200 / 256, 1);
+		cloud.renderOrder = 4;
+		halo.renderOrder = 3;
+		g.add(halo, cloud);
 		const sh = new THREE.Mesh(GEO.shadow, MAT.shadow);
-		sh.scale.setScalar(0.3);
-		g.userData = { core, bubble, halo, col, shadow: sh };
+		sh.scale.setScalar(0.38);
+		g.userData = { cloud, halo, col, shadow: sh };
 		scene.add(sh);
-		g.userData.dispose = () => scene.remove(sh);
+		g.userData.dispose = () => { scene.remove(sh); cloud.material.dispose(); halo.material.dispose(); };
 		return g;
 	}
 
@@ -1678,9 +1712,10 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 			d.mesh.scale.setScalar(Math.max(0.001, s));
 			d.mesh.position.set(mazes[d.maze].cx + d.x, d.y, d.z);
 			const owned = d.owner >= 0;
-			u.halo.material.color.copy(owned ? tmpC.set(colour(d.owner)) : u.col).multiplyScalar((owned ? 1.4 : 1.1) * pop);
-			u.bubble.material.color.copy(owned ? tmpC.set(colour(d.owner)) : u.col).multiplyScalar(0.5 * pop);
-			u.core.material.color.copy(u.col).multiplyScalar(2.2 * pop);
+			u.halo.material.color.copy(owned ? tmpC.set(colour(d.owner)) : u.col).multiplyScalar((owned ? 1.6 : 0.9) * pop);
+			u.halo.scale.setScalar(owned ? 1.05 : 0.85);
+			u.cloud.material.opacity = pop;
+			u.cloud.material.rotation = Math.sin(rt * 1.5 + d.seed) * 0.08;   // (a gentle rock as it drifts)
 			u.shadow.position.set(mazes[d.maze].cx + d.x, 0.015, d.z);
 			u.shadow.visible = d.state !== 'pop' && d.state !== 'bank';
 		}
