@@ -774,45 +774,82 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 	TEX.grassSide.wrapS = THREE.RepeatWrapping;
 	TEX.grassSide.repeat.set(6, 1);
 
-	// a village's ground: grass, with cobbled lanes wherever you can walk
+	// a village's ground: grass on a faint grid, and one paving stone a square wherever you can walk (the grid the map is laid out on)
 	function groundTexture(m) {
-		return canvasTexture(1024, 1024, function (c, w) {
-			noiseFill(c, w, w, '#3f7a3a', 0.25, 30000, 17 + m.idx);
+		return canvasTexture(2048, 2048, function (c, w) {
+			noiseFill(c, w, w, '#3f7a3a', 0.25, 90000, 17 + m.idx);
 			const s = w / N;
 			let k = 7 + m.idx * 101;
 			const rnd = () => ((k = (k * 1103515245 + 12345) >>> 0) / 4294967296);
+			// the grid, faint over the grass, so every square of the floor reads
+			c.strokeStyle = 'rgba(10,30,10,0.22)';
+			c.lineWidth = 3;
+			for (let i = 0; i <= N; i++) {
+				c.beginPath(); c.moveTo(i * s, 0); c.lineTo(i * s, w); c.stroke();
+				c.beginPath(); c.moveTo(0, i * s); c.lineTo(w, i * s); c.stroke();
+			}
+			// a paving stone on every square you can walk on: one stone a square, set in dark mortar
+			const lane = (ch) => ' LBbGg'.includes(ch);
+			for (let r = 0; r < N; r++) for (let q = 0; q < N; q++) {
+				if (!lane(m.rows[r][q])) continue;
+				c.fillStyle = '#4a4238';
+				c.fillRect(q * s, r * s, s, s);
+			}
+			const round = (x, y, ww, hh, rr) => {
+				c.beginPath();
+				c.moveTo(x + rr, y); c.lineTo(x + ww - rr, y); c.quadraticCurveTo(x + ww, y, x + ww, y + rr);
+				c.lineTo(x + ww, y + hh - rr); c.quadraticCurveTo(x + ww, y + hh, x + ww - rr, y + hh);
+				c.lineTo(x + rr, y + hh); c.quadraticCurveTo(x, y + hh, x, y + hh - rr);
+				c.lineTo(x, y + rr); c.quadraticCurveTo(x, y, x + rr, y);
+				c.closePath();
+			};
 			for (let r = 0; r < N; r++) for (let q = 0; q < N; q++) {
 				const ch = m.rows[r][q];
-				if (ch === ' ' || ch === 'L' || ch === 'B' || ch === 'b' || ch === 'G' || ch === 'g') {
-					c.fillStyle = '#b8ab94';
-					c.fillRect(q * s - 2, r * s - 2, s + 4, s + 4);
+				if (!lane(ch)) continue;
+				const g = s * 0.055, x = q * s + g, y = r * s + g, ss = s - g * 2, rr = s * 0.13;
+				const plaza = ch === 'G' || ch === 'g', landing = ch === 'B';
+				const v = (rnd() - 0.5) * 22;
+				const base = plaza ? [222, 212, 190] : landing ? [196, 184, 222] : [188, 176, 152];
+				c.fillStyle = `rgb(${base[0] + v | 0},${base[1] + v | 0},${base[2] + v * 0.8 | 0})`;
+				round(x, y, ss, ss, rr);
+				c.fill();
+				// lit from the top left: a pale edge there, a dark one bottom right
+				c.save();
+				round(x, y, ss, ss, rr);
+				c.clip();
+				c.lineWidth = s * 0.07;
+				c.strokeStyle = 'rgba(255,250,235,0.35)';
+				c.beginPath(); c.moveTo(x, y + ss); c.lineTo(x, y); c.lineTo(x + ss, y); c.stroke();
+				c.strokeStyle = 'rgba(40,30,20,0.4)';
+				c.beginPath(); c.moveTo(x + ss, y); c.lineTo(x + ss, y + ss); c.lineTo(x, y + ss); c.stroke();
+				// speckles and a hairline crack or two
+				for (let i = 0; i < 26; i++) {
+					c.fillStyle = `rgba(${rnd() > 0.5 ? '255,250,235' : '60,50,40'},${0.08 + rnd() * 0.12})`;
+					c.fillRect(x + rnd() * ss, y + rnd() * ss, 2 + rnd() * 3, 2 + rnd() * 3);
 				}
-			}
-			// the cobbles
-			for (let r = 0; r < N; r++) for (let q = 0; q < N; q++) {
-				const ch = m.rows[r][q];
-				if (!(ch === ' ' || ch === 'L' || ch === 'B' || ch === 'b' || ch === 'G' || ch === 'g')) continue;
-				for (let i = 0; i < 9; i++) {
-					const x = q * s + rnd() * s, y = r * s + rnd() * s, rr = 6 + rnd() * 8;
-					c.fillStyle = `rgba(${rnd() > 0.5 ? '255,250,235' : '70,60,50'},${0.12 + rnd() * 0.15})`;
-					c.beginPath(); c.ellipse(x, y, rr, rr * 0.8, rnd() * 3, 0, Math.PI * 2); c.fill();
+				if (rnd() < 0.35) {
+					c.strokeStyle = 'rgba(50,40,30,0.35)';
+					c.lineWidth = 1.5;
+					let cx = x + rnd() * ss, cy = y + rnd() * ss;
+					c.beginPath(); c.moveTo(cx, cy);
+					for (let j = 0; j < 4; j++) { cx += (rnd() - 0.5) * s * 0.3; cy += (rnd() - 0.5) * s * 0.3; c.lineTo(cx, cy); }
+					c.stroke();
 				}
+				c.restore();
 			}
-			// the hourglass plazas: a ring of pale stone
+			// the hourglass plazas: a carved ring across their four stones
 			for (const h of m.hgCells) {
 				const x = (h.c + 1) * s, y = (h.r + 1) * s;
-				c.fillStyle = '#d8cdb8';
-				c.beginPath(); c.arc(x, y, s * 1.25, 0, Math.PI * 2); c.fill();
-				c.strokeStyle = '#8a7a6a';
-				c.lineWidth = 5;
-				for (const rr of [s * 0.8, s * 1.2]) { c.beginPath(); c.arc(x, y, rr, 0, Math.PI * 2); c.stroke(); }
+				c.strokeStyle = 'rgba(110,95,80,0.8)';
+				c.lineWidth = 6;
+				c.beginPath(); c.arc(x, y, s * 0.8, 0, Math.PI * 2); c.stroke();
 			}
 			// flower beds
 			for (let r = 0; r < N; r++) for (let q = 0; q < N; q++) {
 				if (m.rows[r][q] !== ',') continue;
 				for (let i = 0; i < 14; i++) {
 					c.fillStyle = pick(['#ffb8e0', '#fff1a0', '#d6b8ff', '#ffffff', '#ff8a8a']);
-					c.beginPath(); c.arc(q * s + 8 + rnd() * (s - 16), r * s + 8 + rnd() * (s - 16), 4 + rnd() * 3, 0, Math.PI * 2); c.fill();
+					c.beginPath(); c.arc(q * s + s / 8 + rnd() * s * 0.75, r * s + s / 8 + rnd() * s * 0.75, (4 + rnd() * 3) * s / 64, 0, Math.PI * 2); c.fill();
 				}
 			}
 		});
