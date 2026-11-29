@@ -782,8 +782,8 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 			let k = 7 + m.idx * 101;
 			const rnd = () => ((k = (k * 1103515245 + 12345) >>> 0) / 4294967296);
 			// the grid, faint over the grass, so every square of the floor reads
-			c.strokeStyle = 'rgba(10,30,10,0.22)';
-			c.lineWidth = 3;
+			c.strokeStyle = 'rgba(10,30,10,0.08)';
+			c.lineWidth = 2;
 			for (let i = 0; i <= N; i++) {
 				c.beginPath(); c.moveTo(i * s, 0); c.lineTo(i * s, w); c.stroke();
 				c.beginPath(); c.moveTo(0, i * s); c.lineTo(w, i * s); c.stroke();
@@ -792,7 +792,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 			const lane = (ch) => ' LBbGg'.includes(ch);
 			for (let r = 0; r < N; r++) for (let q = 0; q < N; q++) {
 				if (!lane(m.rows[r][q])) continue;
-				c.fillStyle = '#4a4238';
+				c.fillStyle = '#c4ad86';   // (sandy joints, barely darker than the stones)
 				c.fillRect(q * s, r * s, s, s);
 			}
 			const round = (x, y, ww, hh, rr) => {
@@ -806,10 +806,10 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 			for (let r = 0; r < N; r++) for (let q = 0; q < N; q++) {
 				const ch = m.rows[r][q];
 				if (!lane(ch)) continue;
-				const g = s * 0.055, x = q * s + g, y = r * s + g, ss = s - g * 2, rr = s * 0.13;
+				const g = s * 0.03, x = q * s + g, y = r * s + g, ss = s - g * 2, rr = s * 0.13;
 				const plaza = ch === 'G' || ch === 'g', landing = ch === 'B';
-				const v = (rnd() - 0.5) * 22;
-				const base = plaza ? [222, 212, 190] : landing ? [196, 184, 222] : [188, 176, 152];
+				const v = (rnd() - 0.5) * 8;
+				const base = plaza ? [228, 210, 172] : landing ? [214, 196, 200] : [216, 196, 156];
 				c.fillStyle = `rgb(${base[0] + v | 0},${base[1] + v | 0},${base[2] + v * 0.8 | 0})`;
 				round(x, y, ss, ss, rr);
 				c.fill();
@@ -817,18 +817,19 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 				c.save();
 				round(x, y, ss, ss, rr);
 				c.clip();
-				c.lineWidth = s * 0.07;
-				c.strokeStyle = 'rgba(255,250,235,0.35)';
+				c.lineWidth = s * 0.05;
+				c.strokeStyle = 'rgba(255,245,220,0.12)';
 				c.beginPath(); c.moveTo(x, y + ss); c.lineTo(x, y); c.lineTo(x + ss, y); c.stroke();
-				c.strokeStyle = 'rgba(40,30,20,0.4)';
+				c.strokeStyle = 'rgba(120,90,50,0.12)';
 				c.beginPath(); c.moveTo(x + ss, y); c.lineTo(x + ss, y + ss); c.lineTo(x, y + ss); c.stroke();
 				// speckles and a hairline crack or two
-				for (let i = 0; i < 26; i++) {
-					c.fillStyle = `rgba(${rnd() > 0.5 ? '255,250,235' : '60,50,40'},${0.08 + rnd() * 0.12})`;
-					c.fillRect(x + rnd() * ss, y + rnd() * ss, 2 + rnd() * 3, 2 + rnd() * 3);
+				// sand grains
+				for (let i = 0; i < 60; i++) {
+					c.fillStyle = `rgba(${rnd() > 0.5 ? '255,240,210' : '150,115,70'},${0.05 + rnd() * 0.07})`;
+					c.fillRect(x + rnd() * ss, y + rnd() * ss, 1.5 + rnd() * 2, 1.5 + rnd() * 2);
 				}
-				if (rnd() < 0.35) {
-					c.strokeStyle = 'rgba(50,40,30,0.35)';
+				if (rnd() < 0.1) {
+					c.strokeStyle = 'rgba(120,90,50,0.15)';
 					c.lineWidth = 1.5;
 					let cx = x + rnd() * ss, cy = y + rnd() * ss;
 					c.beginPath(); c.moveTo(cx, cy);
@@ -840,8 +841,8 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 			// the hourglass plazas: a carved ring across their four stones
 			for (const h of m.hgCells) {
 				const x = (h.c + 1) * s, y = (h.r + 1) * s;
-				c.strokeStyle = 'rgba(110,95,80,0.8)';
-				c.lineWidth = 6;
+				c.strokeStyle = 'rgba(150,120,80,0.35)';
+				c.lineWidth = 5;
 				c.beginPath(); c.arc(x, y, s * 0.8, 0, Math.PI * 2); c.stroke();
 			}
 			// flower beds
