@@ -247,7 +247,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		{
 			id: 'intro',
 			length: 5.5,
-			enter() { phase = 'intro'; resetRound(true); },
+			enter() { phase = 'intro'; resetRound(true); popUp(); },
 			update(dt) { tick(dt); },
 			draw(ctx, bt) {
 				show.onWalls(ctx, function (c) {
@@ -323,6 +323,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 			buildCatcher(i);
 		}
 		seedDreams();
+		popUp();
 		show.go('title');
 	}
 
@@ -768,10 +769,13 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		for (let x = 0; x <= w; x += 32) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, w); c.stroke(); }
 	});
 	TEX.planks.wrapS = TEX.planks.wrapT = THREE.RepeatWrapping;
+	// the island's sides: the edges of a stack of pages (it's a pop-up book)
 	TEX.grassSide = canvasTexture(256, 64, function (c, w, h) {
-		noiseFill(c, w, h, '#4a3420', 0.3, 2000, 13);
+		c.fillStyle = '#efe5cf';
+		c.fillRect(0, 0, w, h);
+		for (let y = 3; y < h; y += 3) { c.fillStyle = y % 6 ? 'rgba(120,95,60,0.18)' : 'rgba(255,255,255,0.5)'; c.fillRect(0, y, w, 1); }
 		c.fillStyle = '#3f7a3a';
-		c.fillRect(0, 0, w, 14);
+		c.fillRect(0, 0, w, 5);
 	});
 	TEX.grassSide.wrapS = THREE.RepeatWrapping;
 	TEX.grassSide.repeat.set(6, 1);
@@ -846,6 +850,11 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 				c.strokeStyle = 'rgba(150,120,80,0.35)';
 				c.lineWidth = 5;
 				c.beginPath(); c.arc(x, y, s * 0.8, 0, Math.PI * 2); c.stroke();
+			}
+			// the page it's printed on: paper fibres over everything
+			for (let i = 0; i < 60000; i++) {
+				c.fillStyle = rnd() < 0.5 ? 'rgba(255,250,235,0.07)' : 'rgba(70,50,20,0.05)';
+				c.fillRect(rnd() * w, rnd() * w, 2 + rnd() * 6, 1.5);
 			}
 			// flower beds
 			for (let r = 0; r < N; r++) for (let q = 0; q < N; q++) {
@@ -925,6 +934,186 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 	lake.position.y = -0.45;
 	scene.add(lake);
 
+	/* the pop-up book: everything standing in the villages is a paper cutout,
+	   a white paper edge round it, standing on a hinge at its foot, leaning
+	   back a little, turned to face its own wall. When a village appears they
+	   all lie flat, then fold up, one after another, with a springy overshoot. */
+
+	const LEAN = 0.38;                                   // how far back every cutout leans (radians)
+	const FACE = [Math.PI / 2, 0, -Math.PI / 2];         // turn a cutout by this to face village m's camera
+	const NEAR = [[1, 0], [0, 1], [-1, 0]];              // toward village m's camera, in its own x, z
+	const PAPER = '#fbf5e6';
+	const pops = [];                                     // { pivot, delay }: the cutouts that fold up
+	let popAt = -99;                                     // when the villages last began to pop up (rt)
+	const backOut = (k) => { k = clamp(k, 0, 1); const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); };
+	const hinge = (delay) => {
+		const k = (rt - popAt - delay) / 0.55;
+		return k <= 0 ? -Math.PI / 2 + 0.02 : lerp(-Math.PI / 2 + 0.02, -LEAN, backOut(k));
+	};
+	function popUp() { popAt = rt; show.fx('whoosh', 0.35, 0.8); }
+
+	// a picture cut out of paper: draw(ctx, w, h) paints it (leave `edge` px clear round it),
+	// then a white paper border is laid round its outline, with a faint shadow line outside that
+	function paperTex(pw, ph, draw, edge = 9) {
+		const mk = () => { const k = document.createElement('canvas'); k.width = pw; k.height = ph; return k; };
+		const art = mk(), sil = mk(), dim = mk();
+		draw(art.getContext('2d'), pw, ph);
+		for (const [cv, fill] of [[sil, PAPER], [dim, 'rgba(60,40,20,0.45)']]) {
+			const x = cv.getContext('2d');
+			x.drawImage(art, 0, 0);
+			x.globalCompositeOperation = 'source-in';
+			x.fillStyle = fill;
+			x.fillRect(0, 0, pw, ph);
+		}
+		return canvasTexture(pw, ph, function (c) {
+			c.clearRect(0, 0, pw, ph);
+			for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; c.drawImage(dim, Math.cos(a) * (edge + 2), Math.sin(a) * (edge + 2)); }
+			for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; c.drawImage(sil, Math.cos(a) * edge, Math.sin(a) * edge); }
+			c.drawImage(art, 0, 0);
+			// paper fibres over it all
+			c.globalCompositeOperation = 'source-atop';
+			for (let i = 0; i < pw * ph / 220; i++) {
+				c.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(80,60,30,0.05)';
+				c.fillRect(Math.random() * pw, Math.random() * ph, 1 + Math.random() * 3, 1);
+			}
+		});
+	}
+	function cutoutMesh(tex, w, h, extra = {}) {
+		const mat = new THREE.MeshStandardMaterial(Object.assign({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.95 }, extra));
+		const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h).translate(0, h / 2, 0), mat);
+		mesh.castShadow = true;
+		return mesh;
+	}
+	// stand a cutout up at (x, z) in a village, facing its wall, on a hinge that folds up
+	// (turn: the parent's own turn, for a cutout on something already turned, like a bridge)
+	function standee(parent, x, z, maze, obj, delay, turn = 0) {
+		const face = new THREE.Group();
+		face.position.set(x, 0, z);
+		face.rotation.y = FACE[maze] - turn;
+		const pivot = new THREE.Group();
+		pivot.rotation.x = -LEAN;
+		pivot.add(obj);
+		face.add(pivot);
+		parent.add(face);
+		if (delay !== null) pops.push({ pivot, delay });
+		return { face, pivot };
+	}
+	const popDelay = (x, z) => 0.1 + Math.hypot(x, z) / HALF * 0.5 + Math.random() * 0.12;
+
+	// the pictures
+	const ink = (c, w) => { c.strokeStyle = INK; c.lineWidth = w; c.lineJoin = 'round'; c.lineCap = 'round'; };
+	function cottageArt(wallCol, roofCol, lit) {
+		return function (c, w, h) {
+			const L = 30, R = w - 30, T = 30, B = h - 14, eave = T + (B - T) * 0.48;
+			const wall = '#' + new THREE.Color(wallCol).getHexString(), roof = '#' + new THREE.Color(roofCol).getHexString();
+			if (!lit) {
+				// the chimney, the roof, the walls
+				ink(c, 6);
+				c.fillStyle = '#8a5a4a';
+				c.fillRect(R - 78, T + 4, 30, 70); c.strokeRect(R - 78, T + 4, 30, 70);
+				c.fillStyle = roof;
+				c.beginPath(); c.moveTo(L - 4, eave + 6); c.lineTo(w / 2, T); c.lineTo(R + 4, eave + 6); c.closePath(); c.fill(); c.stroke();
+				c.strokeStyle = 'rgba(0,0,0,0.22)'; c.lineWidth = 3;
+				for (let k = 1; k < 5; k++) { const y = T + (eave - T) * k / 5; const half = (y - T) / (eave - T) * (R - L) / 2; c.beginPath(); c.moveTo(w / 2 - half + 8, y); c.lineTo(w / 2 + half - 8, y); c.stroke(); }
+				ink(c, 6);
+				c.fillStyle = wall;
+				c.fillRect(L + 14, eave, R - L - 28, B - eave); c.strokeRect(L + 14, eave, R - L - 28, B - eave);
+				// the door, in the middle
+				c.fillStyle = '#6a3a22';
+				const dw = 46, dh = (B - eave) * 0.62;
+				c.beginPath(); c.moveTo(w / 2 - dw / 2, B); c.lineTo(w / 2 - dw / 2, B - dh + dw / 2); c.arc(w / 2, B - dh + dw / 2, dw / 2, Math.PI, 0); c.lineTo(w / 2 + dw / 2, B); c.closePath(); c.fill(); c.stroke();
+				c.fillStyle = '#ffd36a'; c.beginPath(); c.arc(w / 2 + dw / 4, B - dh / 2.4, 4, 0, Math.PI * 2); c.fill();
+			}
+			// the windows (dark glass, or, for the lit layer, warm light)
+			const ww = 50, wh = 46, wy = eave + (B - eave) * 0.22;
+			for (const wx of [L + 44, R - 44 - ww]) {
+				if (lit) {
+					const g = c.createRadialGradient(wx + ww / 2, wy + wh / 2, 4, wx + ww / 2, wy + wh / 2, ww);
+					g.addColorStop(0, 'rgba(255,230,150,1)'); g.addColorStop(0.55, 'rgba(255,190,90,0.9)'); g.addColorStop(1, 'rgba(255,170,60,0)');
+					c.fillStyle = g; c.fillRect(wx - ww / 2, wy - wh / 2, ww * 2, wh * 2);
+				} else {
+					ink(c, 5);
+					c.fillStyle = '#2a3354';
+					c.fillRect(wx, wy, ww, wh); c.strokeRect(wx, wy, ww, wh);
+					c.beginPath(); c.moveTo(wx + ww / 2, wy); c.lineTo(wx + ww / 2, wy + wh); c.moveTo(wx, wy + wh / 2); c.lineTo(wx + ww, wy + wh / 2); c.stroke();
+				}
+			}
+		};
+	}
+	function villagerArt(pj, skin, up) {
+		return function (c, w, h) {
+			const x = w / 2, foot = h - 14;
+			const pjs = '#' + new THREE.Color(pj).getHexString(), sk = '#' + new THREE.Color(skin).getHexString();
+			// arms (down, or stretched up over the head)
+			ink(c, 22);
+			c.beginPath();
+			if (up) { c.moveTo(x - 22, foot - 74); c.lineTo(x - 34, foot - 134); c.moveTo(x + 22, foot - 74); c.lineTo(x + 34, foot - 134); }
+			else { c.moveTo(x - 24, foot - 74); c.lineTo(x - 34, foot - 30); c.moveTo(x + 24, foot - 74); c.lineTo(x + 34, foot - 30); }
+			c.stroke();
+			c.strokeStyle = pjs; c.lineWidth = 12;
+			c.stroke();
+			ink(c, 5);
+			c.fillStyle = pjs;
+			c.beginPath(); c.moveTo(x - 26, foot); c.lineTo(x - 24, foot - 80); c.quadraticCurveTo(x, foot - 92, x + 24, foot - 80); c.lineTo(x + 26, foot); c.closePath(); c.fill(); c.stroke();
+			c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 4;
+			for (let k = 1; k < 4; k++) { c.beginPath(); c.moveTo(x - 24, foot - k * 20); c.lineTo(x + 24, foot - k * 20); c.stroke(); }
+			ink(c, 5);
+			c.fillStyle = sk;
+			c.beginPath(); c.arc(x, foot - 104, 22, 0, Math.PI * 2); c.fill(); c.stroke();
+			// the nightcap, and sleepy eyes
+			c.fillStyle = pjs;
+			c.beginPath(); c.moveTo(x - 22, foot - 112); c.quadraticCurveTo(x + 4, foot - 150, x + 34, foot - 126); c.lineTo(x + 20, foot - 116); c.closePath(); c.fill(); c.stroke();
+			c.fillStyle = 'white'; c.beginPath(); c.arc(x + 36, foot - 124, 7, 0, Math.PI * 2); c.fill(); c.stroke();
+			c.beginPath(); c.arc(x - 8, foot - 102, 4, 0, Math.PI); c.moveTo(x + 12, foot - 102); c.arc(x + 8, foot - 102, 4, 0, Math.PI); c.stroke();
+		};
+	}
+	// trees are drawn pale: each one's tint gives it its green
+	TEX.pine = paperTex(220, 300, function (c, w, h) {
+		ink(c, 6);
+		c.fillStyle = '#c8a888'; c.fillRect(w / 2 - 12, h - 70, 24, 56); c.strokeRect(w / 2 - 12, h - 70, 24, 56);
+		c.fillStyle = '#eef4e6';
+		for (const [y, half] of [[h - 60, 90], [h - 130, 70], [h - 195, 50]]) {
+			c.beginPath(); c.moveTo(w / 2 - half, y); c.lineTo(w / 2, y - 100); c.lineTo(w / 2 + half, y); c.closePath(); c.fill(); c.stroke();
+		}
+	});
+	TEX.round = paperTex(240, 280, function (c, w, h) {
+		ink(c, 6);
+		c.fillStyle = '#c8a888'; c.fillRect(w / 2 - 13, h - 90, 26, 76); c.strokeRect(w / 2 - 13, h - 90, 26, 76);
+		const puffs = [[w / 2, h - 150, 70], [w / 2 - 50, h - 120, 46], [w / 2 + 52, h - 124, 48], [w / 2 + 10, h - 196, 50]];
+		c.fillStyle = INK;
+		for (const [x, y, r] of puffs) { c.beginPath(); c.arc(x, y, r + 3, 0, Math.PI * 2); c.fill(); }
+		c.fillStyle = '#eef4e0';
+		for (const [x, y, r] of puffs) { c.beginPath(); c.arc(x, y, r - 3, 0, Math.PI * 2); c.fill(); }
+	});
+	const LEAVES = [0x4f9a52, 0x3f8a5a, 0x5aa64a, 0x3c7d4a];
+	TEX.hedge = paperTex(200, 120, function (c, w, h) {
+		ink(c, 6);
+		c.fillStyle = '#4a8a46';
+		c.beginPath();
+		c.moveTo(14, h - 12);
+		c.lineTo(14, h - 60);
+		for (let k = 0; k < 4; k++) { const x0 = 14 + k * (w - 28) / 4, x1 = 14 + (k + 1) * (w - 28) / 4; c.quadraticCurveTo((x0 + x1) / 2, h - 118, x1, h - 60); }
+		c.lineTo(w - 14, h - 12); c.closePath(); c.fill(); c.stroke();
+	});
+	TEX.lamp = paperTex(90, 300, function (c, w, h) {
+		ink(c, 6);
+		c.fillStyle = '#2a2c36';
+		c.fillRect(w / 2 - 6, 80, 12, h - 94); c.strokeRect(w / 2 - 6, 80, 12, h - 94);
+		c.fillRect(w / 2 - 20, h - 26, 40, 14); c.strokeRect(w / 2 - 20, h - 26, 40, 14);
+		c.beginPath(); c.moveTo(w / 2 - 26, 30); c.lineTo(w / 2, 12); c.lineTo(w / 2 + 26, 30); c.closePath(); c.fill(); c.stroke();
+		c.strokeRect(w / 2 - 20, 30, 40, 48);
+		c.fillStyle = '#ffe39a'; c.fillRect(w / 2 - 17, 33, 34, 42);
+	});
+	TEX.flowers = paperTex(140, 70, function (c, w, h) {
+		for (let k = 0; k < 6; k++) {
+			const x = 22 + k * 19, y = h - 22 - (k % 2) * 12;
+			c.strokeStyle = '#2f6a3a'; c.lineWidth = 4; c.beginPath(); c.moveTo(x, h - 10); c.lineTo(x, y); c.stroke();
+			ink(c, 3);
+			c.fillStyle = ['#ffb8e0', '#fff1a0', '#d6b8ff', '#ffffff', '#ff8a8a', '#a8e0ff'][k];
+			c.beginPath(); c.arc(x, y, 9, 0, Math.PI * 2); c.fill(); c.stroke();
+		}
+	});
+
 	/* the villages */
 
 	// (the hourglasses' shape: see buildHourglass)
@@ -980,10 +1169,10 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 			const x = cellX(c), z = cellZ(r);
 			if (ch === 'H') buildCottage(m, c, r);
 			else if (ch === 'G') buildHourglass(m, c, r);
-			else if (ch === 'T') buildTree(g, x, z);
-			else if (ch === '#') buildHedge(g, x, z);
+			else if (ch === 'T') buildTree(g, x, z, m);
+			else if (ch === '#') buildHedge(g, x, z, m);
 			else if (ch === 'L') buildLamp(m, x, z);
-			else if (ch === ',') buildFlowers(g, x, z);
+			else if (ch === ',') buildFlowers(g, x, z, m);
 		}
 		for (const h of m.cottages) {
 			for (let r = h.r - 1; r <= h.r + 2; r++) for (let c = h.c - 1; c <= h.c + 2; c++) {
@@ -1061,157 +1250,69 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 	}
 
 	function buildCottage(m, c, r) {
-		const g = new THREE.Group();
 		const x = cellX(c) + CS / 2, z = cellZ(r) + CS / 2;
-		const turn = Math.random() < 0.5 ? 0 : Math.PI / 2;
 		const wallCol = pick(WALLS), roofCol = pick(ROOFS);
-		const body = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.72, 1.0), new THREE.MeshStandardMaterial({ color: wallCol, roughness: 0.8 }));
-		body.position.y = 0.36;
-		const roof = new THREE.Mesh(GEO.roof, new THREE.MeshStandardMaterial({ color: roofCol, roughness: 0.7 }));
-		roof.scale.set(0.9, 0.62, 0.9);
-		roof.position.y = 0.72 + 0.74 * 0.5 * 0.62;
-		const chim = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.38, 0.14), MAT.chimney);
-		chim.position.set(0.32, 1.05, 0.15);
-		const inner = new THREE.Group();
-		inner.add(body, roof, chim);
-		for (const k of [body, roof, chim]) { k.castShadow = true; k.receiveShadow = true; }
-		// windows on every side, lit warm (each cottage its own, so they go out one by one)
-		const winMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.7, 0.6) });
-		const addWin = (wx, wy, wz, ry) => { const w = new THREE.Mesh(GEO.win, winMat); w.position.set(wx, wy, wz); w.rotation.y = ry; inner.add(w); };
-		for (const s of [-1, 1]) {
-			addWin(-0.28, 0.42, s * 0.502, s > 0 ? 0 : Math.PI);
-			addWin(0.28, 0.42, s * 0.502, s > 0 ? 0 : Math.PI);
-			addWin(s * 0.577, 0.42, 0, s * Math.PI / 2);
-		}
-		inner.rotation.y = turn;
-		g.add(inner);
-		// the door: on whichever side opens on a lane, the camera's side first
-		const view = [[1, 0], [0, 1], [-1, 0]][m.idx];   // (toward the viewer of this wall)
-		const sides = [view, [0, 1], [0, -1], [1, 0], [-1, 0]];
-		let door = sides[0];
-		for (const [dx, dz] of sides) {
-			const cc = dx > 0 ? c + 2 : dx < 0 ? c - 1 : c, rr = dz > 0 ? r + 2 : dz < 0 ? r - 1 : r;
-			if (inGrid(cc, rr) && !m.block[rr][cc]) { door = [dx, dz]; break; }
-		}
-		const half = (dx, dz) => (dx ? (turn ? 0.5 : 0.575) : (turn ? 0.575 : 0.5));
-		const doorM = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.34), MAT.door);
-		const dd = half(door[0], door[1]) + 0.004;
-		doorM.position.set(door[0] * dd, 0.17, door[1] * dd);
-		doorM.rotation.y = Math.atan2(door[0], door[1]);
-		g.add(doorM);
-		// the warm pool of window light on the ground
+		const near = NEAR[m.idx];
+		// the cutout stands at the cottage's front edge (toward the camera), leaning back over its plot
+		const sx = x + near[0] * 0.5, sz = z + near[1] * 0.5;
+		const W2 = 1.5, H2 = 1.42;
+		const body = cutoutMesh(paperTex(320, 300, cottageArt(wallCol, roofCol, false)), W2, H2);
+		// the lit windows, a layer just in front, that go out one by one at dawn
+		const winMat = new THREE.MeshBasicMaterial({ map: canvasTexture(320, 300, function (cc, w, h) { cc.clearRect(0, 0, w, h); cottageArt(wallCol, roofCol, true)(cc, w, h); }), color: new THREE.Color(2.2, 1.5, 0.7), transparent: true, depthWrite: false });
+		const win = new THREE.Mesh(new THREE.PlaneGeometry(W2, H2).translate(0, H2 / 2, 0.012), winMat);
+		const holder = new THREE.Group();
+		holder.add(body, win);
+		const st = standee(m.group, sx, sz, m.idx, holder, popDelay(x, z));
+		// the warm pool of window light on the ground, in front
 		const glow = new THREE.Mesh(GEO.glow, MAT.glow.clone());
-		glow.scale.setScalar(2.6);
-		glow.position.y = 0.02;
-		g.add(glow);
-		// the sleeper, who'll wake in the morning
-		const v = buildVillager();
-		v.position.set(door[0] * (dd + 0.1), 0, door[1] * (dd + 0.1));
-		v.rotation.y = Math.atan2(door[0], door[1]);
-		v.visible = false;
-		g.add(v);
-		g.position.set(x, 0, z);
-		m.group.add(g);
-		m.cottages.push({ c, r, x, z, mesh: g, winMat, glow, door, dd, villager: v, spots: [], next: rand(0, DREAM_EVERY), zzz: Math.random() * 3, outAt: 99, wakeAt: 99 });
+		glow.scale.setScalar(2.4);
+		glow.position.set(sx + near[0] * 0.5, 0.02, sz + near[1] * 0.5);
+		m.group.add(glow);
+		// the sleeper, a cutout of their own, who'll fold up out of the door in the morning
+		const pj = pick(PYJAMAS), skin = pick(SKIN);
+		const vDown = paperTex(120, 180, villagerArt(pj, skin, false), 7), vUp = paperTex(120, 180, villagerArt(pj, skin, true), 7);
+		const vMesh = cutoutMesh(vDown, 0.4, 0.6);
+		const vx = sx + near[0] * 0.12, vz = sz + near[1] * 0.12;
+		const v = standee(m.group, vx, vz, m.idx, vMesh, null);
+		v.face.visible = false;
+		const villager = { face: v.face, pivot: v.pivot, mat: vMesh.material, down: vDown, up: vUp, x: vx, z: vz };
+		m.cottages.push({ c, r, x, z, mesh: st.face, winMat, glow, near, villager, spots: [], next: rand(0, DREAM_EVERY), zzz: Math.random() * 3, outAt: 99, wakeAt: 99 });
 	}
 
-	function buildVillager() {
-		const g = new THREE.Group();
-		const pj = new THREE.MeshStandardMaterial({ color: pick(PYJAMAS), roughness: 0.7 });
-		const skin = new THREE.MeshStandardMaterial({ color: pick(SKIN), roughness: 0.6 });
-		const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.16, 6, 12), pj);
-		body.position.y = 0.2;
-		const head = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), skin);
-		head.position.y = 0.43;
-		const cap = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.22, 12), pj);
-		cap.position.set(0, 0.56, -0.02);
-		cap.rotation.x = -0.5;
-		const pom = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), MAT.white);
-		pom.position.set(0, 0.64, -0.1);
-		g.add(body, head, cap, pom);
-		const arms = [];
-		for (const s of [-1, 1]) {
-			const pivot = new THREE.Group();
-			pivot.position.set(s * 0.11, 0.3, 0);
-			const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.12, 4, 8), pj);
-			arm.position.y = -0.08;
-			pivot.add(arm);
-			pivot.rotation.z = s * 0.2;
-			g.add(pivot);
-			arms.push(pivot);
-		}
-		for (const s of [-1, 1]) {
-			const eye = new THREE.Mesh(new THREE.SphereGeometry(0.015, 6, 4), MAT.dark);
-			eye.position.set(s * 0.035, 0.44, 0.092);
-			g.add(eye);
-		}
-		g.traverse((k) => { if (k.isMesh) k.castShadow = true; });
-		g.userData = { arms, body };
-		g.scale.setScalar(1.25);
-		return g;
+	function buildTree(g, x, z, m) {
+		const pine = Math.random() < 0.5;
+		const s = rand(0.85, 1.1);
+		const t = cutoutMesh(pine ? TEX.pine : TEX.round, 0.8 * s, (pine ? 1.1 : 1.0) * s, { color: new THREE.Color(pick(LEAVES)) });
+		standee(g, x, z, m.idx, t, popDelay(x, z));
 	}
-
-	function buildTree(g, x, z) {
-		const t = new THREE.Group();
-		const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.5, 8), MAT.trunk);
-		trunk.position.y = 0.25;
-		t.add(trunk);
-		const s = rand(0.85, 1.15);
-		for (const [dx, dy, dz, r, m] of [[0, 0.7, 0, 0.32, MAT.leaf], [0.12, 0.92, 0.05, 0.22, MAT.leaf2], [-0.1, 0.86, -0.06, 0.2, MAT.leaf2]]) {
-			const b = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), m);
-			b.position.set(dx, dy, dz);
-			t.add(b);
-		}
-		t.traverse((k) => { if (k.isMesh) { k.castShadow = true; k.receiveShadow = true; } });
-		t.scale.setScalar(s);
-		t.rotation.y = Math.random() * 6;
-		t.position.set(x, 0, z);
-		g.add(t);
+	function buildHedge(g, x, z, m) {
+		standee(g, x, z, m.idx, cutoutMesh(TEX.hedge, CS * 1.05, CS * 0.63), popDelay(x, z));
 	}
-	function buildHedge(g, x, z) {
-		const h = new THREE.Mesh(new THREE.BoxGeometry(CS * 0.98, 0.5, CS * 0.86), MAT.hedge);
-		h.position.set(x, 0.25, z);
-		h.castShadow = true;
-		h.receiveShadow = true;
-		g.add(h);
-		const top = new THREE.Mesh(new THREE.CylinderGeometry(CS * 0.43, CS * 0.43, CS * 0.98, 10, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), MAT.hedge);
-		top.position.set(x, 0.5, z);
-		top.castShadow = true;
-		g.add(top);
-	}
-	function buildFlowers(g, x, z) {
-		for (let i = 0; i < 6; i++) {
-			const f = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 4), new THREE.MeshStandardMaterial({ color: pick([0xffb8e0, 0xfff1a0, 0xd6b8ff, 0xffffff]), roughness: 0.6, emissive: 0x221a30 }));
-			f.position.set(x + rand(-0.28, 0.28), 0.06, z + rand(-0.28, 0.28));
-			g.add(f);
-		}
+	function buildFlowers(g, x, z, m) {
+		standee(g, x, z, m.idx, cutoutMesh(TEX.flowers, 0.5, 0.25), popDelay(x, z));
 	}
 	function buildLamp(m, x, z, parent, scale = 1) {
-		const g = new THREE.Group();
-		const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.045, 1.1, 8), MAT.iron);
-		pole.position.y = 0.55;
-		const cage = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.18, 6), MAT.iron);
-		cage.position.y = 1.18;
-		const capM = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.1, 6), MAT.iron);
-		capM.position.y = 1.32;
-		const bulbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.0, 2.2, 1.0) });
-		const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), bulbMat);
-		bulb.position.y = 1.18;
-		for (const k of [pole, cage, capM]) k.castShadow = true;
-		g.add(pole, cage, capM, bulb);
+		const post = cutoutMesh(TEX.lamp, 0.3, 1.0);
+		const holder = new THREE.Group();
+		holder.add(post);
+		// the light: a glowing bulb in the lantern, and its halo (they fold up with it)
+		const bulbMat = new THREE.SpriteMaterial({ map: TEX.soft, color: new THREE.Color(3.0, 2.2, 1.0), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+		const bulb = new THREE.Sprite(bulbMat);
+		bulb.scale.setScalar(0.2);
+		bulb.position.set(0, 0.82, 0.03);
+		const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.soft, color: new THREE.Color(1.6, 1.2, 0.5), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+		halo.scale.setScalar(0.75);
+		halo.position.copy(bulb.position);
+		holder.add(bulb, halo);
+		holder.scale.setScalar(scale);
+		const host = parent || m.group;
+		const st = standee(host, x, z, m.idx, holder, popDelay(x, z), parent ? parent.rotation.y : 0);
 		const glow = new THREE.Mesh(GEO.glow, MAT.glow.clone());
 		glow.material.color.setRGB(0.8, 0.6, 0.25);
-		glow.scale.setScalar(2.0);
-		glow.position.y = 0.025;
-		g.add(glow);
-		const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.soft, color: new THREE.Color(1.6, 1.2, 0.5), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-		halo.scale.setScalar(0.7);
-		halo.position.y = 1.18;
-		g.add(halo);
-		g.scale.setScalar(scale);
-		g.position.set(x, 0, z);
-		(parent || m.group).add(g);
-		const lamp = { group: g, bulbMat, glow, halo, outAt: 99 };
+		glow.scale.setScalar(2.0 * scale);
+		glow.position.set(x, 0.025, z);
+		host.add(glow);
+		const lamp = { group: st.face, bulbMat, glow, halo, outAt: 99 };
 		m.lamps.push(lamp);
 		return lamp;
 	}
@@ -1371,48 +1472,29 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 
 	// the catchers: a round body in their colour, a nightcap, and a little net
 	const cMeshes = [];
+	// the catchers: cutouts too (their picture from the show's screens, with a net), on a stand that hops as they walk
 	function buildCatcher(n) {
 		const col = new THREE.Color(colour(n));
-		const g = new THREE.Group();
-		const bodyMat = new THREE.MeshPhysicalMaterial({ color: col, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.2, emissive: col, emissiveIntensity: 0.18 });
-		const body = new THREE.Mesh(new THREE.SphereGeometry(0.2, 24, 16), bodyMat);
-		body.scale.set(1, 1.05, 0.95);
-		body.position.y = 0.22;
-		const cap = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.34, 16), bodyMat);
-		cap.position.set(0, 0.5, -0.06);
-		cap.rotation.x = -0.6;
-		const brim = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.035, 8, 20), MAT.white);
-		brim.rotation.x = Math.PI / 2;
-		brim.position.y = 0.37;
-		const pom = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 2, 2) }));
-		pom.position.set(0, 0.6, -0.2);
-		for (const s of [-1, 1]) {
-			const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), MAT.white);
-			eye.position.set(s * 0.07, 0.28, 0.17);
-			const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), MAT.dark);
-			pupil.position.set(s * 0.07, 0.28, 0.21);
-			g.add(eye, pupil);
-		}
-		// the net: a hoop on a stick, over one shoulder
-		const net = new THREE.Group();
-		const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.42, 6), MAT.wood);
-		stick.position.y = 0.21;
-		const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.012, 6, 18), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 1.6, 2.4) }));
-		hoop.position.y = 0.5;
-		const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, wireframe: true }));
-		mesh.position.y = 0.5;
-		net.add(stick, hoop, mesh);
-		net.position.set(0.2, 0.1, 0);
-		net.rotation.z = -0.5;
-		for (const k of [body, cap, brim]) { k.castShadow = true; g.add(k); }
-		g.add(pom, net);
+		const tex = paperTex(230, 270, function (c, w, h) {
+			ink(c, 6);
+			c.beginPath(); c.moveTo(w / 2 + 30, h - 70); c.lineTo(w - 44, 70); c.stroke();
+			c.strokeStyle = '#d8ccff'; c.lineWidth = 6;
+			c.beginPath(); c.arc(w - 40, 46, 24, 0, Math.PI * 2); c.stroke();
+			drawCatcher2D(c, n, w / 2 - 10, h - 14, 175);
+		}, 8);
+		const body = cutoutMesh(tex, 0.56, 0.66);
+		const face = new THREE.Group();
+		const pivot = new THREE.Group();
+		pivot.rotation.x = -LEAN;
+		pivot.add(body);
+		face.add(pivot);
 		const ring = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.3, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(1.8), transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
 		ring.position.y = 0.015;
 		const glow = new THREE.Mesh(GEO.glow, new THREE.MeshBasicMaterial({ map: TEX.soft, color: col.clone().multiplyScalar(0.5), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
 		glow.scale.setScalar(1.3);
 		glow.position.y = 0.012;
 		const root = new THREE.Group();
-		root.add(g, ring, glow);
+		root.add(face, ring, glow);
 		// the string through the tail, in their colour
 		const line = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: col.clone().multiplyScalar(1.6), transparent: true, opacity: 0.7 }));
 		line.frustumCulled = false;
@@ -1424,7 +1506,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 			scene.add(k);
 			return k;
 		});
-		root.userData = { body: g, ring, bodyMat, line, marks };
+		root.userData = { face, pivot, body, ring, line, marks, flip: 1 };
 		root.visible = false;
 		scene.add(root);
 		cMeshes[n] = root;
@@ -1519,12 +1601,10 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 			forestPaths.push({ x, z, dx, dz, len });
 		}
 	}
-	// the trees: pines and round ones, as three instanced meshes (trunks, pine tops, round tops)
+	// the trees: paper cutouts too, pines and round ones (two instanced meshes),
+	// each turned to face its village's wall; they pop up after the village does
+	const forest = { meshes: [], trees: [] };
 	{
-		const cone = (r, h, y) => new THREE.ConeGeometry(r, h, 8).translate(0, y, 0);
-		const pineGeo = mergeGeometries([cone(0.55, 0.8, 0.9), cone(0.42, 0.7, 1.3), cone(0.28, 0.6, 1.7)]);
-		const roundGeo = mergeGeometries([new THREE.IcosahedronGeometry(0.55, 1).translate(0, 1.05, 0), new THREE.IcosahedronGeometry(0.38, 1).translate(0.3, 1.35, 0.1)]);
-		const trunkGeo = new THREE.CylinderGeometry(0.07, 0.1, 0.7, 6).translate(0, 0.35, 0);
 		const spots = [];
 		let k = 1234;
 		const rnd = () => ((k = (k * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -1536,27 +1616,44 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 			for (let i = 0; i < 1100; i++) {
 				const x = m.cx + (rnd() * 2 - 1) * REACH, z = (rnd() * 2 - 1) * 24;
 				// (clear of the village, and further clear on the side nearest its camera, so no tree hides the near lanes)
-				const near = [[1, 0], [0, 1], [-1, 0]][m.idx];
+				const near = NEAR[m.idx];
 				const lx = x - m.cx;
 				const gapX0 = near[0] < 0 ? 1.6 : 0.4, gapX1 = near[0] > 0 ? 1.6 : 0.4, gapZ1 = near[1] > 0 ? 1.6 : 0.4;
 				if (lx > -EDGE_W - gapX0 && lx < EDGE_W + gapX1 && z > EDGE_F - 0.4 && z < EDGE_W + gapZ1) continue;
 				if (nearPath(x, z)) continue;
-				spots.push({ x, z, pine: rnd() < 0.55, s: 0.75 + rnd() * 0.6, a: rnd() * 6, tint: rnd() });
+				spots.push({ x, z, m: m.idx, pine: rnd() < 0.55, s: 1.1 + rnd() * 0.8, tint: rnd(), delay: 0.5 + Math.hypot(lx, z) * 0.04 + rnd() * 0.2 });
 			}
 		}
-		const trunks = new THREE.InstancedMesh(trunkGeo, MAT.trunk, spots.length);
-		const pines = new THREE.InstancedMesh(pineGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), spots.filter((t) => t.pine).length);
-		const rounds = new THREE.InstancedMesh(roundGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), spots.filter((t) => !t.pine).length);
-		const mat4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
+		const plane = (w, h) => new THREE.PlaneGeometry(w, h).translate(0, h / 2, 0);
+		const pineMesh = new THREE.InstancedMesh(plane(0.8, 1.1), new THREE.MeshStandardMaterial({ map: TEX.pine, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.95 }), spots.filter((t) => t.pine).length);
+		const roundMesh = new THREE.InstancedMesh(plane(0.86, 1.0), new THREE.MeshStandardMaterial({ map: TEX.round, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.95 }), spots.filter((t) => !t.pine).length);
+		const col = new THREE.Color();
 		let ip = 0, ir = 0;
-		spots.forEach(function (t, i) {
-			q.setFromAxisAngle(up, t.a);
-			mat4.compose(new THREE.Vector3(t.x, -0.05, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
-			trunks.setMatrixAt(i, mat4);
-			if (t.pine) { pines.setMatrixAt(ip, mat4); pines.setColorAt(ip++, col.setHSL(0.36 + t.tint * 0.06, 0.45, 0.16 + t.tint * 0.08)); }
-			else { rounds.setMatrixAt(ir, mat4); rounds.setColorAt(ir++, col.setHSL(0.27 + t.tint * 0.08, 0.45, 0.2 + t.tint * 0.08)); }
-		});
-		for (const im of [trunks, pines, rounds]) { im.castShadow = true; im.receiveShadow = true; scene.add(im); }
+		for (const t of spots) {
+			t.mesh = t.pine ? pineMesh : roundMesh;
+			t.i = t.pine ? ip++ : ir++;
+			t.mesh.setColorAt(t.i, col.set(pick(LEAVES)).offsetHSL((t.tint - 0.5) * 0.05, 0, (t.tint - 0.5) * 0.12));
+		}
+		forest.trees = spots;
+		forest.meshes = [pineMesh, roundMesh];
+		for (const im of forest.meshes) { im.castShadow = true; im.frustumCulled = false; scene.add(im); }
+	}
+	const _m4 = new THREE.Matrix4(), _qy = new THREE.Quaternion(), _qx = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
+	const _ax = new THREE.Vector3(1, 0, 0), _ay = new THREE.Vector3(0, 1, 0);
+	let forestStill = false;
+	function stepForest() {
+		// (only while they're folding up; then they stand still)
+		const busy = rt - popAt < 3.2;
+		if (!busy && forestStill) return;
+		for (const t of forest.trees) {
+			_qy.setFromAxisAngle(_ay, FACE[t.m]);
+			_qx.setFromAxisAngle(_ax, busy ? hinge(t.delay) : -LEAN);
+			_qy.multiply(_qx);
+			_m4.compose(_p.set(t.x, -0.05, t.z), _qy, _s.set(t.s, t.s, t.s));
+			t.mesh.setMatrixAt(t.i, _m4);
+		}
+		for (const im of forest.meshes) im.instanceMatrix.needsUpdate = true;
+		forestStill = !busy;
 	}
 
 	/* the cameras: one a wall, each looking down on its own village */
@@ -1638,29 +1735,31 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		lakeU.uStars.value = 0;
 		lakeU.uGlint.value.setRGB(lerp(0.6, 1.6, dk), lerp(0.7, 1.2, dk), lerp(1.0, 0.7, dk));
 		lightAt(dk);
+		// the cutouts folding up
+		if (rt - popAt < 3) { for (const p of pops) p.pivot.rotation.x = hinge(p.delay); pops.settled = false; }
+		else if (!pops.settled) { for (const p of pops) p.pivot.rotation.x = -LEAN; pops.settled = true; }
+		stepForest();
 
 		for (const m of mazes) {
 			// windows, and the lamps
 			for (const h of m.cottages) {
 				const out = dawnT < 0 ? 0 : between(dawnT, h.outAt, h.outAt + 0.25);
 				const flick = dawnT < 0 ? 1 + Math.sin(rt * 3 + h.c * 7) * 0.04 : 1;
-				h.winMat.color.setRGB(lerp(2.6, 0.25, out) * flick, lerp(1.7, 0.3, out) * flick, lerp(0.6, 0.4, out) * flick);
+				h.winMat.opacity = (1 - out) * flick;
 				h.glow.material.opacity = (1 - out);
-				// the villagers come out, stretch and wave
+				// the villagers fold up out of the door, step out, stretch and wave
 				const v = h.villager;
 				if (dawnT >= h.wakeAt) {
 					const k = dawnT - h.wakeAt;
-					v.visible = true;
-					const walk = easeOut(k / 0.7);
-					v.position.set(h.door[0] * (h.dd + 0.1 + walk * 0.45), Math.abs(Math.sin(k * 9)) * 0.03 * (k < 0.7 ? 1 : 0), h.door[1] * (h.dd + 0.1 + walk * 0.45));
-					v.scale.setScalar(1.25 * easeOut(k / 0.25));
-					const [la, ra] = v.userData.arms;
-					const stretch = between(k, 0.8, 1.3) * (1 - between(k, 2.2, 2.6));
-					const wave = k > 2.4 ? Math.sin(k * 10) * 0.4 : 0;
-					la.rotation.z = lerp(-0.2, -2.8, stretch);
-					ra.rotation.z = lerp(0.2, 2.8, Math.max(stretch, k > 2.4 ? 0.85 : 0)) + wave;
-					v.userData.body.scale.y = 1 + stretch * 0.12;
-				} else v.visible = false;
+					v.face.visible = true;
+					v.pivot.rotation.x = lerp(-Math.PI / 2 + 0.02, -LEAN, backOut(k / 0.5));
+					const walk = easeOut((k - 0.4) / 0.6);
+					v.face.position.set(v.x + h.near[0] * walk * 0.45, Math.abs(Math.sin(k * 9)) * 0.03 * (k > 0.4 && k < 1 ? 1 : 0), v.z + h.near[1] * walk * 0.45);
+					const stretch = between(k, 1.2, 1.4) * (1 - between(k, 2.3, 2.5));
+					v.mat.map = stretch > 0.5 || k > 2.6 ? v.up : v.down;
+					v.pivot.scale.y = 1 + stretch * 0.14;
+					v.pivot.rotation.z = k > 2.6 ? Math.sin(k * 9) * 0.12 : 0;
+				} else v.face.visible = false;
 			}
 			for (const l of m.lamps) {
 				const out = dawnT < 0 ? 0 : between(dawnT, l.outAt, l.outAt + 0.2);
@@ -1730,16 +1829,14 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 			if (!e.seen) { u.line.visible = false; continue; }
 			const cx = mazes[e.maze].cx;
 			m.position.set(cx + e.x, 0, e.z);
-			u.body.rotation.y = e.face;
-			const pop = 1 - e.crossT / 0.6;
-			const sc = 1.35 * easeOut(pop * 1.4) * (1 + Math.sin(pop * Math.PI) * 0.2);
-			if (e.dizzy > 0) {
-				u.body.rotation.y = e.face + rt * 10;
-				u.body.rotation.z = Math.sin(rt * 14) * 0.25;
-			} else u.body.rotation.z = Math.sin(e.walk) * 0.12;
-			u.body.rotation.x = e.run ? 0.35 : 0;   // (leaning into the dash)
-			u.body.scale.setScalar(Math.max(0.001, sc));
-			u.body.position.y = Math.abs(Math.sin(e.walk)) * 0.05;
+			// facing this village's wall; flipped to face the way they're going across it
+			const right = [[0, -1], [1, 0], [0, 1]][e.maze];
+			const across = Math.sin(e.face) * right[0] + Math.cos(e.face) * right[1];
+			if (Math.abs(across) > 0.3) u.flip = Math.sign(across);
+			u.face.rotation.y = FACE[e.maze] + (e.dizzy > 0 ? rt * 12 : 0);   // (dizzy: the paper spins)
+			u.body.scale.set(1.35 * u.flip, 1.35, 1.35);
+			u.pivot.position.y = Math.abs(Math.sin(e.walk)) * 0.06;
+			u.pivot.rotation.z = e.run ? -u.flip * 0.35 : e.dizzy > 0 ? 0 : Math.sin(e.walk) * 0.1;   // (leaning into a dash, rocking as they walk)
 			u.ring.scale.setScalar(1.35 * (1 + e.bankFlash * 1.2));
 			u.ring.material.opacity = e.cutSafe > 0 && Math.sin(rt * 20) > 0 ? 0.3 : 0.9;
 			// the tail's string
