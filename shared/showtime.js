@@ -68,6 +68,7 @@
  *                      at: { x, y } }; at: false puts it in the bottom corner)
  *   show.pickPlayers(fn)   the squad picker, in the show's own style: buttons
  *                      2-6 on the front wall; fn(count) once one is picked
+ *                      (and QUICK PLAY beside the screen: fn(2), then straight to 'play')
  *   show.slam(ctx, text, x, y, size, age, style)   a title crashing in
  *   show.text(ctx, text, x, y, size, style)        the show's big caption type
  *   show.onWalls(ctx, fn)  fn(ctx, wall) once per wall, (0, 0) its top-left
@@ -1862,11 +1863,36 @@ window.Showtime = function (stage, opts) {
 					}, (PRESS.hold + F.swing + F.rush + F.dark) * 1000);
 				});
 		}
+		// QUICK PLAY: two players, straight into the game's 'play' beat (no sting,
+		// title, clock intro, visors or tutorial), for trying a game in a hurry.
+		// On the panel beside the screen, over the card reader's chevrons.
+		const QUICK = { players: 2, colour: '#3cdc7a', w: 250, h: 74, gap: 30 };
+		const qx = P.x + F.screen.inset + sw + QUICK.gap, qy = P.y + K.top + 24;
+		const $quick = $('<button>').attr('quickplay', '').text('QUICK PLAY ▶').css({
+			position: 'absolute', left: qx + 'px', top: qy + 'px', width: QUICK.w + 'px', height: QUICK.h + 'px', zIndex: 4,
+			padding: 0, borderRadius: QUICK.h / 2 + 'px', boxSizing: 'border-box', ...button(QUICK.colour, 32),
+			fontFamily: font, fontSize: '32px', lineHeight: '1', cursor: 'pointer', whiteSpace: 'nowrap',
+			transform: 'scale(0)', transition: `transform 0.4s cubic-bezier(.2,1.6,.4,1) 0.8s`,
+		}).appendTo($front)
+			.on('click', function () {
+				if (picked) return;
+				picked = true;
+				self.fx('pick');
+				press(this);
+				stage.timeout(function () {
+					$pick.remove();
+					fn(QUICK.players);
+					// (after the game's own start, which may itself wait a tick)
+					stage.timeout(function () { if (beats.some((b) => b.id === 'play')) self.go('play'); }, 0);
+				}, PRESS.hold * 1000);
+			});
+		$('<div>').text(QUICK.players + ' PLAYERS · STRAIGHT IN').css({ position: 'absolute', left: qx + 'px', top: qy + QUICK.h + 10 + 'px', width: QUICK.w + 'px', textAlign: 'center', fontSize: '20px', letterSpacing: '1px', color: 'rgba(255,255,255,0.75)', zIndex: 4 }).appendTo($front);
 		const $black = $('<div>').css({ position: 'absolute', inset: 0, background: '#000', opacity: 0, pointerEvents: 'none', zIndex: 10 }).appendTo($pick);   // (the fade to black, into the sting)
 		// in: it all fades up, the counts pop in on the screen
 		stage.timeout(function () {
 			$pick.css({ opacity: 1 });
 			$row.children().css({ transform: 'scale(1)' });
+			$quick.css({ transform: 'scale(1)' });
 		}, 30);
 		return $pick;
 	};
