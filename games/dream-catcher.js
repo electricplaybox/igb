@@ -1375,10 +1375,8 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		house.receiveShadow = true;
 		// (it stands upright, its middle on its square; it folds up off the page like the rest)
 		const st = standee(m.group, x, z, m.idx, house, popDelay(x, z), 0, 0);
+		// (no pool of light on the ground in front: the windows are the only light; kept off the scene, for the dawn code)
 		const glow = new THREE.Mesh(GEO.glow, MAT.glow.clone());
-		glow.scale.setScalar(1.5);
-		glow.position.set(x + near[0] * 0.55, 0.02, z + near[1] * 0.55);
-		m.group.add(glow);
 		// the sleeper, who'll fold up out of the door in the morning (only where the front opens on a lane)
 		let villager = null;
 		const fc = c + near[0], fr = r + near[1];
