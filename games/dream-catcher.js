@@ -570,7 +570,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		const sweet = Math.random() < SWEET_CHANCE;
 		const d = {
 			maze: m.idx, owner: -1, state: 'rise', t: now ? 9 : 0, catchable: !!now,
-			hx: s.x, hz: s.z, sx: h.x, sy: 1.15, sz: h.z, x: now ? s.x : h.x, y: now ? 0.5 : 1.15, z: now ? s.z : h.z,
+			hx: s.x, hz: s.z, sx: h.x, sy: h.top, sz: h.z, x: now ? s.x : h.x, y: now ? 0.5 : h.top, z: now ? s.z : h.z,
 			value: sweet ? SWEET : DREAM, sweet, col: sweet ? '#ffe28a' : pick(DREAM_COLS), emoji: pick(sweet ? SWEET_EMOJI : DREAM_EMOJI), seed: Math.random() * 6,
 		};
 		d.mesh = makeDreamMesh(d);
@@ -944,9 +944,9 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 	const pops = [];                                     // { pivot, delay }: the cutouts that fold up
 	let popAt = -99;                                     // when the villages last began to pop up (rt)
 	const backOut = (k) => { k = clamp(k, 0, 1); const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); };
-	const hinge = (delay) => {
+	const hinge = (delay, lean = LEAN) => {
 		const k = (rt - popAt - delay) / 0.55;
-		return k <= 0 ? -Math.PI / 2 + 0.02 : lerp(-Math.PI / 2 + 0.02, -LEAN, backOut(k));
+		return k <= 0 ? -Math.PI / 2 + 0.02 : lerp(-Math.PI / 2 + 0.02, -lean, backOut(k));
 	};
 	function popUp() { popAt = rt; show.fx('whoosh', 0.35, 0.8); }
 
@@ -984,75 +984,156 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 	}
 	// stand a cutout up at (x, z) in a village, facing its wall, on a hinge that folds up
 	// (turn: the parent's own turn, for a cutout on something already turned, like a bridge)
-	function standee(parent, x, z, maze, obj, delay, turn = 0) {
+	function standee(parent, x, z, maze, obj, delay, turn = 0, lean = LEAN) {
 		const face = new THREE.Group();
 		face.position.set(x, 0, z);
 		face.rotation.y = FACE[maze] - turn;
 		const pivot = new THREE.Group();
-		pivot.rotation.x = -LEAN;
+		pivot.rotation.x = -lean;
 		pivot.add(obj);
 		face.add(pivot);
 		parent.add(face);
-		if (delay !== null) pops.push({ pivot, delay });
+		if (delay !== null) pops.push({ pivot, delay, lean });
 		return { face, pivot };
 	}
 	const popDelay = (x, z) => 0.1 + Math.hypot(x, z) / HALF * 0.5 + Math.random() * 0.12;
 
 	// the pictures
 	const ink = (c, w) => { c.strokeStyle = INK; c.lineWidth = w; c.lineJoin = 'round'; c.lineCap = 'round'; };
-	// a terrace house, one square wide, drawn edge to edge so a row of them
-	// joins into a terrace: a band of roof, a chimney on some, an upstairs
-	// window, and a door and window downstairs (flip: the door on the right)
-	function houseArt(wallCol, roofCol, doorCol, flip, chim, lit) {
-		return function (c, w, h) {
-			const L = 10, R = w - 10, T = 40, eave = 100, B = h - 10;
-			const hex = (v) => '#' + new THREE.Color(v).getHexString();
-			const wins = [[w / 2 - 27, eave + 22, 54, 48], [flip ? L + 16 : R - 70, B - 86, 54, 48]];
-			if (lit) {
-				for (const [x, y, ww, wh] of wins) {
-					const g = c.createRadialGradient(x + ww / 2, y + wh / 2, 4, x + ww / 2, y + wh / 2, ww);
-					g.addColorStop(0, 'rgba(255,230,150,1)'); g.addColorStop(0.55, 'rgba(255,190,90,0.9)'); g.addColorStop(1, 'rgba(255,170,60,0)');
-					c.fillStyle = g; c.fillRect(x - ww / 2, y - wh / 2, ww * 2, wh * 2);
-				}
-				return;
-			}
-			ink(c, 6);
-			if (chim) {
-				const cx = chim < 0 ? L + 14 : R - 44;
-				c.fillStyle = '#8a5a4a'; c.fillRect(cx, T - 30, 30, 60); c.strokeRect(cx, T - 30, 30, 60);
-				c.fillStyle = '#5a3a30'; c.fillRect(cx - 4, T - 38, 38, 12); c.strokeRect(cx - 4, T - 38, 38, 12);
-			}
-			c.fillStyle = hex(roofCol);
-			c.beginPath(); c.moveTo(L, eave); c.lineTo(L + 2, T); c.lineTo(R - 2, T); c.lineTo(R, eave); c.closePath(); c.fill(); c.stroke();
-			c.strokeStyle = 'rgba(0,0,0,0.2)'; c.lineWidth = 3;
-			for (let k = 1; k < 4; k++) { const y = T + (eave - T) * k / 4; c.beginPath(); c.moveTo(L + 6, y); c.lineTo(R - 6, y); c.stroke(); }
-			ink(c, 6);
-			c.fillStyle = hex(wallCol);
-			c.fillRect(L, eave, R - L, B - eave); c.strokeRect(L, eave, R - L, B - eave);
-			// the door, arched, with a step
-			const dw = 50, dh = 104, dx = flip ? R - 16 - dw : L + 16;
-			c.fillStyle = hex(doorCol);
-			c.beginPath(); c.moveTo(dx, B); c.lineTo(dx, B - dh + dw / 2); c.arc(dx + dw / 2, B - dh + dw / 2, dw / 2, Math.PI, 0); c.lineTo(dx + dw, B); c.closePath(); c.fill(); c.stroke();
-			c.fillStyle = '#ffd36a'; c.beginPath(); c.arc(flip ? dx + 12 : dx + dw - 12, B - dh / 2.2, 4, 0, Math.PI * 2); c.fill();
-			// the windows: dark glass in white frames
-			for (const [x, y, ww, wh] of wins) {
-				ink(c, 5);
-				c.fillStyle = '#2a3354';
-				c.fillRect(x, y, ww, wh); c.strokeRect(x, y, ww, wh);
-				c.strokeStyle = '#f4ecd8'; c.lineWidth = 4;
-				c.beginPath(); c.moveTo(x + ww / 2, y + 3); c.lineTo(x + ww / 2, y + wh - 3); c.moveTo(x + 3, y + wh / 2); c.lineTo(x + ww - 3, y + wh / 2); c.stroke();
-				ink(c, 4);
-				c.fillStyle = '#f4ecd8'; c.fillRect(x - 6, y + wh, ww + 12, 8); c.strokeRect(x - 6, y + wh, ww + 12, 8);
-			}
-		};
-	}
-	const DOORS = [0x3d6fb6, 0xc8553d, 0x2f6a4a, 0x6a3a22, 0x7a4fa8];
-	const houseTexCache = {}, litTexCache = {}, folkTexCache = {};
-	const houseTex = (wall, roof, door, flip, chim) => {
-		const key = [wall, roof, door, flip, chim].join('|');
-		return houseTexCache[key] || (houseTexCache[key] = paperTex(180, 270, houseArt(wall, roof, door, flip, chim, false), 8));
+	// a terrace house: folded white paper, like a paper lantern house. A box with
+	// its gable to the wall, a pitched roof with a scalloped trim along the gable,
+	// and windows cut out of the paper, lit warm from inside (the paper itself
+	// glows a little too). One mesh a house: its faces share a texture atlas
+	// (the gable on the left half, a side wall top right, plain paper bottom
+	// right) and an emissive atlas (the window panes white), so the light can go
+	// out house by house at dawn.
+	const HOUSE = {
+		w: CS * 0.94, d: CS * 0.84, rise: CS * 0.5,          // across, front to back, the roof's rise
+		heights: [0.62, 0.86, 1.08],                         // the walls' heights: three sizes, patterned along a terrace
+		over: 0.05, roofT: 0.025, scallop: 0.028,            // the roof's overhang and thickness; the scallops' radius
+		glow: 2.4,                                           // how bright the windows are at night
+		paper: '#f5f0e6',
 	};
-	const litTex = (flip) => litTexCache[flip] || (litTexCache[flip] = canvasTexture(180, 270, function (c, w, h) { c.clearRect(0, 0, w, h); houseArt(0, 0, 0, flip, 0, true)(c, w, h); }));
+	const ATLAS = 384;
+	const houseAtlas = {};
+	function houseTextures(variant, hi, sideVariant) {
+		const key = variant + '|' + hi + '|' + sideVariant;
+		if (houseAtlas[key]) return houseAtlas[key];
+		const w = HOUSE.w, h = HOUSE.heights[hi], top = h + HOUSE.rise, d = HOUSE.d;
+		const A = ATLAS, FW = A / 2, FH = A, SW = A / 2, SH = A / 2;
+		// window shapes in a face's own units (x across from its middle, y up from the ground)
+		const arch = (c, X, Y, x, y, ww, hh) => {   // an arched pane, its foot at (x, y)
+			c.beginPath();
+			c.moveTo(X(x - ww / 2), Y(y)); c.lineTo(X(x - ww / 2), Y(y + hh - ww / 2));
+			c.ellipse(X(x), Y(y + hh - ww / 2), (X(x + ww / 2) - X(x - ww / 2)) / 2, Math.abs(Y(y + hh) - Y(y + hh - ww / 2)), 0, Math.PI, 0);
+			c.lineTo(X(x + ww / 2), Y(y)); c.closePath();
+		};
+		const rect = (c, X, Y, x, y, ww, hh) => { c.beginPath(); c.rect(X(x - ww / 2), Y(y + hh), X(x + ww / 2) - X(x - ww / 2), Y(y) - Y(y + hh)); };
+		// what's cut in a face: [shape, x, y, w, h, bars] (bars: 'cross', 'grid', 'fan', 'mid')
+		const storeys = h > 0.75 ? 2 : 1;
+		const sh = h / storeys;
+		const front = [];
+		for (let k = 0; k < storeys; k++) {
+			const y0 = k * sh + sh * 0.2;
+			if (variant === 0) { front.push(['arch', -w * 0.18, y0, w * 0.2, sh * 0.58, 'mid'], ['arch', w * 0.18, y0, w * 0.2, sh * 0.58, 'mid']); }
+			else if (variant === 1) { front.push(['arch', 0, y0, w * 0.46, sh * 0.62, 'fan']); }
+			else front.push(['rect', 0, y0 + sh * 0.06, w * 0.36, sh * 0.42, 'cross']);
+		}
+		if (variant === 2 || storeys === 1) front.push(['round', 0, h + HOUSE.rise * 0.32, w * 0.16, w * 0.16, 'cross']);   // (a little window in the gable)
+		const side = [];
+		for (let k = 0; k < storeys; k++) {
+			const y0 = k * sh + sh * 0.2;
+			if (sideVariant) side.push(['arch', -d * 0.2, y0, d * 0.18, sh * 0.55, 'mid'], ['arch', d * 0.2, y0, d * 0.18, sh * 0.55, 'mid']);
+			else side.push(['arch', 0, y0, d * 0.22, sh * 0.6, 'mid']);
+		}
+		function paint(c, lit) {
+			// the paper (or, for the glow, the dim light through it)
+			c.fillStyle = lit ? '#1c1610' : HOUSE.paper;
+			c.fillRect(0, 0, A, A);
+			if (!lit) for (let i = 0; i < 2600; i++) { c.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.35)' : 'rgba(120,100,70,0.06)'; c.fillRect(Math.random() * A, Math.random() * A, 1 + Math.random() * 3, 1); }
+			const face = (list, ox, oy, fw, fh, spanW, spanH, midX) => {
+				const X = (x) => ox + (x + spanW / 2) / spanW * fw, Y = (y) => oy + (spanH - y) / spanH * fh;
+				for (const [shape, x, y, ww, hh, bars] of list) {
+					if (shape === 'arch') arch(c, X, Y, x, y, ww, hh);
+					else if (shape === 'rect') rect(c, X, Y, x, y, ww, hh);
+					else { c.beginPath(); c.ellipse(X(x), Y(y), (X(x + ww / 2) - X(x - ww / 2)) / 2, Math.abs(Y(y + hh / 2) - Y(y - hh / 2)) / 2, 0, 0, Math.PI * 2); }
+					c.fillStyle = lit ? '#ffffff' : '#ffe9b8';
+					c.fill();
+					// the paper bars left across the window
+					c.strokeStyle = lit ? '#000' : HOUSE.paper;
+					c.lineWidth = Math.max(2, fw * 0.025);
+					c.beginPath();
+					const cx = X(x), top2 = shape === 'round' ? Y(y + hh / 2) : Y(y + hh), bot = shape === 'round' ? Y(y - hh / 2) : Y(y);
+					if (bars === 'cross' || bars === 'grid' || bars === 'mid' || bars === 'fan') { c.moveTo(cx, top2); c.lineTo(cx, bot); }
+					if (bars === 'cross') { const my = (top2 + bot) / 2; c.moveTo(X(x - ww / 2), my); c.lineTo(X(x + ww / 2), my); }
+					if (bars === 'fan') {
+						const sy = Y(y + hh - ww / 2);
+						for (const f of [0.33, 0.66]) { c.moveTo(X(x - ww / 2), Y(y + (hh - ww / 2) * f)); c.lineTo(X(x + ww / 2), Y(y + (hh - ww / 2) * f)); }
+						for (const a of [Math.PI * 0.25, Math.PI * 0.75]) { c.moveTo(cx, sy); c.lineTo(cx + Math.cos(a) * (X(x + ww / 2) - cx), sy - Math.sin(a) * (sy - top2)); }
+						c.moveTo(X(x - ww / 2), sy); c.lineTo(X(x + ww / 2), sy);
+					}
+					if (bars === 'mid') { const my = shape === 'arch' ? Y(y + hh - ww / 2) : (top2 + bot) / 2; c.moveTo(X(x - ww / 2), my); c.lineTo(X(x + ww / 2), my); }
+					c.stroke();
+				}
+				// a door, cut but closed (on the gable face): its outline, and a lit fanlight over it
+				if (midX !== undefined) {
+					const dw = w * 0.2, dh = Math.min(0.32, h * 0.42);
+					c.strokeStyle = lit ? '#000' : 'rgba(110,95,70,0.55)';
+					c.lineWidth = Math.max(2, fw * 0.02);
+					c.strokeRect(X(midX - dw / 2), Y(dh), X(midX + dw / 2) - X(midX - dw / 2), Y(0) - Y(dh));
+				}
+			};
+			face(front, 0, 0, FW, FH, w, top, variant === 2 ? 0 : undefined);
+			// (fold lines: the gable's sloped edges, faintly)
+			if (!lit) {
+				c.strokeStyle = 'rgba(120,100,70,0.25)'; c.lineWidth = 2;
+				const X = (x) => (x + w / 2) / w * FW, Y = (y) => (top - y) / top * FH;
+				c.beginPath(); c.moveTo(X(-w / 2), Y(h)); c.lineTo(X(0), Y(top)); c.lineTo(X(w / 2), Y(h)); c.stroke();
+			}
+			face(side, A / 2, 0, SW, SH, d, h);
+		}
+		const map = canvasTexture(A, A, (c) => paint(c, false));
+		const emi = canvasTexture(A, A, (c) => paint(c, true));
+		return (houseAtlas[key] = { map, emi });
+	}
+	// the folded paper house's geometry (its foot at the origin, its gable toward +z)
+	const houseGeoCache = {};
+	function houseGeometry(hi) {
+		if (houseGeoCache[hi]) return houseGeoCache[hi];
+		const w = HOUSE.w, h = HOUSE.heights[hi], rise = HOUSE.rise, d = HOUSE.d, top = h + rise;
+		const uvTo = (g, f) => { const uv = g.attributes.uv, pos = g.attributes.position; for (let i = 0; i < uv.count; i++) { const [u, v] = f(i, pos, uv); uv.setXY(i, u, v); } return g; };
+		const plain = (g) => uvTo(g, () => [0.75, 0.25]);
+		const parts = [];
+		const shape = new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(w / 2, h), new THREE.Vector2(0, top), new THREE.Vector2(-w / 2, h)]);
+		// the gable, and the back
+		parts.push(uvTo(new THREE.ShapeGeometry(shape), (i, p) => [(p.getX(i) + w / 2) / w * 0.5, p.getY(i) / top]).translate(0, 0, d / 2));
+		parts.push(plain(new THREE.ShapeGeometry(shape)).rotateY(Math.PI).translate(0, 0, -d / 2));
+		// the sides
+		for (const s of [-1, 1]) parts.push(uvTo(new THREE.PlaneGeometry(d, h), (i, p, uv) => [0.5 + uv.getX(i) * 0.5, 0.5 + uv.getY(i) * 0.5]).rotateY(s * Math.PI / 2).translate(s * w / 2, h / 2, 0));
+		// the roof, each slope a thin slab overhanging the walls, and the scallops along the gable's edge
+		const a = Math.atan2(rise, w / 2);
+		const ox = HOUSE.over * Math.cos(a), oy = HOUSE.over * Math.sin(a);
+		const L = Math.hypot(w / 2 + ox, rise + oy);
+		for (const s of [-1, 1]) {
+			const p0 = new THREE.Vector2(s * (w / 2 + ox), h - oy), p1 = new THREE.Vector2(0, top);
+			const mid = p0.clone().add(p1).multiplyScalar(0.5);
+			const ny = Math.cos(a);   // (the slope's outward normal: out by s sin a, up by cos a)
+			const slab = plain(new THREE.BoxGeometry(L, HOUSE.roofT, d + HOUSE.over * 2));
+			slab.rotateZ(-s * a).translate(mid.x + s * Math.sin(a) * HOUSE.roofT / 2, mid.y + ny * HOUSE.roofT / 2, 0);
+			parts.push(slab);
+			const n = Math.max(3, Math.round(L / (HOUSE.scallop * 2.1)));
+			const phi = s < 0 ? a : -a;   // (along the edge, left to right)
+			for (let k = 0; k < n; k++) {
+				const u = (k + 0.5) / n;
+				const x = lerp(p0.x, p1.x, u), y = lerp(p0.y, p1.y, u);
+				const disc = plain(new THREE.CircleGeometry(HOUSE.scallop, 6, phi + Math.PI, Math.PI));
+				parts.push(disc.translate(x, y, d / 2 + HOUSE.over + 0.002));
+			}
+		}
+		const g = mergeGeometries(parts);
+		return (houseGeoCache[hi] = g);
+	}
+	const folkTexCache = {};
 	const folkTex = (pj, skin) => {
 		const key = pj + '|' + skin;
 		return folkTexCache[key] || (folkTexCache[key] = { down: paperTex(120, 180, villagerArt(pj, skin, false), 7), up: paperTex(120, 180, villagerArt(pj, skin, true), 7) });
@@ -1271,43 +1352,38 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		const x = cellX(c), z = cellZ(r);
 		const near = NEAR[m.idx];
 		// which terrace it's in: the run of houses across this wall's picture (along x on the
-		// front wall, along z on a side wall); the run shares a roof, its doors mirror in pairs
+		// front wall, along z on a side wall); its heights and windows run in a pattern along it
 		const along = m.idx === FRONT ? [1, 0] : [0, 1];
 		const isH = (cc, rr) => inGrid(cc, rr) && m.rows[rr][cc] === 'H';
 		let k = 0;
 		while (isH(c - along[0] * (k + 1), r - along[1] * (k + 1))) k++;
 		const sc = c - along[0] * k, sr = r - along[1] * k;
 		const seed = (sc * 7 + sr * 13 + m.idx * 5) >>> 0;
-		const roof = ROOFS[seed % ROOFS.length], wall = WALLS[(seed + k) % WALLS.length], door = DOORS[(seed * 3 + k) % DOORS.length];
-		const flip = k % 2;
-		const chim = k % 2 ? (flip ? -1 : 1) : 0;
-		// the cutout stands at the house's front (toward the camera), leaning back over its square
-		const sx = x + near[0] * 0.3, sz = z + near[1] * 0.3;
-		const W2 = CS, H2 = CS * 270 / 180;
-		const body = cutoutMesh(houseTex(wall, roof, door, flip, chim), W2, H2);
-		const winMat = new THREE.MeshBasicMaterial({ map: litTex(flip), color: new THREE.Color(2.2, 1.5, 0.7), transparent: true, depthWrite: false });
-		const win = new THREE.Mesh(new THREE.PlaneGeometry(W2, H2).translate(0, H2 / 2, 0.012), winMat);
-		const holder = new THREE.Group();
-		holder.add(body, win);
-		const st = standee(m.group, sx, sz, m.idx, holder, popDelay(x, z));
+		const hi = [1, 2, 1, 0][(k + seed) % 4];          // (middling, tall, middling, short: a skyline)
+		const variant = (k + (seed >> 1)) % 3, sideVariant = (k + seed) % 2;
+		const t = houseTextures(variant, hi, sideVariant);
+		const mat = new THREE.MeshStandardMaterial({ map: t.map, emissiveMap: t.emi, emissive: new THREE.Color(1.0, 0.74, 0.42), emissiveIntensity: HOUSE.glow, roughness: 0.95, side: THREE.DoubleSide });
+		const house = new THREE.Mesh(houseGeometry(hi), mat);
+		house.castShadow = true;
+		house.receiveShadow = true;
+		// (it stands upright, its middle on its square; it folds up off the page like the rest)
+		const st = standee(m.group, x, z, m.idx, house, popDelay(x, z), 0, 0);
 		const glow = new THREE.Mesh(GEO.glow, MAT.glow.clone());
-		glow.scale.setScalar(1.3);
-		glow.position.set(sx + near[0] * 0.35, 0.02, sz + near[1] * 0.35);
+		glow.scale.setScalar(1.5);
+		glow.position.set(x + near[0] * 0.55, 0.02, z + near[1] * 0.55);
 		m.group.add(glow);
 		// the sleeper, who'll fold up out of the door in the morning (only where the front opens on a lane)
 		let villager = null;
 		const fc = c + near[0], fr = r + near[1];
 		if (inGrid(fc, fr) && !m.block[fr][fc] && m.rows[fr][fc] !== '~') {
-			const t = folkTex(pick(PYJAMAS), pick(SKIN));
-			const vMesh = cutoutMesh(t.down, 0.34, 0.51);
-			const side = (flip ? 1 : -1) * 0.18;   // (at the door)
-			const right = [[0, -1], [1, 0], [0, 1]][m.idx];
-			const vx = sx + near[0] * 0.1 + right[0] * side, vz = sz + near[1] * 0.1 + right[1] * side;
+			const ft = folkTex(pick(PYJAMAS), pick(SKIN));
+			const vMesh = cutoutMesh(ft.down, 0.34, 0.51);
+			const vx = x + near[0] * (HOUSE.d / 2 + 0.06), vz = z + near[1] * (HOUSE.d / 2 + 0.06);
 			const v = standee(m.group, vx, vz, m.idx, vMesh, null);
 			v.face.visible = false;
-			villager = { face: v.face, pivot: v.pivot, mat: vMesh.material, down: t.down, up: t.up, x: vx, z: vz };
+			villager = { face: v.face, pivot: v.pivot, mat: vMesh.material, down: ft.down, up: ft.up, x: vx, z: vz };
 		}
-		m.cottages.push({ c, r, x, z, mesh: st.face, winMat, glow, near, villager, spots: [], next: rand(0, DREAM_EVERY), zzz: Math.random() * 3, snore: Math.random() < 0.22, outAt: 99, wakeAt: 99 });
+		m.cottages.push({ c, r, x, z, mesh: st.face, mat, glow, near, villager, spots: [], next: rand(0, DREAM_EVERY), zzz: Math.random() * 3, snore: Math.random() < 0.22, top: HOUSE.heights[hi] + HOUSE.rise, outAt: 99, wakeAt: 99 });
 	}
 
 	function buildTree(g, x, z, m) {
@@ -1773,8 +1849,8 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		lakeU.uGlint.value.setRGB(lerp(0.6, 1.6, dk), lerp(0.7, 1.2, dk), lerp(1.0, 0.7, dk));
 		lightAt(dk);
 		// the cutouts folding up
-		if (rt - popAt < 3) { for (const p of pops) p.pivot.rotation.x = hinge(p.delay); pops.settled = false; }
-		else if (!pops.settled) { for (const p of pops) p.pivot.rotation.x = -LEAN; pops.settled = true; }
+		if (rt - popAt < 3) { for (const p of pops) p.pivot.rotation.x = hinge(p.delay, p.lean); pops.settled = false; }
+		else if (!pops.settled) { for (const p of pops) p.pivot.rotation.x = -p.lean; pops.settled = true; }
 		stepForest();
 
 		for (const m of mazes) {
@@ -1782,7 +1858,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 			for (const h of m.cottages) {
 				const out = dawnT < 0 ? 0 : between(dawnT, h.outAt, h.outAt + 0.25);
 				const flick = dawnT < 0 ? 1 + Math.sin(rt * 3 + h.c * 7) * 0.04 : 1;
-				h.winMat.opacity = (1 - out) * flick;
+				h.mat.emissiveIntensity = HOUSE.glow * (1 - out) * flick;
 				h.glow.material.opacity = (1 - out);
 				// the villagers fold up out of the door, step out, stretch and wave
 				const v = h.villager;
@@ -1996,7 +2072,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 				for (const h of m.cottages) {
 					if (!h.snore) continue;
 					const k = ((rt * 0.35 + h.zzz) % 1);
-					const p = proj(w, h.x + 0.1 + k * 0.4, 1.2 + k * 1.0, h.z);
+					const p = proj(w, h.x + 0.1 + k * 0.4, h.top + 0.1 + k * 1.0, h.z);
 					label(ctx, 'z', p.x, p.y, 18 + k * 16, '#c8d4ff', Math.sin(k * Math.PI) * 0.75);
 				}
 			}
