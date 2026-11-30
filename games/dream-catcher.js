@@ -11,8 +11,9 @@
  *                The dream-glow fills the bottom bulb in each banker's colour
  *   stealing     run through someone else's tail: it's cut there, and every
  *                dream behind the cut is yours
- *   bumping      walk into a cottage, a hedge or a tree and your tail scatters
- *                back into the air (and you're dizzy for a moment)
+ *   houses       you can't walk through the houses, hedges or trees: walk into
+ *                one and your catcher stops at it and slides along it while you
+ *                go on without it (a dotted line joins you): come back round
  *   bridges      the front wall is Moonlight Square, where the hourglasses
  *                are. A bridge from its front-left corner leads into Willow
  *                Lane, on the left wall; one from its front-right corner into
@@ -91,7 +92,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 	const CHAINS = [[15, 3], [10, 2], [5, 1.5]];   // tail length: bonus multiplier
 
 	/* ---------- the villages ---------- */
-	// Hh/hh a cottage (2 x 2, H its top-left)   Gg/gg an hourglass (2 x 2)
+	// H a terrace house (one square: a row of them is a terrace)   Gg/gg an hourglass (2 x 2)
 	// # hedge   T tree   L lamp post   , flowers   B bridge landing (step on to cross)   b the bridge's deck over the island
 	// ~ forest (rows 0 and 1, in front of the bridges: the villages finish level with them)
 	// Columns run left to right across the room; row 0 is by the front wall.
@@ -100,20 +101,20 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		{ name: 'WILLOW LANE', short: 'WILLOW', map: [
 			'~~~~~~~~~~~~~~~~',
 			'~~~~~~~~~~~~~~~~',
-			'  BB  Hh  Hh  , ',
-			'  BB  hh  hh L  ',
-			'T    T    T    T',
-			'    Hh    Hh    ',
-			'T   hh L  hh   T',
-			' Hh             ',
-			' hh    ,,       ',
-			'T   Hh    Hh   T',
-			'    hh L  hh    ',
-			'  ,          ,  ',
-			' Hh  T Hh  T Hh ',
-			' hh    hh    hh ',
-			'  L          L  ',
+			'  BB            ',
+			'  BB            ',
+			'      L     L   ',
+			'H     HH    HH  ',
+			'H     HH    HH  ',
+			'H  ,  HH    HH  ',
 			'                ',
+			'H     HH    HH  ',
+			'H     HH    HH  ',
+			'H  T  HH  T HH  ',
+			'H     HH    HH  ',
+			'                ',
+			' HHHH   HHHH   ,',
+			'      ,         ',
 		] },
 		{ name: 'MOONLIGHT SQUARE', short: 'SQUARE', map: [
 			'~~~~~~~~~~~~~~~~',
@@ -121,35 +122,35 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 			'bbBB   L    BBbb',
 			'bbBB   Gg   BBbb',
 			'       gg       ',
-			'    L      L    ',
-			'T  Hh  ,,  Hh  T',
-			'   hh      hh   ',
-			'       TT       ',
-			'    ,      ,    ',
-			'T  Hh      Hh  T',
-			'   hh  Gg  hh   ',
-			' L     gg     L ',
-			' Hh          Hh ',
-			' hh ,  TT  , hh ',
+			' L  HHHHHHHH  L ',
 			'                ',
+			' HHH        HHH ',
+			' H    T  T    H ',
+			' H  ,      ,  H ',
+			' HHH        HHH ',
+			'       Gg       ',
+			'  L    gg    L  ',
+			' HHHHH    HHHHH ',
+			'                ',
+			'  ,    ,,    ,  ',
 		] },
 		{ name: 'BRAMBLE ROW', short: 'BRAMBLE', map: [
 			'~~~~~~~~~~~~~~~~',
 			'~~~~~~~~~~~~~~~~',
-			' Hh  ,  Hh  BB  ',
-			' hh  T  hh  BB  ',
-			'  Hh  ####      ',
-			'  hh  L    Hh   ',
-			'T      Hh  hh  T',
-			'   L   hh   Hh  ',
-			'      ,     hh  ',
-			'T  Hh     Hh   T',
-			'   hh  T  hh    ',
+			'            BB  ',
+			'   L        BB  ',
 			'                ',
-			' Hh  Hh ## Hh   ',
-			' hh  hh    hh L ',
-			'   ,      ,     ',
+			'  HH      HH   H',
+			'  HH      HH   H',
+			'  HH  L   HH   H',
+			'  HH  HH  HH   H',
+			'      HH       H',
+			' ,    HH    ,  H',
+			'      HH        ',
+			'  T          T  ',
+			'  HHHHH  HHHHH  ',
 			'                ',
+			'    ,   ,   ,   ',
 		] },
 	];
 	const FRONT = 1;
@@ -227,7 +228,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		{ caption: 'TAKE YOUR TAIL TO AN HOURGLASS TO BANK IT', min: 2, max: 25, did: () => enough(tut.banked) },
 		{ caption: 'STAND IN A FRONT CORNER TO CROSS THE BRIDGE THERE', min: 2, max: 25, did: () => enough(tut.crossed) },
 		{ caption: 'RUN THROUGH SOMEONE\'S TAIL TO STEAL IT!', min: 3.5, max: 3.5, did: () => true },
-		{ caption: 'DON\'T BUMP THE COTTAGES, OR YOUR DREAMS FLY OFF', min: 3.5, max: 3.5, did: () => true },
+		{ caption: 'YOU CAN\'T WALK THROUGH HOUSES: GO ROUND THEM', min: 3.5, max: 3.5, did: () => true },
 	];
 
 	show.sequence([
@@ -341,7 +342,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 
 	// a few dreams out already, so nobody waits
 	function seedDreams() {
-		for (const m of mazes) for (const h of m.cottages) if (Math.random() < 0.6) spawnDream(m, h, true);
+		for (const m of mazes) for (const h of m.cottages) if (Math.random() < 7 / m.cottages.length) spawnDream(m, h, true);
 	}
 
 	/* ---------- every tick ---------- */
@@ -368,7 +369,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 			const span = (v, m) => clamp((v - m) / (1 - m * 2), 0, 1);
 			const tx = (span(p.px, EDGE) - 0.5) * SIZE;
 			const tz = ZF + (1 - span(p.pz, EDGE_Z)) * (HALF - ZF);   // (pz is 1 at the front wall: the village's front edge, ZF, level with the bridges)
-			if (!e.seen) { e.x = tx; e.z = tz; e.seen = true; e.path = [{ x: tx, z: tz }]; }
+			if (!e.seen) { e.x = tx; e.z = tz; pushOut(mazes[e.maze], e); e.seen = true; e.path = [{ x: e.x, z: e.z }]; }
 			let dx, dz;
 			if (e.run) {
 				// running the bridge: out along this one, then in along the next to where they stand
@@ -385,10 +386,19 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 				dx = nx - e.x; dz = nz - e.z;
 				e.x = nx; e.z = nz;
 			} else {
+				// the hotspot follows the player, but can't go through a house, hedge or tree: it
+				// stops at the edge and slides along it, drifting away from the player until they
+				// come back round
 				const k = 1 - Math.exp(-dt * 24);
-				dx = (tx - e.x) * k; dz = (tz - e.z) * k;
-				e.x += dx; e.z += dz;
+				let mx = (tx - e.x) * k, mz = (tz - e.z) * k;
+				const len = Math.hypot(mx, mz), cap = 7 * dt;
+				if (len > cap) { mx *= cap / len; mz *= cap / len; }
+				const n = Math.max(1, Math.ceil(Math.hypot(mx, mz) / 0.06));
+				const ox = e.x, oz = e.z;
+				for (let s = 0; s < n; s++) { e.x += mx / n; e.z += mz / n; pushOut(mazes[e.maze], e); }
+				dx = e.x - ox; dz = e.z - oz;
 			}
+			e.tx = tx; e.tz = tz;
 			const step = Math.hypot(dx, dz);
 			if (step > 0.004) e.face = Math.atan2(dx, dz);
 			e.walk += step * 9;
@@ -411,12 +421,6 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 			if (to < 0) e.armed = true;
 			else if (e.armed && phase !== 'off') { cross(i, to); continue; }
 			if (!live) continue;
-			// the cottages, hedges and trees
-			if (touchingBlock(e, m)) {
-				if (e.dizzy > 0) e.wallT = 0;
-				else if ((e.wallT += dt) > BONK_GRACE) bonk(i);
-			} else e.wallT = 0;
-			if (e.dizzy > 0) continue;
 			// dreams
 			for (const d of dreams) {
 				if (d.maze !== e.maze || d.owner !== -1 || !d.catchable || d.state === 'pop') continue;
@@ -452,33 +456,27 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		}
 	}
 
-	function touchingBlock(e, m) {
-		const c0 = colOf(e.x), r0 = rowOf(e.z);
-		for (let r = r0 - 2; r <= r0 + 2; r++) {
-			for (let c = c0 - 2; c <= c0 + 2; c++) {
-				if (!inGrid(c, r)) continue;
-				const b = m.block[r][c];
-				if (!b) continue;
-				const half = CS * (b === 'tree' ? 0.3 : 0.44);
-				const dx = Math.max(0, Math.abs(e.x - cellX(c)) - half);
-				const dz = Math.max(0, Math.abs(e.z - cellZ(r)) - half);
-				if (dx * dx + dz * dz < R * R) return true;
+	// keep a point (x, z) out of the houses, hedges and trees: pushed out of any it's in or
+	// touching, so it slides along their edges
+	function pushOut(m, p) {
+		for (let pass = 0; pass < 2; pass++) {
+			const c0 = colOf(p.x), r0 = rowOf(p.z);
+			for (let r = r0 - 1; r <= r0 + 1; r++) {
+				for (let c = c0 - 1; c <= c0 + 1; c++) {
+					if (!inGrid(c, r) || !m.block[r][c]) continue;
+					const half = CS * (m.block[r][c] === 'tree' ? 0.3 : 0.5);
+					const cx = cellX(c), cz = cellZ(r);
+					const qx = clamp(p.x, cx - half, cx + half), qz = clamp(p.z, cz - half, cz + half);
+					const ddx = p.x - qx, ddz = p.z - qz, d = Math.hypot(ddx, ddz);
+					if (d >= R) continue;
+					if (d > 1e-5) { p.x = qx + ddx / d * R; p.z = qz + ddz / d * R; continue; }
+					// (inside it: out by the nearest side)
+					const outs = [[cx - half - R - p.x, 0], [cx + half + R - p.x, 0], [0, cz - half - R - p.z], [0, cz + half + R - p.z]];
+					outs.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]));
+					p.x += outs[0][0]; p.z += outs[0][1];
+				}
 			}
 		}
-		return false;
-	}
-
-	function bonk(i) {
-		const e = cat[i];
-		e.dizzy = DIZZY;
-		e.wallT = 0;
-		const lost = e.tail.length;
-		for (const d of e.tail) scatter(d);
-		e.tail = [];
-		float(e.maze, e.x, e.z, 'BONK!', '#ff8a6a', 1.2);
-		if (lost) float(e.maze, e.x, e.z - 0.4, lost + ' FLEW OFF', '#ffd0a8', 0.8);
-		show.fx('thud', 0.5);
-		if (lost) show.fx('whoosh', 0.4);
 	}
 
 	// onto a bridge: the catcher dashes off along it (their tail streaming behind),
@@ -549,11 +547,11 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		}
 		for (const m of mazes) {
 			const showering = shower.maze === m.idx;
-			const cap = Math.round(m.cottages.length * (showering ? 2.6 : 1.4));
+			const cap = showering ? 26 : 14;   // (dreams hanging free in a village at once)
 			for (const h of m.cottages) {
 				h.next -= dt * late * (showering ? 4 : 1);
 				if (h.next > 0) continue;
-				h.next = DREAM_EVERY * rand(0.6, 1.4);
+				h.next = DREAM_EVERY * m.cottages.length / 10 * rand(0.6, 1.4);   // (ten cottages' worth of dreams a village, however many houses)
 				const free = dreams.filter((d) => d.maze === m.idx && d.owner === -1).length;
 				if (free < cap) spawnDream(m, h);
 			}
@@ -572,7 +570,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		const sweet = Math.random() < SWEET_CHANCE;
 		const d = {
 			maze: m.idx, owner: -1, state: 'rise', t: now ? 9 : 0, catchable: !!now,
-			hx: s.x, hz: s.z, sx: h.x, sy: 1.4, sz: h.z, x: now ? s.x : h.x, y: now ? 0.5 : 1.4, z: now ? s.z : h.z,
+			hx: s.x, hz: s.z, sx: h.x, sy: 1.15, sz: h.z, x: now ? s.x : h.x, y: now ? 0.5 : 1.15, z: now ? s.z : h.z,
 			value: sweet ? SWEET : DREAM, sweet, col: sweet ? '#ffe28a' : pick(DREAM_COLS), emoji: pick(sweet ? SWEET_EMOJI : DREAM_EMOJI), seed: Math.random() * 6,
 		};
 		d.mesh = makeDreamMesh(d);
@@ -1002,44 +1000,64 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 
 	// the pictures
 	const ink = (c, w) => { c.strokeStyle = INK; c.lineWidth = w; c.lineJoin = 'round'; c.lineCap = 'round'; };
-	function cottageArt(wallCol, roofCol, lit) {
+	// a terrace house, one square wide, drawn edge to edge so a row of them
+	// joins into a terrace: a band of roof, a chimney on some, an upstairs
+	// window, and a door and window downstairs (flip: the door on the right)
+	function houseArt(wallCol, roofCol, doorCol, flip, chim, lit) {
 		return function (c, w, h) {
-			const L = 30, R = w - 30, T = 30, B = h - 14, eave = T + (B - T) * 0.48;
-			const wall = '#' + new THREE.Color(wallCol).getHexString(), roof = '#' + new THREE.Color(roofCol).getHexString();
-			if (!lit) {
-				// the chimney, the roof, the walls
-				ink(c, 6);
-				c.fillStyle = '#8a5a4a';
-				c.fillRect(R - 78, T + 4, 30, 70); c.strokeRect(R - 78, T + 4, 30, 70);
-				c.fillStyle = roof;
-				c.beginPath(); c.moveTo(L - 4, eave + 6); c.lineTo(w / 2, T); c.lineTo(R + 4, eave + 6); c.closePath(); c.fill(); c.stroke();
-				c.strokeStyle = 'rgba(0,0,0,0.22)'; c.lineWidth = 3;
-				for (let k = 1; k < 5; k++) { const y = T + (eave - T) * k / 5; const half = (y - T) / (eave - T) * (R - L) / 2; c.beginPath(); c.moveTo(w / 2 - half + 8, y); c.lineTo(w / 2 + half - 8, y); c.stroke(); }
-				ink(c, 6);
-				c.fillStyle = wall;
-				c.fillRect(L + 14, eave, R - L - 28, B - eave); c.strokeRect(L + 14, eave, R - L - 28, B - eave);
-				// the door, in the middle
-				c.fillStyle = '#6a3a22';
-				const dw = 46, dh = (B - eave) * 0.62;
-				c.beginPath(); c.moveTo(w / 2 - dw / 2, B); c.lineTo(w / 2 - dw / 2, B - dh + dw / 2); c.arc(w / 2, B - dh + dw / 2, dw / 2, Math.PI, 0); c.lineTo(w / 2 + dw / 2, B); c.closePath(); c.fill(); c.stroke();
-				c.fillStyle = '#ffd36a'; c.beginPath(); c.arc(w / 2 + dw / 4, B - dh / 2.4, 4, 0, Math.PI * 2); c.fill();
-			}
-			// the windows (dark glass, or, for the lit layer, warm light)
-			const ww = 50, wh = 46, wy = eave + (B - eave) * 0.22;
-			for (const wx of [L + 44, R - 44 - ww]) {
-				if (lit) {
-					const g = c.createRadialGradient(wx + ww / 2, wy + wh / 2, 4, wx + ww / 2, wy + wh / 2, ww);
+			const L = 10, R = w - 10, T = 40, eave = 100, B = h - 10;
+			const hex = (v) => '#' + new THREE.Color(v).getHexString();
+			const wins = [[w / 2 - 27, eave + 22, 54, 48], [flip ? L + 16 : R - 70, B - 86, 54, 48]];
+			if (lit) {
+				for (const [x, y, ww, wh] of wins) {
+					const g = c.createRadialGradient(x + ww / 2, y + wh / 2, 4, x + ww / 2, y + wh / 2, ww);
 					g.addColorStop(0, 'rgba(255,230,150,1)'); g.addColorStop(0.55, 'rgba(255,190,90,0.9)'); g.addColorStop(1, 'rgba(255,170,60,0)');
-					c.fillStyle = g; c.fillRect(wx - ww / 2, wy - wh / 2, ww * 2, wh * 2);
-				} else {
-					ink(c, 5);
-					c.fillStyle = '#2a3354';
-					c.fillRect(wx, wy, ww, wh); c.strokeRect(wx, wy, ww, wh);
-					c.beginPath(); c.moveTo(wx + ww / 2, wy); c.lineTo(wx + ww / 2, wy + wh); c.moveTo(wx, wy + wh / 2); c.lineTo(wx + ww, wy + wh / 2); c.stroke();
+					c.fillStyle = g; c.fillRect(x - ww / 2, y - wh / 2, ww * 2, wh * 2);
 				}
+				return;
+			}
+			ink(c, 6);
+			if (chim) {
+				const cx = chim < 0 ? L + 14 : R - 44;
+				c.fillStyle = '#8a5a4a'; c.fillRect(cx, T - 30, 30, 60); c.strokeRect(cx, T - 30, 30, 60);
+				c.fillStyle = '#5a3a30'; c.fillRect(cx - 4, T - 38, 38, 12); c.strokeRect(cx - 4, T - 38, 38, 12);
+			}
+			c.fillStyle = hex(roofCol);
+			c.beginPath(); c.moveTo(L, eave); c.lineTo(L + 2, T); c.lineTo(R - 2, T); c.lineTo(R, eave); c.closePath(); c.fill(); c.stroke();
+			c.strokeStyle = 'rgba(0,0,0,0.2)'; c.lineWidth = 3;
+			for (let k = 1; k < 4; k++) { const y = T + (eave - T) * k / 4; c.beginPath(); c.moveTo(L + 6, y); c.lineTo(R - 6, y); c.stroke(); }
+			ink(c, 6);
+			c.fillStyle = hex(wallCol);
+			c.fillRect(L, eave, R - L, B - eave); c.strokeRect(L, eave, R - L, B - eave);
+			// the door, arched, with a step
+			const dw = 50, dh = 104, dx = flip ? R - 16 - dw : L + 16;
+			c.fillStyle = hex(doorCol);
+			c.beginPath(); c.moveTo(dx, B); c.lineTo(dx, B - dh + dw / 2); c.arc(dx + dw / 2, B - dh + dw / 2, dw / 2, Math.PI, 0); c.lineTo(dx + dw, B); c.closePath(); c.fill(); c.stroke();
+			c.fillStyle = '#ffd36a'; c.beginPath(); c.arc(flip ? dx + 12 : dx + dw - 12, B - dh / 2.2, 4, 0, Math.PI * 2); c.fill();
+			// the windows: dark glass in white frames
+			for (const [x, y, ww, wh] of wins) {
+				ink(c, 5);
+				c.fillStyle = '#2a3354';
+				c.fillRect(x, y, ww, wh); c.strokeRect(x, y, ww, wh);
+				c.strokeStyle = '#f4ecd8'; c.lineWidth = 4;
+				c.beginPath(); c.moveTo(x + ww / 2, y + 3); c.lineTo(x + ww / 2, y + wh - 3); c.moveTo(x + 3, y + wh / 2); c.lineTo(x + ww - 3, y + wh / 2); c.stroke();
+				ink(c, 4);
+				c.fillStyle = '#f4ecd8'; c.fillRect(x - 6, y + wh, ww + 12, 8); c.strokeRect(x - 6, y + wh, ww + 12, 8);
 			}
 		};
 	}
+	const DOORS = [0x3d6fb6, 0xc8553d, 0x2f6a4a, 0x6a3a22, 0x7a4fa8];
+	const houseTexCache = {}, litTexCache = {}, folkTexCache = {};
+	const houseTex = (wall, roof, door, flip, chim) => {
+		const key = [wall, roof, door, flip, chim].join('|');
+		return houseTexCache[key] || (houseTexCache[key] = paperTex(180, 270, houseArt(wall, roof, door, flip, chim, false), 8));
+	};
+	const litTex = (flip) => litTexCache[flip] || (litTexCache[flip] = canvasTexture(180, 270, function (c, w, h) { c.clearRect(0, 0, w, h); houseArt(0, 0, 0, flip, 0, true)(c, w, h); }));
+	const folkTex = (pj, skin) => {
+		const key = pj + '|' + skin;
+		return folkTexCache[key] || (folkTexCache[key] = { down: paperTex(120, 180, villagerArt(pj, skin, false), 7), up: paperTex(120, 180, villagerArt(pj, skin, true), 7) });
+	};
+
 	function villagerArt(pj, skin, up) {
 		return function (c, w, h) {
 			const x = w / 2, foot = h - 14;
@@ -1175,10 +1193,10 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 			else if (ch === ',') buildFlowers(g, x, z, m);
 		}
 		for (const h of m.cottages) {
-			for (let r = h.r - 1; r <= h.r + 2; r++) for (let c = h.c - 1; c <= h.c + 2; c++) {
+			for (let r = h.r - 1; r <= h.r + 1; r++) for (let c = h.c - 1; c <= h.c + 1; c++) {
 				if (walkable(c, r)) h.spots.push({ x: cellX(c), z: cellZ(r) });
 			}
-			m.spots.push(...h.spots);
+			for (const sp of h.spots) if (!m.spots.some((q) => q.x === sp.x && q.z === sp.z)) m.spots.push(sp);
 		}
 		// the bridges: a 2 x 2 landing in a corner by the front wall, the floor's
 		// sweet spot at a seam, and the bridge off it toward that seam: sideways
@@ -1250,33 +1268,46 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 	}
 
 	function buildCottage(m, c, r) {
-		const x = cellX(c) + CS / 2, z = cellZ(r) + CS / 2;
-		const wallCol = pick(WALLS), roofCol = pick(ROOFS);
+		const x = cellX(c), z = cellZ(r);
 		const near = NEAR[m.idx];
-		// the cutout stands at the cottage's front edge (toward the camera), leaning back over its plot
-		const sx = x + near[0] * 0.5, sz = z + near[1] * 0.5;
-		const W2 = 1.5, H2 = 1.42;
-		const body = cutoutMesh(paperTex(320, 300, cottageArt(wallCol, roofCol, false)), W2, H2);
-		// the lit windows, a layer just in front, that go out one by one at dawn
-		const winMat = new THREE.MeshBasicMaterial({ map: canvasTexture(320, 300, function (cc, w, h) { cc.clearRect(0, 0, w, h); cottageArt(wallCol, roofCol, true)(cc, w, h); }), color: new THREE.Color(2.2, 1.5, 0.7), transparent: true, depthWrite: false });
+		// which terrace it's in: the run of houses across this wall's picture (along x on the
+		// front wall, along z on a side wall); the run shares a roof, its doors mirror in pairs
+		const along = m.idx === FRONT ? [1, 0] : [0, 1];
+		const isH = (cc, rr) => inGrid(cc, rr) && m.rows[rr][cc] === 'H';
+		let k = 0;
+		while (isH(c - along[0] * (k + 1), r - along[1] * (k + 1))) k++;
+		const sc = c - along[0] * k, sr = r - along[1] * k;
+		const seed = (sc * 7 + sr * 13 + m.idx * 5) >>> 0;
+		const roof = ROOFS[seed % ROOFS.length], wall = WALLS[(seed + k) % WALLS.length], door = DOORS[(seed * 3 + k) % DOORS.length];
+		const flip = k % 2;
+		const chim = k % 2 ? (flip ? -1 : 1) : 0;
+		// the cutout stands at the house's front (toward the camera), leaning back over its square
+		const sx = x + near[0] * 0.3, sz = z + near[1] * 0.3;
+		const W2 = CS, H2 = CS * 270 / 180;
+		const body = cutoutMesh(houseTex(wall, roof, door, flip, chim), W2, H2);
+		const winMat = new THREE.MeshBasicMaterial({ map: litTex(flip), color: new THREE.Color(2.2, 1.5, 0.7), transparent: true, depthWrite: false });
 		const win = new THREE.Mesh(new THREE.PlaneGeometry(W2, H2).translate(0, H2 / 2, 0.012), winMat);
 		const holder = new THREE.Group();
 		holder.add(body, win);
 		const st = standee(m.group, sx, sz, m.idx, holder, popDelay(x, z));
-		// the warm pool of window light on the ground, in front
 		const glow = new THREE.Mesh(GEO.glow, MAT.glow.clone());
-		glow.scale.setScalar(2.4);
-		glow.position.set(sx + near[0] * 0.5, 0.02, sz + near[1] * 0.5);
+		glow.scale.setScalar(1.3);
+		glow.position.set(sx + near[0] * 0.35, 0.02, sz + near[1] * 0.35);
 		m.group.add(glow);
-		// the sleeper, a cutout of their own, who'll fold up out of the door in the morning
-		const pj = pick(PYJAMAS), skin = pick(SKIN);
-		const vDown = paperTex(120, 180, villagerArt(pj, skin, false), 7), vUp = paperTex(120, 180, villagerArt(pj, skin, true), 7);
-		const vMesh = cutoutMesh(vDown, 0.4, 0.6);
-		const vx = sx + near[0] * 0.12, vz = sz + near[1] * 0.12;
-		const v = standee(m.group, vx, vz, m.idx, vMesh, null);
-		v.face.visible = false;
-		const villager = { face: v.face, pivot: v.pivot, mat: vMesh.material, down: vDown, up: vUp, x: vx, z: vz };
-		m.cottages.push({ c, r, x, z, mesh: st.face, winMat, glow, near, villager, spots: [], next: rand(0, DREAM_EVERY), zzz: Math.random() * 3, outAt: 99, wakeAt: 99 });
+		// the sleeper, who'll fold up out of the door in the morning (only where the front opens on a lane)
+		let villager = null;
+		const fc = c + near[0], fr = r + near[1];
+		if (inGrid(fc, fr) && !m.block[fr][fc] && m.rows[fr][fc] !== '~') {
+			const t = folkTex(pick(PYJAMAS), pick(SKIN));
+			const vMesh = cutoutMesh(t.down, 0.34, 0.51);
+			const side = (flip ? 1 : -1) * 0.18;   // (at the door)
+			const right = [[0, -1], [1, 0], [0, 1]][m.idx];
+			const vx = sx + near[0] * 0.1 + right[0] * side, vz = sz + near[1] * 0.1 + right[1] * side;
+			const v = standee(m.group, vx, vz, m.idx, vMesh, null);
+			v.face.visible = false;
+			villager = { face: v.face, pivot: v.pivot, mat: vMesh.material, down: t.down, up: t.up, x: vx, z: vz };
+		}
+		m.cottages.push({ c, r, x, z, mesh: st.face, winMat, glow, near, villager, spots: [], next: rand(0, DREAM_EVERY), zzz: Math.random() * 3, snore: Math.random() < 0.22, outAt: 99, wakeAt: 99 });
 	}
 
 	function buildTree(g, x, z, m) {
@@ -1420,8 +1451,8 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		return h;
 	}
 
-		// a dream: a little puffy cloud with something dreamt in it (an emoji), facing
-	// whichever wall is looking, over a soft glow (in a tail, the glow takes its catcher's colour)
+		// a dream: a little puffy paper cloud with something dreamt in it (an emoji), a cutout
+	// facing its wall, over a soft glow (in a tail, the glow takes its catcher's colour)
 	const cloudTex = {};
 	function cloudTexture(emoji, hex) {
 		const key = emoji + hex;
@@ -1430,8 +1461,8 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		const fill = '#' + new THREE.Color(1, 1, 1).lerp(tint, 0.35).getHexString();
 		const edge = '#' + tint.clone().multiplyScalar(0.62).getHexString();
 		const shade = '#' + new THREE.Color(1, 1, 1).lerp(tint, 0.6).getHexString();
-		const tex = canvasTexture(256, 200, function (c, w, h) {
-			c.clearRect(0, 0, w, h);
+		const tex = paperTex(256, 200, function (c, w, h) {
+			c.translate(w / 2, h / 2); c.scale(0.86, 0.86); c.translate(-w / 2, -h / 2);   // (room for the paper edge)
 			const puffs = [[128, 108, 62], [72, 120, 44], [186, 118, 46], [100, 80, 42], [158, 76, 44], [128, 138, 52], [44, 136, 28], [214, 134, 28]];
 			const shape = (grow) => { c.beginPath(); for (const [x, y, r] of puffs) { c.moveTo(x + r + grow, y); c.arc(x, y, r + grow, 0, Math.PI * 2); } };
 			c.fillStyle = edge;
@@ -1457,16 +1488,22 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		const col = new THREE.Color(d.col);
 		const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.soft, color: col.clone().multiplyScalar(0.9), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
 		halo.scale.setScalar(0.85);
-		const cloud = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTexture(d.emoji, d.col), transparent: true, depthWrite: false }));
-		cloud.scale.set(0.62, 0.62 * 200 / 256, 1);
-		cloud.renderOrder = 4;
 		halo.renderOrder = 3;
-		g.add(halo, cloud);
+		// a paper cloud cutout, hung facing its wall, leaning back a little like everything else
+		const mat = new THREE.MeshBasicMaterial({ map: cloudTexture(d.emoji, d.col), alphaTest: 0.5, transparent: true, side: THREE.DoubleSide });
+		const cloud = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.66 * 200 / 256), mat);
+		cloud.renderOrder = 4;
+		const face = new THREE.Group();
+		const pivot = new THREE.Group();
+		pivot.rotation.x = -LEAN * 0.6;
+		pivot.add(cloud);
+		face.add(pivot);
+		g.add(halo, face);
 		const sh = new THREE.Mesh(GEO.shadow, MAT.shadow);
 		sh.scale.setScalar(0.38);
-		g.userData = { cloud, halo, col, shadow: sh };
+		g.userData = { cloud, mat, face, pivot, halo, col, shadow: sh };
 		scene.add(sh);
-		g.userData.dispose = () => { scene.remove(sh); cloud.material.dispose(); halo.material.dispose(); };
+		g.userData.dispose = () => { scene.remove(sh); mat.dispose(); halo.material.dispose(); };
 		return g;
 	}
 
@@ -1749,6 +1786,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 				h.glow.material.opacity = (1 - out);
 				// the villagers fold up out of the door, step out, stretch and wave
 				const v = h.villager;
+				if (!v) continue;
 				if (dawnT >= h.wakeAt) {
 					const k = dawnT - h.wakeAt;
 					v.face.visible = true;
@@ -1813,8 +1851,9 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 			const owned = d.owner >= 0;
 			u.halo.material.color.copy(owned ? tmpC.set(colour(d.owner)) : u.col).multiplyScalar((owned ? 1.6 : 0.9) * pop);
 			u.halo.scale.setScalar(owned ? 1.05 : 0.85);
-			u.cloud.material.opacity = pop;
-			u.cloud.material.rotation = Math.sin(rt * 1.5 + d.seed) * 0.08;   // (a gentle rock as it drifts)
+			u.mat.opacity = pop;
+			u.face.rotation.y = FACE[d.maze];
+			u.pivot.rotation.z = Math.sin(rt * 1.5 + d.seed) * 0.1;   // (a gentle rock as it drifts)
 			u.shadow.position.set(mazes[d.maze].cx + d.x, 0.015, d.z);
 			u.shadow.visible = d.state !== 'pop' && d.state !== 'bank';
 		}
@@ -1955,8 +1994,9 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 			// sleepers' Zzz, over the roofs
 			if (dawnT < 0) {
 				for (const h of m.cottages) {
+					if (!h.snore) continue;
 					const k = ((rt * 0.35 + h.zzz) % 1);
-					const p = proj(w, h.x + 0.2 + k * 0.4, 1.4 + k * 1.0, h.z);
+					const p = proj(w, h.x + 0.1 + k * 0.4, 1.2 + k * 1.0, h.z);
 					label(ctx, 'z', p.x, p.y, 18 + k * 16, '#c8d4ff', Math.sin(k * Math.PI) * 0.75);
 				}
 			}
@@ -1989,7 +2029,21 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 					continue;
 				}
 				const p = proj(w, e.x, 0.95, e.z);
-				if (e.dizzy > 0) { label(ctx, '✶ ✶ ✶', p.x, p.y - 4, 22, '#ffe08a', 0.9); continue; }
+				// held back by a house: a dotted line from the hotspot to where they're really standing
+				if (playing && e.tx !== undefined && !e.run && Math.hypot(e.tx - e.x, e.tz - e.z) > 0.45) {
+					const a = proj(w, e.x, 0.05, e.z), b = proj(w, e.tx, 0.05, e.tz);
+					ctx.save();
+					ctx.setLineDash([10, 12]);
+					ctx.lineDashOffset = -rt * 40;
+					ctx.lineWidth = 6;
+					ctx.strokeStyle = colour(i);
+					ctx.globalAlpha = 0.8;
+					ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+					ctx.setLineDash([]);
+					ctx.beginPath(); ctx.arc(b.x, b.y, 16, 0, Math.PI * 2); ctx.stroke();
+					ctx.restore();
+					label(ctx, 'GO ROUND!', a.x, a.y - 70, 22, colour(i), 0.6 + Math.sin(rt * 8) * 0.3);
+				}
 				if (!e.tail.length) continue;
 				const k = chainOf(e.tail.length);
 				label(ctx, String(e.tail.length) + (k > 1 ? '  ×' + k : ''), p.x, p.y, 28, k > 1 ? MOON : 'white');
