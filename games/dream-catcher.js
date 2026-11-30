@@ -700,7 +700,8 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 
 	const scene = new THREE.Scene();
 	scene.background = new THREE.Color(SKY.night.top);
-	post = createWallComposer(renderer, scene, { strength: 0.6, radius: 0.5, threshold: 0.9, cap: 2.2, fxaa: true });
+	post = createWallComposer(renderer, scene, { strength: 0, radius: 0, threshold: 1, fxaa: true });
+	post.bloom.enabled = false;   // (no bloom at all: everything keeps a sharp edge)
 	const envTex = environmentFromShader(renderer, `
 		vec3 envColor(vec3 d) {
 			float up = d.y * 0.5 + 0.5;
@@ -742,6 +743,11 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		}
 	}
 	const TEX = {};
+	TEX.dot = canvasTexture(64, 64, function (c, w) {
+		c.clearRect(0, 0, w, w);
+		c.fillStyle = 'white';
+		c.beginPath(); c.arc(w / 2, w / 2, w * 0.42, 0, Math.PI * 2); c.fill();
+	});
 	TEX.soft = canvasTexture(128, 128, function (c, w) {
 		const g = c.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
 		g.addColorStop(0, 'rgba(255,255,255,1)');
@@ -1014,7 +1020,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		glow: 2.4,                                           // how bright the windows are at night
 		paper: '#f5f0e6',
 	};
-	const ATLAS = 384;
+	const ATLAS = 512;
 	const houseAtlas = {};
 	function houseTextures(variant, hi, sideVariant) {
 		const key = variant + '|' + hi + '|' + sideVariant;
@@ -1094,6 +1100,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		}
 		const map = canvasTexture(A, A, (c) => paint(c, false));
 		const emi = canvasTexture(A, A, (c) => paint(c, true));
+		map.anisotropy = emi.anisotropy = 8;
 		return (houseAtlas[key] = { map, emi });
 	}
 	// the folded paper house's geometry (its foot at the origin, its gable toward +z)
@@ -1341,7 +1348,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		const geo = new THREE.BufferGeometry();
 		geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
 		geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-		const fliesMat = new THREE.PointsMaterial({ size: 0.16, map: TEX.soft, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+		const fliesMat = new THREE.PointsMaterial({ size: 0.07, map: TEX.dot, alphaTest: 0.5, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
 		const flies = new THREE.Points(geo, fliesMat);
 		flies.frustumCulled = false;
 		g.add(flies);
@@ -1410,6 +1417,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.soft, color: new THREE.Color(1.6, 1.2, 0.5), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
 		halo.scale.setScalar(0.75);
 		halo.position.copy(bulb.position);
+		bulb.visible = halo.visible = false;   // (no soft glows: the lantern's pane is drawn lit)
 		holder.add(bulb, halo);
 		holder.scale.setScalar(scale);
 		const host = parent || m.group;
@@ -1528,7 +1536,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 	}
 
 		// a dream: a little puffy paper cloud with something dreamt in it (an emoji), a cutout
-	// facing its wall, over a soft glow (in a tail, the glow takes its catcher's colour)
+	// facing its wall (in a tail, a ring in its catcher's colour behind it)
 	const cloudTex = {};
 	function cloudTexture(emoji, hex) {
 		const key = emoji + hex;
@@ -1537,7 +1545,8 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		const fill = '#' + new THREE.Color(1, 1, 1).lerp(tint, 0.35).getHexString();
 		const edge = '#' + tint.clone().multiplyScalar(0.62).getHexString();
 		const shade = '#' + new THREE.Color(1, 1, 1).lerp(tint, 0.6).getHexString();
-		const tex = paperTex(256, 200, function (c, w, h) {
+		const tex = paperTex(512, 400, function (c, w, h) {
+			c.scale(2, 2); w = 256; h = 200;   // (drawn at twice the size: crisp)
 			c.translate(w / 2, h / 2); c.scale(0.86, 0.86); c.translate(-w / 2, -h / 2);   // (room for the paper edge)
 			const puffs = [[128, 108, 62], [72, 120, 44], [186, 118, 46], [100, 80, 42], [158, 76, 44], [128, 138, 52], [44, 136, 28], [214, 134, 28]];
 			const shape = (grow) => { c.beginPath(); for (const [x, y, r] of puffs) { c.moveTo(x + r + grow, y); c.arc(x, y, r + grow, 0, Math.PI * 2); } };
@@ -1555,16 +1564,14 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 			c.textAlign = 'center';
 			c.textBaseline = 'middle';
 			c.fillText(emoji, 128, 112);
-		});
+		}, 16);
+		tex.anisotropy = 8;
 		cloudTex[key] = tex;
 		return tex;
 	}
 	function makeDreamMesh(d) {
 		const g = new THREE.Group();
 		const col = new THREE.Color(d.col);
-		const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.soft, color: col.clone().multiplyScalar(0.9), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-		halo.scale.setScalar(0.85);
-		halo.renderOrder = 3;
 		// a paper cloud cutout, hung facing its wall, leaning back a little like everything else
 		const mat = new THREE.MeshBasicMaterial({ map: cloudTexture(d.emoji, d.col), alphaTest: 0.5, transparent: true, side: THREE.DoubleSide });
 		const cloud = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.66 * 200 / 256), mat);
@@ -1572,14 +1579,18 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		const face = new THREE.Group();
 		const pivot = new THREE.Group();
 		pivot.rotation.x = -LEAN * 0.6;
-		pivot.add(cloud);
+		// (in a tail: a crisp ring in the catcher's colour behind it)
+		const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.37, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
+		ring.position.z = -0.01;
+		ring.visible = false;
+		pivot.add(cloud, ring);
 		face.add(pivot);
-		g.add(halo, face);
+		g.add(face);
 		const sh = new THREE.Mesh(GEO.shadow, MAT.shadow);
 		sh.scale.setScalar(0.38);
-		g.userData = { cloud, mat, face, pivot, halo, col, shadow: sh };
+		g.userData = { cloud, mat, face, pivot, ring, col, shadow: sh };
 		scene.add(sh);
-		g.userData.dispose = () => { scene.remove(sh); mat.dispose(); halo.material.dispose(); };
+		g.userData.dispose = () => { scene.remove(sh); mat.dispose(); ring.material.dispose(); };
 		return g;
 	}
 
@@ -1925,8 +1936,8 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 			d.mesh.scale.setScalar(Math.max(0.001, s));
 			d.mesh.position.set(mazes[d.maze].cx + d.x, d.y, d.z);
 			const owned = d.owner >= 0;
-			u.halo.material.color.copy(owned ? tmpC.set(colour(d.owner)) : u.col).multiplyScalar((owned ? 1.6 : 0.9) * pop);
-			u.halo.scale.setScalar(owned ? 1.05 : 0.85);
+			u.ring.visible = owned && pop > 0.5;
+			if (owned) u.ring.material.color.set(colour(d.owner));
 			u.mat.opacity = pop;
 			u.face.rotation.y = FACE[d.maze];
 			u.pivot.rotation.z = Math.sin(rt * 1.5 + d.seed) * 0.1;   // (a gentle rock as it drifts)
@@ -1987,7 +1998,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		const geo = new THREE.BufferGeometry();
 		geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
 		geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-		const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.14, map: TEX.soft, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+		const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.08, map: TEX.dot, alphaTest: 0.5, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
 		pts.frustumCulled = false;
 		const parts = [];
 		const cols = h.deposits.length ? h.deposits.map((d) => new THREE.Color(colour(d.i))) : [new THREE.Color(LILAC)];
