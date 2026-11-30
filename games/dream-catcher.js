@@ -1424,7 +1424,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		glow.material.color.setRGB(0.8, 0.6, 0.25);
 		glow.scale.setScalar(2.0 * scale);
 		glow.position.set(x, 0.025, z);
-		host.add(glow);
+		// (no pool of light on the ground: kept off the scene, for the dawn code)
 		const lamp = { group: st.face, bulbMat, glow, halo, outAt: 99 };
 		m.lamps.push(lamp);
 		return lamp;
@@ -1616,7 +1616,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		glow.scale.setScalar(1.3);
 		glow.position.y = 0.012;
 		const root = new THREE.Group();
-		root.add(face, ring, glow);
+		root.add(face, ring);   // (no glow under them: just the ring)
 		// the string through the tail, in their colour
 		const line = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: col.clone().multiplyScalar(1.6), transparent: true, opacity: 0.7 }));
 		line.frustumCulled = false;
