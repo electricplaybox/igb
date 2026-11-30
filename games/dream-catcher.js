@@ -158,8 +158,6 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 	const ROOFS = [0xc8553d, 0x3d6fb6, 0x7a4fa8, 0x3e8f6b, 0xd99a3a, 0xb84a7a];
 	const WALLS = [0xf3e6cc, 0xf2d4d0, 0xd6e2f0, 0xe8f0d4];
 	const DREAM_COLS = ['#d6b8ff', '#ffb8e0', '#9ee8ff', '#a8ffd0', '#ffd0a8', '#c0c8ff'];
-	const DREAM_EMOJI = ['🦄', '🍰', '🌈', '🐱', '🎈', '🍭', '🚀', '🐶', '🏰', '🍕', '🦋', '🐳', '🎠', '🧁', '🐰', '🍩', '🌻', '🐢'];
-	const SWEET_EMOJI = ['👑', '💖', '🌟'];
 	const PYJAMAS = [0x9ec5ff, 0xffb3c7, 0xb8f0c0, 0xfff0a0, 0xd0b0ff];
 	const SKIN = [0xf6d0b0, 0xe0a980, 0xb87a54, 0x8a5636, 0xffe0c8];
 
@@ -571,7 +569,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		const d = {
 			maze: m.idx, owner: -1, state: 'rise', t: now ? 9 : 0, catchable: !!now,
 			hx: s.x, hz: s.z, sx: h.x, sy: h.top, sz: h.z, x: now ? s.x : h.x, y: now ? 0.5 : h.top, z: now ? s.z : h.z,
-			value: sweet ? SWEET : DREAM, sweet, col: sweet ? '#ffe28a' : pick(DREAM_COLS), emoji: pick(sweet ? SWEET_EMOJI : DREAM_EMOJI), seed: Math.random() * 6,
+			value: sweet ? SWEET : DREAM, sweet, col: sweet ? '#ffe28a' : pick(DREAM_COLS), seed: Math.random() * 6,
 		};
 		d.mesh = makeDreamMesh(d);
 		scene.add(d.mesh);
@@ -1631,60 +1629,39 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		return h;
 	}
 
-		// a dream: a little puffy paper cloud with something dreamt in it (an emoji), a cutout
-	// facing its wall (in a tail, a ring in its catcher's colour behind it)
-	const cloudTex = {};
-	function cloudTexture(emoji, hex) {
-		const key = emoji + hex;
-		if (cloudTex[key]) return cloudTex[key];
-		const tint = new THREE.Color(hex);
-		const fill = '#' + new THREE.Color(1, 1, 1).lerp(tint, 0.35).getHexString();
-		const edge = '#' + tint.clone().multiplyScalar(0.62).getHexString();
-		const shade = '#' + new THREE.Color(1, 1, 1).lerp(tint, 0.6).getHexString();
-		const tex = paperTex(512, 400, function (c, w, h) {
-			c.scale(2, 2); w = 256; h = 200;   // (drawn at twice the size: crisp)
-			c.translate(w / 2, h / 2); c.scale(0.86, 0.86); c.translate(-w / 2, -h / 2);   // (room for the paper edge)
-			const puffs = [[128, 108, 62], [72, 120, 44], [186, 118, 46], [100, 80, 42], [158, 76, 44], [128, 138, 52], [44, 136, 28], [214, 134, 28]];
-			const shape = (grow) => { c.beginPath(); for (const [x, y, r] of puffs) { c.moveTo(x + r + grow, y); c.arc(x, y, r + grow, 0, Math.PI * 2); } };
-			c.fillStyle = edge;
-			shape(7); c.fill();
-			c.fillStyle = shade;
-			shape(0); c.fill();
-			// lit from above: the top of each puff paler
-			c.save();
-			shape(0); c.clip();
-			c.fillStyle = fill;
-			for (const [x, y, r] of puffs) { c.beginPath(); c.arc(x - r * 0.12, y - r * 0.16, r * 0.88, 0, Math.PI * 2); c.fill(); }
-			c.restore();
-			c.font = '84px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
-			c.textAlign = 'center';
-			c.textBaseline = 'middle';
-			c.fillText(emoji, 128, 112);
-		}, 16);
-		tex.anisotropy = 8;
-		cloudTex[key] = tex;
-		return tex;
-	}
+	// a dream: a little 3D cloud, an amorphous clump of paper puffs that keep slowly
+	// swelling and shrinking, so it never quite holds a shape. Pastel paper, lit faintly
+	// from inside. (In a tail, a crisp ring in its catcher's colour round it, facing its wall.)
+	const PUFF = new THREE.IcosahedronGeometry(1, 1);
+	let dreamPaper = null;
 	function makeDreamMesh(d) {
 		const g = new THREE.Group();
 		const col = new THREE.Color(d.col);
-		// a paper cloud cutout, hung facing its wall, leaning back a little like everything else
-		const mat = new THREE.MeshBasicMaterial({ map: cloudTexture(d.emoji, d.col), alphaTest: 0.5, transparent: true, side: THREE.DoubleSide });
-		const cloud = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.66 * 200 / 256), mat);
-		cloud.renderOrder = 4;
+		if (!dreamPaper && tiles.white) dreamPaper = tileTex('white', 0.5, 0.5);
+		const mat = new THREE.MeshStandardMaterial({ color: col.clone().lerp(new THREE.Color(1, 1, 1), 0.35), map: dreamPaper, emissive: col, emissiveIntensity: 0.35, roughness: 0.9, flatShading: true });
+		const blob = new THREE.Group();
+		const puffs = [];
+		const n = 5 + Math.floor(Math.random() * 3);
+		for (let k = 0; k < n; k++) {
+			// (the first in the middle, the rest heaped round it, flatter underneath)
+			const a = Math.random() * Math.PI * 2, r = k ? 0.08 + Math.random() * 0.09 : 0;
+			const base = { x: Math.cos(a) * r, y: k ? (Math.random() - 0.35) * 0.1 : 0, z: Math.sin(a) * r * 0.8, s: k ? 0.07 + Math.random() * 0.06 : 0.13 };
+			const m = new THREE.Mesh(PUFF, mat);
+			m.castShadow = true;
+			m.position.set(base.x, base.y, base.z);
+			m.scale.setScalar(base.s);
+			blob.add(m);
+			puffs.push({ m, base, f: 0.6 + Math.random() * 0.9, ph: Math.random() * 6 });
+		}
+		blob.scale.y = 0.8;
 		const face = new THREE.Group();
-		const pivot = new THREE.Group();
-		pivot.rotation.x = -LEAN * 0.6;
-		// (in a tail: a crisp ring in the catcher's colour behind it)
-		const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.37, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
-		ring.position.z = -0.01;
+		const ring = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.34, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
 		ring.visible = false;
-		pivot.add(cloud, ring);
-		face.add(pivot);
-		g.add(face);
+		face.add(ring);
+		g.add(blob, face);
 		const sh = new THREE.Mesh(GEO.shadow, MAT.shadow);
 		sh.scale.setScalar(0.38);
-		g.userData = { cloud, mat, face, pivot, ring, col, shadow: sh };
+		g.userData = { mat, blob, puffs, face, ring, col, shadow: sh };
 		scene.add(sh);
 		g.userData.dispose = () => { scene.remove(sh); mat.dispose(); ring.material.dispose(); };
 		return g;
@@ -2040,9 +2017,16 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 			const owned = d.owner >= 0;
 			u.ring.visible = owned && pop > 0.5;
 			if (owned) u.ring.material.color.set(colour(d.owner));
+			// (the puffs swell and shrink on clocks of their own, so the clump keeps changing shape)
+			for (const p of u.puffs) {
+				const w = Math.sin(rt * p.f + p.ph);
+				p.m.scale.setScalar(p.base.s * (1 + 0.22 * w));
+				p.m.position.set(p.base.x * (1 + 0.15 * Math.sin(rt * p.f * 0.7 + p.ph)), p.base.y + 0.02 * w, p.base.z);
+			}
+			u.blob.rotation.y = rt * 0.3 + d.seed;
+			u.mat.transparent = pop < 1;
 			u.mat.opacity = pop;
 			u.face.rotation.y = FACE[d.maze];
-			u.pivot.rotation.z = Math.sin(rt * 1.5 + d.seed) * 0.1;   // (a gentle rock as it drifts)
 			u.shadow.position.set(mazes[d.maze].cx + d.x, 0.015, d.z);
 			u.shadow.visible = d.state !== 'pop' && d.state !== 'bank';
 		}
