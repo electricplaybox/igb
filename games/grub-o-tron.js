@@ -987,9 +987,9 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 
 	const renderer = new THREE.WebGLRenderer({ antialias: false });   // (the composer multisamples)
 	renderer.toneMapping = THREE.NeutralToneMapping;   // (keeps the colours bright)
-	renderer.toneMappingExposure = 0.8;
+	renderer.toneMappingExposure = 0.88;
 	renderer.shadowMap.enabled = true;
-	renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+	renderer.shadowMap.type = THREE.PCFShadowMap;   // (crisp shadows: dramatic, low poly)
 	$(renderer.domElement).css({ position: 'absolute', left: 0, top: 0, width: WIDTH + 'px', height: H + 'px' }).appendTo(stage.$bg);
 	let post = null;
 	function resize() {
@@ -1017,7 +1017,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	`;
 	const envTex = environmentFromShader(renderer, ENV_SHADER);
 	scene.environment = envTex;
-	scene.environmentIntensity = 0.35;
+	scene.environmentIntensity = 0.12;   // (little fill: dramatic light, deep shadows)
 
 	const walls = createWallRig({ fov: 64, aspect: W / H, near: 0.05, far: 700 })   // (far: the city out there);
 	walls.rig.position.set(0, EYE, 0);
@@ -1083,9 +1083,11 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		g.computeBoundingSphere();
 		return g;
 	}
-	const BOX = (w, h, d) => { const m = Math.min(w, h, d); return m >= 0.1 ? roundBox(w, h, d, Math.min(0.14, m * 0.24)) : new THREE.BoxGeometry(w, h, d); };
-	const CYL = (rt, rb, h, seg = 32, open = false) => new THREE.CylinderGeometry(rt, rb, h, seg, 1, open);
-	const SPH = (r, seg = 28) => new THREE.SphereGeometry(r, seg, Math.max(10, Math.round(seg * 0.7)));
+	// Low poly (the user asked): every curved thing in few facets, flat shaded, flat colours
+	const LOW = { ring: 9, rows: 12, tubeR: 6, tubeL: 10, box: 12, cyl: 8, sph: 8 };
+	const BOX = (w, h, d) => { const m = Math.min(w, h, d); return m >= 0.1 ? roundBox(w, h, d, Math.min(0.09, m * 0.16), 1) : new THREE.BoxGeometry(w, h, d); };
+	const CYL = (rt, rb, h, seg = 32, open = false) => new THREE.CylinderGeometry(rt, rb, h, Math.min(seg, LOW.cyl), 1, open);
+	const SPH = (r, seg = 28) => new THREE.SphereGeometry(r, Math.min(seg, LOW.sph), Math.max(4, Math.round(Math.min(seg, LOW.sph) * 0.7)));
 	const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 	// a rod from a to b
 	function limb(parent, a, b, r, mat, seg = 8) {
@@ -1140,6 +1142,37 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			group.add(m);
 		}
 		return group;
+	}
+
+	// Low poly materials: faceted (flat shading), no clear coat or fine surface maps, and a
+	// picture map turned into its own average colour (labels, glass and signs keep theirs; so
+	// does anything marked userData.keepMap; glowing vein maps stay)
+	const lowDone = new WeakSet();
+	const avgColour = (img) => {
+		try {
+			const c = document.createElement('canvas'); c.width = c.height = 8;
+			const x = c.getContext('2d'); x.drawImage(img, 0, 0, 8, 8);
+			const d = x.getImageData(0, 0, 8, 8).data; let r = 0, g = 0, b = 0, n = 0;
+			for (let i = 0; i < d.length; i += 4) { const a = d[i + 3] / 255; r += d[i] * a; g += d[i + 1] * a; b += d[i + 2] * a; n += a; }
+			return n ? new THREE.Color().setRGB(r / n / 255, g / n / 255, b / n / 255, THREE.SRGBColorSpace) : null;
+		} catch (e) { return null; }
+	};
+	function lowMat(m) {
+		if (!m || lowDone.has(m)) return;
+		lowDone.add(m);
+		if (!m.isMeshStandardMaterial) return;
+		m.flatShading = true;
+		m.metalness *= 0.5; m.roughness = Math.max(m.roughness, 0.45);   // (matte-ish facets, each catching the light its own way)
+		if (m.isMeshPhysicalMaterial) { m.clearcoat = 0; m.sheen = 0; m.clearcoatMap = m.clearcoatRoughnessMap = null; }
+		m.roughnessMap = m.metalnessMap = m.normalMap = m.bumpMap = null;
+		if (m.map && !m.transparent && !m.userData.keepMap && m.map.image) {
+			const avg = avgColour(m.map.image);
+			if (avg) { m.color.multiply(avg); m.map = null; }
+		}
+		m.needsUpdate = true;
+	}
+	function lowPoly(root) {
+		root.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(lowMat); });
 	}
 
 	function shadows(obj, cast = true) {
@@ -1934,6 +1967,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		// to the megastructure behind (from out over the city you'd see any more sticking out)
 		const fl = FRONT_BACK + DINER_Z;
 		const floor = mesh(new THREE.PlaneGeometry(2 * BACK, fl), std(0xffffff, 0.42, 0.05, { map: checkerTex(2 * BACK / 1.2, fl / 1.2) }), g, 0, 0, (DINER_Z - FRONT_BACK) / 2);
+		floor.material.userData.keepMap = true;   // (the diner's checks stay, even low poly)
 		floor.rotation.x = -Math.PI / 2;
 		floor.receiveShadow = true;
 		const ceil = mesh(new THREE.PlaneGeometry(2 * BACK, fl), std(0x14181a, 0.8, 0), g, 0, ROOM_H, (DINER_Z - FRONT_BACK) / 2);
@@ -1966,7 +2000,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		// (the side ones hung in toward the middle, so they light the counters without a hot
 		// spot of glow on the middle of the side walls: the user asked)
 		for (const [x, z, k] of [[-1.0, 0.2, 8], [0, -2.6, 9], [1.0, 0.2, 8]]) {
-			const l = new THREE.PointLight(look.light, k, 7, 1.4);
+			const l = new THREE.PointLight(look.light, k * 1.35, 7, 2);   // (pools of light, falling off fast)
 			l.position.set(x, 3.0, z);
 			room.add(l);
 		}
@@ -2080,7 +2114,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			b.renderOrder = -1;
 		}
 		const sunCol = new THREE.Color(0xffc98a);
-		const sun = new THREE.SpotLight(sunCol, 60, 16, 0.62, 0.55, 1.2);
+		const sun = new THREE.SpotLight(sunCol, 120, 16, 0.62, 0.35, 1.2);   // (strong, a harder edge: dramatic)
 		sun.position.set(0.6, 4.6, zW - 3.2);
 		sun.target.position.set(-0.2, 0, 1.2);
 		sun.castShadow = true;
@@ -2129,12 +2163,12 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			geo.setAttribute('aCross', new THREE.Float32BufferAttribute(crossA, 1));
 			geo.computeVertexNormals();
 			const mat = shaftMat();
-			mat.uniforms.uAmount.value = amount;
+			mat.uniforms.uAmount.value = amount * 1.4;
 			const m = new THREE.Mesh(geo, mat);
 			m.renderOrder = 5;
 			m.frustumCulled = false;
 			room.add(m);
-			sunbeams.mats.push({ mat, base: amount, seed: Math.random() * 6 });
+			sunbeams.mats.push({ mat, base: amount * 1.4, seed: Math.random() * 6 });
 		}
 		const span = x1 - x0;
 		shaft(x0, x1, y0, y1, 7.5, 1.35, 0.16);   // (the whole window's glow)
@@ -2186,9 +2220,17 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	if (document.fonts) Promise.all([`800 100px ${FONT}`, '100px "Monoton"'].map((f) => document.fonts.load(f))).then(paintSigns).catch(() => {});
 
 	// the key light, from overhead behind the eye, its shadow over the whole kitchen
-	scene.add(new THREE.HemisphereLight(0x8a94c0, 0x3a2418, 0.55));
-	const sun = new THREE.DirectionalLight(0xfff2e0, 2.6);
-	sun.position.set(0.5, 9, 3);
+	// (dramatic, the user asked: a dim cool fill, a strong warm key raking in from high to one
+	// side, and the city's neon rimming everything through the side glass, magenta and cyan)
+	scene.add(new THREE.HemisphereLight(0x5a4a90, 0x140a10, 0.18));
+	const sun = new THREE.DirectionalLight(0xffd2a0, 3.8);
+	sun.position.set(3.5, 8, 3.5);
+	for (const [x, col] of [[-1, 0xff3aa8], [1, 0x3ad8ff]]) {
+		const rim = new THREE.DirectionalLight(col, 1.3);
+		rim.position.set(x * 8, 2.5, -1.5);
+		rim.target.position.set(0, 1, -1);
+		scene.add(rim, rim.target);
+	}
 	sun.target.position.set(0, 0, -1);
 	scene.add(sun, sun.target);
 	sun.castShadow = true;
@@ -2743,17 +2785,22 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	}
 	// a body turned on a lathe: a smooth curve through [radius, height] points, bottom to top
 	function lathe(prof, seg = 44, n = 48) {
+		const nReq = n;
+		seg = Math.min(seg, LOW.ring); n = Math.min(n, LOW.rows);   // (low poly: the user asked)
 		const pts = new THREE.SplineCurve(prof.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(n);
 		for (const p of pts) p.x = Math.max(0, p.x);
 		pts[0].x = Math.max(0, prof[0][0]);
 		pts[pts.length - 1].x = Math.max(0, prof[prof.length - 1][0]);
 		const geo = new THREE.LatheGeometry(pts, seg);
 		geo.pts = pts;
+		geo.nReq = nReq;
 		return smoothSeams(geo);
 	}
 	// a point on a lathed body's surface (profile point i, turned to angle a), and its outward normal
 	function onLathe(geo, i, a) {
-		const p = geo.pts, q = p[i], t0 = p[Math.max(0, i - 1)], t1 = p[Math.min(p.length - 1, i + 1)];
+		const p = geo.pts;
+		i = Math.round(i * (p.length - 1) / (geo.nReq || p.length - 1));   // (asked for in the profile's full count; it's fewer now)
+		const q = p[i], t0 = p[Math.max(0, i - 1)], t1 = p[Math.min(p.length - 1, i + 1)];
 		const dr = t1.x - t0.x, dy = t1.y - t0.y, l = Math.hypot(dr, dy) || 1;
 		return {
 			pos: new THREE.Vector3(Math.sin(a) * q.x, q.y, Math.cos(a) * q.x),
@@ -2775,6 +2822,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	}
 	// a tapering tube through points: tentacles, arms, beaks
 	function tube(parent, pts, r0, r1, mat, rs = 12, ts = 28) {
+		rs = Math.min(rs, LOW.tubeR); ts = Math.min(ts, LOW.tubeL);
 		const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
 		const geo = new THREE.TubeGeometry(curve, ts, 1, rs, false);
 		const pos = geo.attributes.position, c = new THREE.Vector3(), v = new THREE.Vector3();
@@ -3370,6 +3418,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	// flat underneath (eBot) as you like; small e is boxy, 1 is a ball. Smooth, seamless normals.
 	function sgnpow(v, e) { return Math.sign(v) * Math.pow(Math.abs(v), e); }   // (a declaration: the stations use superBox as the game loads, before this line)
 	function superBox(w, h, d, eTop = 0.3, eBot = 0.3, eSide = 0.3, seg = 40) {
+		seg = Math.min(seg, LOW.box);
 		const geo = new THREE.SphereGeometry(1, seg, Math.round(seg * 0.75));
 		const pos = geo.attributes.position;
 		for (let i = 0; i < pos.count; i++) {
@@ -3695,7 +3744,9 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	let introT = 0;
 	let rt = 0;   // (real time, for what moves whatever the game's doing)
 
+	let lowT = 0;
 	function update3D(dt) {
+		if ((lowT -= dt) <= 0 || rt < 0.1) { lowT = 0.2; lowPoly(scene); }   // (low poly: whatever's been built since)
 		itemsLive.clear();
 		for (const f of fans) f.rotation.z -= dt * 7;
 		stepSunbeams(rt);
