@@ -985,7 +985,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	scene.environment = envTex;
 	scene.environmentIntensity = 0.35;
 
-	const walls = createWallRig({ fov: 64, aspect: W / H, near: 0.05, far: 60 });
+	const walls = createWallRig({ fov: 64, aspect: W / H, near: 0.05, far: 700 })   // (far: the city out there);
 	walls.rig.position.set(0, EYE, 0);
 	scene.add(walls.rig);
 	const cams = walls.cameras;
@@ -1144,38 +1144,6 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		c.strokeStyle = 'rgba(30,15,5,0.8)';
 		c.lineWidth = 3;
 		for (let n = 0; n < 9; n++) { const a = n * 0.7; c.beginPath(); c.moveTo(128 + Math.cos(a) * 20, 128 + Math.sin(a) * 20); c.lineTo(128 + Math.cos(a) * 110, 128 + Math.sin(a) * 110); c.stroke(); }
-	});
-	TEX.sky = canvasTexture(1024, 320, function (c) {
-		const g = c.createLinearGradient(0, 0, 0, 320);
-		g.addColorStop(0, '#ff6ab0');
-		g.addColorStop(0.5, '#ffa36b');
-		g.addColorStop(1, '#ffe08a');
-		c.fillStyle = g;
-		c.fillRect(0, 0, 1024, 320);
-		const sun = c.createRadialGradient(700, 200, 0, 700, 200, 130);
-		sun.addColorStop(0, 'rgba(255,240,180,1)');
-		sun.addColorStop(0.3, 'rgba(255,190,90,0.8)');
-		sun.addColorStop(1, 'rgba(255,120,40,0)');
-		c.fillStyle = sun;
-		c.fillRect(0, 0, 1024, 320);
-		const rnd = seeded(33);
-		for (const [shade, base, top] of [['#b06ad8', 250, 120], ['#6a3ab0', 300, 70]]) {
-			c.fillStyle = shade;
-			for (let x = 0; x < 1024; x += 20 + rnd() * 50) {
-				const w = 18 + rnd() * 50, h = top + rnd() * 120;
-				c.beginPath();
-				c.moveTo(x, 320);
-				c.lineTo(x, base - h);
-				c.lineTo(x + w * (0.3 + rnd() * 0.4), base - h - rnd() * 30);   // (broken tops)
-				c.lineTo(x + w, base - h + rnd() * 40);
-				c.lineTo(x + w, 320);
-				c.fill();
-			}
-		}
-		for (let n = 0; n < 4; n++) {   // (smoke rising off the ruins)
-			const x = 80 + rnd() * 860;
-			for (let k = 0; k < 8; k++) { c.fillStyle = `rgba(120,60,160,${0.25 - k * 0.025})`; c.beginPath(); c.arc(x + k * 12, 200 - k * 26, 14 + k * 6, 0, Math.PI * 2); c.fill(); }
-		}
 	});
 	TEX.swirl = canvasTexture(256, 256, function (c) {
 		c.fillStyle = '#000';
@@ -1406,24 +1374,515 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	// (the side walls, nearest, show up to about 3.9 m; the user asked)
 	const ROOM_H = 5;
 
+	/* ---------- 3D: the diner, the megastructure it hangs off, the city below ---------- */
+
+	// The kitchen is a dystopian diner (the user asked): glass all round it between a band of
+	// tiles below and above, chrome mullions, a neon strip along the top of its walls; outside,
+	// a fluted steel shell with its name in neon on the roof, jutting out on a concrete slab and
+	// struts from the face of a vast brutalist megastructure, high over a future city: towers
+	// full of lit windows, neon signs and billboards, flying traffic, smog thick in the streets,
+	// a low sun in a dirty sunset. The city is unlit shader work, instanced (a few draws).
+	const WY0 = 1.15, WY1 = 3.25;     // the band of glass round the diner: from this high to this
+	const DINER_Z = 7;                // the diner's back: the face of the megastructure
+	const SHELL_T = 0.3;                 // the diner's walls: this thick
+	const STREET = -70;               // the city's streets, far below
+	const STRIP_Y = 3.6, STRIP_COL = '#ff2d9a';   // the neon along the top of the walls
+	const FRONT_BAY = 2 * BACK / 5;   // the front glass: five panes, the middle one slides open
+	const SUN_DIR = new THREE.Vector3(0.12, 0.17, -1).normalize();   // (low, out past the front glass)
+	const city = { traffic: null, pane: null, paneOpen: 0 };
+	const uSun = { value: SUN_DIR };
+	const IDQ = new THREE.Quaternion();
+
+	function checkerTex(rx, ry) {
+		return tex(256, 256, function (c) {
+			const rnd = seeded(5);
+			for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+				c.fillStyle = (i + j) % 2 ? '#d8d2c0' : '#141216';
+				c.fillRect(i * 64, j * 64, 64, 64);
+			}
+			for (let n = 0; n < 160; n++) {   // (grime)
+				c.fillStyle = `rgba(40,30,20,${0.05 + rnd() * 0.12})`;
+				c.beginPath(); c.arc(rnd() * 256, rnd() * 256, 2 + rnd() * 14, 0, Math.PI * 2); c.fill();
+			}
+			c.strokeStyle = 'rgba(0,0,0,0.5)'; c.lineWidth = 2;
+			for (let i = 0; i <= 4; i++) { c.beginPath(); c.moveTo(i * 64, 0); c.lineTo(i * 64, 256); c.moveTo(0, i * 64); c.lineTo(256, i * 64); c.stroke(); }
+		}, rx, ry);
+	}
+	// stainless steel fluting, in bands (the diner's shell, outside)
+	const flutedTex = () => tex(64, 256, function (c) {
+		c.fillStyle = '#9aa0aa'; c.fillRect(0, 0, 64, 256);
+		for (let y = 0; y < 256; y += 16) { c.fillStyle = '#d6dbe2'; c.fillRect(0, y, 64, 6); c.fillStyle = '#5c616b'; c.fillRect(0, y + 13, 64, 3); }
+		c.fillStyle = '#0e8f8a'; c.fillRect(0, 96, 64, 40);   // (a teal stripe round it)
+		c.fillStyle = '#ff2d9a'; c.fillRect(0, 140, 64, 6);
+	});
+	// the glass: barely there, a little dirt along the bottom, streaks
+	const glassTex = tex(256, 256, function (c) {
+		c.fillStyle = 'rgba(150,200,230,0.07)'; c.fillRect(0, 0, 256, 256);
+		const g = c.createLinearGradient(0, 256, 0, 170);
+		g.addColorStop(0, 'rgba(60,50,40,0.35)'); g.addColorStop(1, 'rgba(60,50,40,0)');
+		c.fillStyle = g; c.fillRect(0, 170, 256, 86);
+		const rnd = seeded(12);
+		for (let n = 0; n < 26; n++) { c.fillStyle = `rgba(200,220,240,${0.04 + rnd() * 0.05})`; c.fillRect(rnd() * 256, rnd() * 120, 1 + rnd() * 3, 40 + rnd() * 120); }
+	});
+	const glassMat = () => new THREE.MeshBasicMaterial({ map: glassTex, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+	const chrome = std(0xdfe4ea, 0.18, 1);
+
+	// the three walls of the diner: tiles inside below and above the glass, a steel shell outside,
+	// chrome mullions between the panes (the front's middle pane slides: the camera comes in there)
+	function buildDinerWalls(g, wallMat) {
+		const shellMat = std(0xffffff, 0.3, 0.8, { map: flutedTex() });
+		const upperMat = std(0xffffff, 0.3, 0.8, { map: flutedTex() });
+		const sides = [
+			{ a: [-BACK, DINER_Z], b: [-BACK, -FRONT_BACK], n: [1, 0], bays: 8 },
+			{ a: [-BACK, -FRONT_BACK], b: [BACK, -FRONT_BACK], n: [0, 1], bays: 5, front: true },
+			{ a: [BACK, -FRONT_BACK], b: [BACK, DINER_Z], n: [-1, 0], bays: 8 },
+		];
+		for (const sd of sides) {
+			const len = Math.hypot(sd.b[0] - sd.a[0], sd.b[1] - sd.a[1]);
+			const mx = (sd.a[0] + sd.b[0]) / 2, mz = (sd.a[1] + sd.b[1]) / 2;
+			const rot = Math.atan2(sd.n[0], sd.n[1]);   // (turns a plane's front, +z, into the diner)
+			const [nx, nz] = sd.n;
+			const place = (m, out, y) => { m.position.set(mx - nx * out, y, mz - nz * out); m.rotation.y = rot; g.add(m); m.receiveShadow = true; return m; };
+			// tiles inside, under the glass and over it
+			place(new THREE.Mesh(new THREE.PlaneGeometry(len, WY0), wallMat(len, WY0)), 0, WY0 / 2);
+			place(new THREE.Mesh(new THREE.PlaneGeometry(len, ROOM_H - WY1), wallMat(len, ROOM_H - WY1)), 0, (WY1 + ROOM_H) / 2);
+			// the shell outside: fluted steel, thick enough to close the corners
+			const L2 = len + 2 * (SHELL_T + 0.02);
+			place(new THREE.Mesh(new THREE.BoxGeometry(L2, WY0 + 0.6, SHELL_T), shellMat), 0.02 + SHELL_T / 2, (WY0 - 0.6) / 2);
+			place(new THREE.Mesh(new THREE.BoxGeometry(L2, ROOM_H + 0.5 - WY1, SHELL_T), upperMat), 0.02 + SHELL_T / 2, (WY1 + ROOM_H + 0.5) / 2);
+			// chrome: a rail top and bottom of the glass, a mullion between each pane
+			for (const y of [WY0, WY1]) place(new THREE.Mesh(BOX(len, 0.1, SHELL_T + 0.06), chrome), SHELL_T / 2, y);
+			const bay = len / sd.bays;
+			for (let i = 1; i < sd.bays; i++) {
+				const m = place(new THREE.Mesh(BOX(0.09, WY1 - WY0, SHELL_T * 0.6), chrome), SHELL_T * 0.4, (WY0 + WY1) / 2);
+				m.position.x += (sd.b[0] - sd.a[0]) / len * (i * bay - len / 2);
+				m.position.z += (sd.b[1] - sd.a[1]) / len * (i * bay - len / 2);
+			}
+			// the glass (the front's left in two, round the sliding pane)
+			const gh = WY1 - WY0, gy = (WY0 + WY1) / 2;
+			if (!sd.front) { place(new THREE.Mesh(new THREE.PlaneGeometry(len, gh), glassMat()), SHELL_T * 0.55, gy); continue; }
+			for (const sx of [-1, 1]) {
+				const w = BACK - FRONT_BAY / 2;
+				const m = place(new THREE.Mesh(new THREE.PlaneGeometry(w, gh), glassMat()), SHELL_T * 0.55, gy);
+				m.position.x = sx * (FRONT_BAY / 2 + w / 2);
+			}
+			// the sliding pane: in front of the others, a chrome handle; slides right as the camera comes in
+			const pane = new THREE.Group();
+			pane.position.set(0, gy, -FRONT_BACK + 0.05);   // (just inside the fixed glass)
+			room.add(pane);
+			mesh(new THREE.PlaneGeometry(FRONT_BAY, gh), glassMat(), pane);
+			for (const x of [-FRONT_BAY / 2, FRONT_BAY / 2]) mesh(new THREE.BoxGeometry(0.05, gh, 0.05), chrome, pane, x, 0, 0);
+			mesh(new THREE.BoxGeometry(0.03, 0.5, 0.06), chrome, pane, -FRONT_BAY / 2 + 0.14, 0, 0.05);
+			city.pane = pane;
+		}
+	}
+
+	// outside the diner: its roof (and its name in neon on top), a band of neon round the roofline
+	function buildOutside() {
+		const g = new THREE.Group();
+		room.add(g);
+		const xo = BACK + SHELL_T, zf = -(FRONT_BACK + SHELL_T), top = ROOM_H + 0.5;
+		const roof = mesh(new THREE.PlaneGeometry(2 * xo, DINER_Z - zf), std(0x24222a, 0.85, 0.1), g, 0, top, (DINER_Z + zf) / 2);
+		roof.rotation.x = -Math.PI / 2;
+		const rnd = seeded(8);
+		for (let n = 0; n < 4; n++) mesh(BOX(0.8 + rnd() * 1.2, 0.5 + rnd() * 0.6, 0.8 + rnd() * 1), std(0x55585e, 0.6, 0.5), g, -3 + rnd() * 6, top + 0.35, 1 + rnd() * 4);
+		// the roof sign: on two steel legs, facing out over the city
+		for (const x of [-2.6, 2.6]) mesh(new THREE.BoxGeometry(0.12, 1.6, 0.12), MAT.darkSteel, g, x, top + 0.8, zf + 0.6);
+		mesh(new THREE.BoxGeometry(6.2, 0.1, 0.1), MAT.darkSteel, g, 0, top + 0.4, zf + 0.6);
+		buildNeonSign(0, top + 1.05, zf + 0.5, Math.PI, [{ text: 'FISSION', colour: '#9dff3a' }, { text: 'CHIPS', colour: '#ff2d9a' }], null, 3);
+		// neon round the roofline and along the slab's edge
+		const cyan = glowMat(new THREE.Color('#3af2ff'), 2.2), pink = glowMat(new THREE.Color(STRIP_COL), 2.4);
+		const ring = (y, mat, r, out) => {
+			const pts = [[-xo - out, y, DINER_Z], [-xo - out, y, zf - out], [xo + out, y, zf - out], [xo + out, y, DINER_Z]];
+			for (let i = 1; i < pts.length; i++) limb(g, pts[i - 1], pts[i], r, mat, 8);
+			for (const q of [pts[1], pts[2]]) mesh(SPH(r, 8), mat, g, q[0], q[1], q[2]);
+		};
+		ring(top - 0.12, pink, 0.04, 0.04);
+		ring(-0.4, cyan, 0.035, 0.04);
+		bake(g);
+	}
+
+	// the neon strip along the top of the diner's walls (the user asked): a pink tube on a slim
+	// sharp-edged steel ledge, black clips holding it, its light washing the tiles round it.
+	// Bright and crisp in itself: it doesn't lean on the bloom.
+	function buildNeonStrip() {
+		const g = new THREE.Group();
+		room.add(g);
+		const off = 0.08;
+		const ax = BACK - off, az = -(FRONT_BACK - off), zb = DINER_Z;
+		const pts = [[-ax, STRIP_Y, zb], [-ax, STRIP_Y, az], [ax, STRIP_Y, az], [ax, STRIP_Y, zb]];
+		const glass = glowMat(new THREE.Color(STRIP_COL), 2.4);
+		const core = glowMat(new THREE.Color(STRIP_COL).lerp(new THREE.Color('#ffffff'), 0.6), 3.2);
+		const ledge = std(0x1a1820, 0.3, 0.7);
+		const _d = new THREE.Vector3();
+		for (let i = 1; i < pts.length; i++) {
+			const a = pts[i - 1], b = pts[i];
+			limb(g, a, b, 0.028, glass, 12);
+			limb(g, a, b, 0.012, core, 6);
+			const dx = b[0] - a[0], dz = b[2] - a[2], len = Math.hypot(dx, dz);
+			const nx = dz / len, nz = -dx / len;   // (toward the wall)
+			const sh = mesh(new THREE.BoxGeometry(len + 0.24, 0.025, 0.14), ledge, g, (a[0] + b[0]) / 2 + nx * 0.02, STRIP_Y - 0.05, (a[2] + b[2]) / 2 + nz * 0.02);
+			sh.rotation.y = Math.atan2(-dz, dx);
+			_d.set(dx, 0, dz).normalize();
+			for (let d = 0.35; d < len; d += 0.75) {
+				const cl = mesh(CYL(0.036, 0.036, 0.03, 10), MAT.black, g, a[0] + dx * d / len, STRIP_Y, a[2] + dz * d / len);
+				cl.quaternion.setFromUnitVectors(_up, _d);
+			}
+		}
+		for (const q of [pts[1], pts[2]]) mesh(SPH(0.028, 10), glass, g, q[0], q[1], q[2]);
+		// its light on the tiles above and below it
+		const wash = canvasTexture(4, 128, (c) => {
+			const gr = c.createLinearGradient(0, 0, 0, 128);
+			gr.addColorStop(0, 'rgba(255,45,154,0)'); gr.addColorStop(0.42, 'rgba(255,45,154,0.55)'); gr.addColorStop(0.5, 'rgba(255,120,200,1)');
+			gr.addColorStop(0.58, 'rgba(255,45,154,0.55)'); gr.addColorStop(1, 'rgba(255,45,154,0)');
+			c.fillStyle = gr; c.fillRect(0, 0, 4, 128);
+		});
+		const wm = new THREE.MeshBasicMaterial({ map: wash, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false });
+		const fl = FRONT_BACK + DINER_Z;
+		for (const [x, z, w, ry] of [[-BACK + 0.012, (DINER_Z - FRONT_BACK) / 2, fl, Math.PI / 2], [0, -FRONT_BACK + 0.012, 2 * BACK, 0], [BACK - 0.012, (DINER_Z - FRONT_BACK) / 2, fl, -Math.PI / 2]]) {
+			const m = mesh(new THREE.PlaneGeometry(w, 0.7), wm, g, x, STRIP_Y, z);
+			m.rotation.y = ry;
+			m.renderOrder = 3;
+		}
+		bake(g);
+	}
+
+	// the sky and the smog: one colour for each way you look, shared by everything out there
+	const CITY_GLSL = `
+		uniform vec3 uSun;
+		float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+		vec3 skyCol(vec3 d) {
+			float h = d.y, s = max(0.0, dot(d, uSun));
+			vec3 c = mix(vec3(0.95, 0.36, 0.28), vec3(0.40, 0.11, 0.30), smoothstep(0.0, 0.16, h));
+			c = mix(c, vec3(0.06, 0.02, 0.13), smoothstep(0.12, 0.6, h));
+			c = mix(c, vec3(1.0, 0.6, 0.28), pow(s, 8.0) * 0.75 * (1.0 - smoothstep(0.0, 0.4, h)));
+			c += vec3(1.0, 0.7, 0.4) * pow(s, 90.0) * 0.6;
+			c = mix(c, vec3(0.30, 0.11, 0.16), 1.0 - smoothstep(-0.12, 0.0, h));   // (under the horizon: smog)
+			return c;
+		}
+		vec3 haze(vec3 col, vec3 wp, float k) {
+			vec3 v = wp - cameraPosition;
+			float d = length(v);
+			vec3 dir = v / d;
+			float f = 1.0 - exp(-d * 0.0075);
+			f = max(f, (1.0 - smoothstep(${STREET}.0, ${STREET + 34}.0, wp.y)) * clamp(d / 50.0, 0.0, 1.0) * 0.85);   // (the smog lies thick down in the streets)
+			return mix(col, skyCol(vec3(dir.x, max(dir.y, 0.0) * 0.4, dir.z)), clamp(f * k, 0.0, 1.0));
+		}
+	`;
+	const OUT_FRAG = `
+		gl_FragColor = vec4(col, 1.0);
+		#include <tonemapping_fragment>
+		#include <colorspace_fragment>
+	`;
+	const INST_VERT = `
+		varying vec3 vW; varying vec3 vN; varying vec3 vS;
+		void main() {
+			mat4 m = modelMatrix * instanceMatrix;
+			vec4 w = m * vec4(position, 1.0);
+			vW = w.xyz; vN = normalize(mat3(m) * normal); vS = instanceColor;
+			gl_Position = projectionMatrix * viewMatrix * w;
+		}`;
+	// towers: dark glass and steel, a grid of windows, some lit (vS: seed, how many lit, colour seed)
+	const TOWER_FRAG = CITY_GLSL + `
+		varying vec3 vW; varying vec3 vN; varying vec3 vS;
+		void main() {
+			vec3 n = normalize(vN);
+			float sunF = max(0.0, dot(n, uSun));
+			vec3 col = vec3(0.03, 0.026, 0.05) + vec3(0.30, 0.12, 0.08) * sunF * sunF + vec3(0.05, 0.02, 0.07) * max(0.0, n.y);
+			if (abs(n.y) < 0.5) {
+				float u = abs(n.x) > 0.5 ? vW.z : vW.x;
+				vec2 cell = vec2(u / 1.4, (vW.y - ${STREET}.0) / 3.3);
+				vec2 id = floor(cell), f = fract(cell);
+				float win = step(0.2, f.x) * step(f.x, 0.8) * step(0.22, f.y) * step(f.y, 0.78);
+				float lit = step(h21(id + vec2(vS.x * 97.0 + n.x * 13.0, n.z * 7.0)), vS.y);
+				float pick = h21(id * 1.31 + vS.z * 50.0);
+				vec3 wc = pick < 0.5 ? vec3(1.0, 0.68, 0.32) : pick < 0.72 ? vec3(0.5, 0.85, 1.0) : pick < 0.88 ? vec3(1.0, 0.36, 0.7) : vec3(0.62, 1.0, 0.42);
+				wc *= 0.55 + 0.45 * h21(id + 3.7);
+				vec2 fw = fwidth(cell);
+				float tiny = smoothstep(0.2, 0.55, max(fw.x, fw.y));   // (far off, the grid gives way to its average: no shimmer)
+				col = mix(col, vec3(0.025, 0.035, 0.06) + vec3(0.16, 0.07, 0.06) * sunF, win * (1.0 - tiny) * 0.7);
+				col += mix(wc, vec3(0.72, 0.5, 0.36), tiny) * mix(win * lit, 0.36 * vS.y, tiny) * 0.9;
+			}
+			col = haze(col, vW, 1.0);
+		` + OUT_FRAG + `}`;
+	// raw concrete: board marks, panel joints, rain stains, deep slit windows (vS.y > 0), the low sun warm on it
+	const CONCRETE_FRAG = CITY_GLSL + `
+		varying vec3 vW; varying vec3 vN; varying vec3 vS;
+		void main() {
+			vec3 n = normalize(vN);
+			float sunF = max(0.0, dot(n, uSun));
+			bool flat_ = abs(n.y) > 0.5;
+			float u = flat_ ? vW.x : (abs(n.x) > 0.5 ? vW.z : vW.x);
+			float v = flat_ ? vW.z : vW.y;
+			vec2 pc = vec2(u / 6.0, v / 3.0);
+			vec3 con = vec3(0.34, 0.32, 0.31) * (0.85 + 0.15 * h21(floor(pc) + vS.x * 9.0));
+			vec2 fw = fwidth(vec2(u, v));
+			float tiny = smoothstep(0.05, 0.2, max(fw.x, fw.y));
+			con *= 1.0 - 0.06 * step(0.5, fract(v / 0.3)) * (1.0 - tiny);   // (board marks)
+			con *= 1.0 - 0.3 * h21(vec2(floor(u / 0.7), floor(v / 3.0) + vS.x)) * fract(v / 3.0);   // (stains running down)
+			vec2 ed = (0.5 - abs(fract(pc) - 0.5)) * vec2(6.0, 3.0);
+			con *= 1.0 - 0.45 * (1.0 - step(0.04, min(ed.x, ed.y))) * (1.0 - tiny);   // (joints)
+			vec3 col = con * (vec3(0.16, 0.14, 0.2) + vec3(1.0, 0.62, 0.42) * sunF * 0.9 + vec3(0.12, 0.08, 0.14) * max(0.0, n.y));
+			if (!flat_ && vS.y > 0.0) {
+				vec2 cell = vec2(u / 3.0, (v - ${STREET}.0) / 4.0);
+				vec2 id = floor(cell), f = fract(cell);
+				float slit = step(0.08, f.x) * step(f.x, 0.92) * step(0.55, f.y) * step(f.y, 0.75);
+				float lit = step(h21(id + vS.z * 31.0 + n.x * 5.0), vS.y);
+				vec2 fc = fwidth(cell);
+				float tn = smoothstep(0.2, 0.55, max(fc.x, fc.y));
+				col = mix(col, vec3(0.02, 0.02, 0.03), slit * (1.0 - tn) * 0.85);
+				col += vec3(1.0, 0.66, 0.3) * 0.75 * mix(slit * lit, 0.17 * vS.y, tn);
+			}
+			col = haze(col, vW, 1.0);
+		` + OUT_FRAG + `}`;
+	// neon: its own colour, cutting through the smog
+	const NEON_FRAG = CITY_GLSL + `
+		varying vec3 vW; varying vec3 vN; varying vec3 vS;
+		void main() { vec3 col = haze(vS, vW, 0.6);
+		` + OUT_FRAG + `}`;
+	const cityMat = (frag) => new THREE.ShaderMaterial({ uniforms: { uSun }, vertexShader: INST_VERT, fragmentShader: frag });
+
+	const _m4 = new THREE.Matrix4(), _p3 = new THREE.Vector3(), _s3 = new THREE.Vector3(), _c3 = new THREE.Color();
+	// boxes, one draw: { x, z, w, d, y0, y1, c: [r, g, b] (what the shader's told), q (a turn) }
+	function instanced(frag, list) {
+		const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), cityMat(frag), list.length);
+		list.forEach((b, i) => {
+			_p3.set(b.x, (b.y0 + b.y1) / 2, b.z);
+			_s3.set(b.w, b.y1 - b.y0, b.d);
+			im.setMatrixAt(i, _m4.compose(_p3, b.q || IDQ, _s3));
+			im.setColorAt(i, _c3.setRGB(b.c[0], b.c[1], b.c[2]));
+		});
+		im.instanceMatrix.needsUpdate = true;
+		im.instanceColor.needsUpdate = true;
+		im.frustumCulled = false;
+		scene.add(im);
+		return im;
+	}
+
+	function buildCity() {
+		const rnd = seeded(77);
+		// the sky
+		const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 48, 24), new THREE.ShaderMaterial({
+			uniforms: { uSun },
+			vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+			fragmentShader: CITY_GLSL + `varying vec3 vD; void main() {
+				vec3 d = normalize(vD);
+				vec3 col = skyCol(d);
+				col = mix(col, vec3(1.0, 0.86, 0.62), smoothstep(0.99955, 0.9997, dot(d, uSun)));   // (the sun: a hard disc)
+				col *= 1.0 - 0.18 * smoothstep(0.02, 0.0, abs(d.y - 0.05 - 0.02 * sin(d.x * 9.0))) * step(0.0, d.y);   // (a band of smog across it)
+			` + OUT_FRAG + `}`,
+			side: THREE.BackSide, depthWrite: false,
+		}));
+		sky.renderOrder = -10;
+		sky.frustumCulled = false;
+		scene.add(sky);
+
+		// the megastructure: a vast concrete mass the diner hangs off, its face toward the city
+		const conc = [];
+		const C = (x, z, w, d, y0, y1, lit, q) => conc.push({ x, z, w, d, y0, y1, q, c: [rnd(), lit, rnd()] });
+		const TOP = 92;
+		C(0, DINER_Z + 45, 340, 90, STREET - 2, TOP, 0.22);
+		C(0, DINER_Z + 55, 290, 70, TOP, TOP + 12, 0.18);   // (stepped back at the top)
+		C(0, DINER_Z + 62, 210, 50, TOP + 12, TOP + 26, 0.2);
+		C(20, DINER_Z + 66, 110, 34, TOP + 26, TOP + 52, 0.25);
+		C(-60, DINER_Z + 70, 30, 24, TOP + 26, TOP + 70, 0.2);
+		const clear = (x0, x1, y0, y1) => x0 < 15 && x1 > -15 && y0 < 22 && y1 > -34;   // (round the diner: kept clear)
+		for (let n = 0, tries = 0; n < 46 && tries < 400; tries++) {   // (great blocks jutting out of its face)
+			const w = 10 + rnd() * 24, h = 5 + rnd() * 11, dd = 3 + rnd() * 11;
+			const x = (rnd() * 2 - 1) * 160, y = STREET + 6 + rnd() * (TOP - STREET - 12);
+			if (clear(x - w / 2, x + w / 2, y, y + h)) continue;
+			C(x, DINER_Z - dd / 2 + 0.5, w, dd + 1, y, y + h, 0.25);
+			n++;
+		}
+		for (let k = 0; k < 6; k++) for (const sx of [-1, 1]) C(sx * (22 + k * 26), DINER_Z - 2, 1.8, 5, STREET - 2, TOP, 0);   // (fins up its face)
+		// the diner's footing: a slab under it, struts down to the face
+		C(0, (DINER_Z - FRONT_BACK - SHELL_T - 0.8) / 2, 2 * (BACK + SHELL_T + 0.8), DINER_Z + FRONT_BACK + SHELL_T + 0.8, -1.5, -0.6, 0);
+		const _a3 = new THREE.Vector3(), _b3 = new THREE.Vector3();
+		for (const sx of [-1, 1]) for (const [za, yb] of [[-4.6, -17], [-0.5, -11]]) {
+			_a3.set(sx * 3.4, -1.4, za); _b3.set(sx * 3.4, yb, DINER_Z + 0.5);
+			const len = _a3.distanceTo(_b3), mid = _a3.clone().add(_b3).multiplyScalar(0.5);
+			const q = new THREE.Quaternion().setFromUnitVectors(_up, _b3.clone().sub(_a3).normalize());
+			C(mid.x, mid.z, 0.9, 0.9, mid.y - len / 2, mid.y + len / 2, 0, q);
+		}
+		instanced(CONCRETE_FRAG, conc);
+
+		// the city: towers on a jittered grid, out in front of the megastructure and either side of it
+		const towers = [], neon = [];
+		const NEON = ['#ff2d9a', '#3af2ff', '#ffd23a', '#9dff3a', '#b04dff', '#ff7a1a'].map((h) => new THREE.Color(h));
+		const N = (x, z, w, d, y0, y1, col, k = 1.6) => neon.push({ x, z, w, d, y0, y1, c: [col.r * k, col.g * k, col.b * k] });
+		const pathCap = (x, z, w, d) => (Math.abs(x) < 8 + w / 2 && z - d / 2 < -6 && z + d / 2 > -56) ? -10 : Infinity;   // (nothing tall where the camera flies in)
+		const T = (x, z, w, d, y0, y1, lit) => towers.push({ x, z, w, d, y0, y1, c: [rnd(), lit, rnd()] });
+		const signs = [];
+		const R = 210, CELL = 15;
+		for (let gx = -R; gx <= R; gx += CELL) for (let gz = -R; gz <= R; gz += CELL) {
+			if (rnd() < 0.1) continue;   // (a gap: a plaza, a canal of smog)
+			const x = gx + (rnd() - 0.5) * 5, z = gz + (rnd() - 0.5) * 5;
+			const w = 5 + rnd() * 7, d = 5 + rnd() * 7;
+			if (z + d / 2 > -12 && Math.abs(x) - w / 2 < 178) continue;   // (the megastructure's there)
+			let top = STREET + 25 + rnd() * 70;
+			if (rnd() < 0.2) top += 50 + rnd() * 110;   // (the ones that rise high over everything)
+			const cap = pathCap(x, z, w, d);
+			top = Math.min(top, cap);
+			const lit = 0.12 + rnd() * 0.42;
+			T(x, z, w, d, STREET, top, lit);
+			// set back once or twice toward the top
+			let tw = w, td = d, y = top;
+			for (let k = 0; k < 2 && top > STREET + 40 && rnd() < 0.45; k++) {
+				tw *= 0.55 + rnd() * 0.25; td *= 0.55 + rnd() * 0.25;
+				const hh = Math.min(6 + rnd() * 20, cap - y);
+				if (hh < 2) break;
+				T(x, z, tw, td, y, y + hh, lit);
+				y += hh;
+			}
+			if (top < STREET + 22) continue;
+			// neon: on the face turned most toward the diner
+			const col = NEON[Math.floor(rnd() * NEON.length)];
+			const alongX = Math.abs(z) > Math.abs(x);   // (the face turned to the middle runs along x)
+			const fx = alongX ? x : x - Math.sign(x) * (w / 2 + 0.35), fz = alongX ? z - Math.sign(z) * (d / 2 + 0.35) : z;
+			const r = rnd();
+			if (r < 0.35) {   // (a tall sign down a corner)
+				const sh = 5 + rnd() * 12, y1 = top - 2 - rnd() * 10, off = (rnd() < 0.5 ? -1 : 1) * ((alongX ? w : d) / 2 - 1);
+				N(fx + (alongX ? off : 0), fz + (alongX ? 0 : off), alongX ? 1 : 0.3, alongX ? 0.3 : 1, y1 - sh, y1, col);
+			} else if (r < 0.6) {   // (its crown outlined)
+				const t = 0.28;
+				N(x, z - d / 2, w + t, t, top - t, top, col); N(x, z + d / 2, w + t, t, top - t, top, col);
+				N(x - w / 2, z, t, d + t, top - t, top, col); N(x + w / 2, z, t, d + t, top - t, top, col);
+			} else if (r < 0.75) {   // (bands across it)
+				for (let k = 0, y = top - 3 - rnd() * 6; k < 3; k++, y -= 4 + rnd() * 3) N(fx, fz, alongX ? w * 0.9 : 0.2, alongX ? 0.2 : d * 0.9, y - 0.35, y, col);
+			} else if (r < 0.9) signs.push({ fx, fz, alongX, x, z, w, d, top });   // (a billboard)
+			if (top > STREET + 120) {   // (a mast, a warning light on it)
+				T(x, z, 0.3, 0.3, y, y + 6, 0);
+				N(x, z, 0.4, 0.4, y + 6, y + 6.5, new THREE.Color('#ff2020'), 2);
+			}
+		}
+		// far off, megatowers in the smog
+		for (let k = 0; k < 7; k++) {
+			const a = -Math.PI / 2 + (rnd() * 2 - 1) * 1.1, dist = 260 + rnd() * 80;
+			const x = Math.cos(a) * dist, z = Math.sin(a) * dist, w = 24 + rnd() * 30, top = 140 + rnd() * 220;
+			T(x, z, w, w * (0.6 + rnd() * 0.6), STREET, top, 0.3);
+			T(x, z, w * 0.5, w * 0.4, top, top + 30 + rnd() * 50, 0.3);
+		}
+		instanced(TOWER_FRAG, towers);
+		instanced(NEON_FRAG, neon);
+
+		// billboards: crisp neon words on black, a few big ones on the megastructure's face
+		const WORDS = [['OBEY', '#ff2d9a'], ['MUTATE', '#9dff3a'], ['GLOW UP', '#3af2ff'], ['RAD COLA', '#ffd23a'], ['CONSUME', '#ff7a1a'], ['NO EXIT', '#b04dff'], ['CHIPS', '#ff2d9a'], ['BUY MORE', '#3af2ff']];
+		const atlas = canvasTexture(1024, 512, (c) => {
+			c.fillStyle = '#05030a'; c.fillRect(0, 0, 1024, 512);
+			WORDS.forEach(([word, col], i) => {
+				const x = (i % 2) * 512, y = Math.floor(i / 2) * 128;
+				c.strokeStyle = col; c.lineWidth = 6; c.strokeRect(x + 10, y + 10, 492, 108);
+				c.fillStyle = col; c.font = '900 80px Impact, "Arial Black", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+				c.fillText(word, x + 256, y + 68, 460);
+			});
+		});
+		atlas.anisotropy = 4;
+		const boards = [];
+		const board = (x, y, z, w, h, ry, i) => {
+			const gq = new THREE.PlaneGeometry(w, h);
+			const uv = gq.attributes.uv, u0 = (i % 2) * 0.5, v1 = 1 - Math.floor(i / 2) * 0.25;
+			for (let k = 0; k < uv.count; k++) uv.setXY(k, u0 + uv.getX(k) * 0.5, v1 - 0.25 + uv.getY(k) * 0.25);
+			gq.rotateY(ry);
+			gq.translate(x, y, z);
+			boards.push(gq);
+		};
+		for (const s of signs) {
+			const bw = Math.min(14, (s.alongX ? s.w : s.d) * 0.9), y = s.top - 4 - rnd() * 10;
+			const ry = s.alongX ? (s.z > 0 ? Math.PI : 0) : (s.x > 0 ? -Math.PI / 2 : Math.PI / 2);   // (facing the middle)
+			board(s.fx, y, s.fz, bw, bw / 4, ry, Math.floor(rnd() * WORDS.length));
+		}
+		for (const [x, y, i] of [[-48, 28, 0], [52, 44, 5], [-110, 8, 4], [96, -12, 3]]) board(x, y, DINER_Z - 0.4, 32, 8, Math.PI, i);   // (on the megastructure, facing out)
+		if (boards.length) {
+			const bm = new THREE.Mesh(mergeGeometries(boards, false), new THREE.ShaderMaterial({
+				uniforms: { uSun, uMap: { value: atlas } },
+				vertexShader: 'varying vec3 vW; varying vec2 vUv; void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+				fragmentShader: CITY_GLSL + `uniform sampler2D uMap; varying vec3 vW; varying vec2 vUv; void main() {
+					vec3 col = haze(texture2D(uMap, vUv).rgb * 1.5, vW, 0.6);
+				` + OUT_FRAG + `}`,
+				side: THREE.DoubleSide,
+			}));
+			bm.frustumCulled = false;
+			scene.add(bm);
+		}
+
+		// flying traffic: lanes of lights crossing the city, headlights one way, tail lights the other
+		const cars = [], CN = 300;
+		const cp = new Float32Array(CN * 3), cc = new Float32Array(CN * 3);
+		const lanes = Array.from({ length: 16 }, () => ({ alongX: rnd() < 0.5, c: (rnd() * 2 - 1) * 170, y: 14 + rnd() * 70, dir: rnd() < 0.5 ? 1 : -1, v: 12 + rnd() * 18 }));
+		for (let i = 0; i < CN; i++) {
+			const l = lanes[i % lanes.length], fwd = rnd() < 0.5;
+			cars.push({ l, p: (rnd() * 2 - 1) * 220, side: fwd ? 1.5 : -1.5, dir: fwd ? l.dir : -l.dir });
+			const col = fwd ? [1, 0.9, 0.7] : [1, 0.12, 0.08];
+			cc.set(col, i * 3);
+		}
+		const tg = new THREE.BufferGeometry();
+		tg.setAttribute('position', new THREE.BufferAttribute(cp, 3));
+		tg.setAttribute('color', new THREE.BufferAttribute(cc, 3));
+		const traffic = new THREE.Points(tg, new THREE.PointsMaterial({ size: 0.9, sizeAttenuation: true, vertexColors: true }));
+		traffic.frustumCulled = false;
+		scene.add(traffic);
+		city.traffic = { cars, pos: cp, geo: tg };
+		stepCity(0);
+	}
+	// (every frame: the traffic flows; the front pane slides open for the camera, and shut after)
+	function stepCity(dt) {
+		const t = city.traffic;
+		if (t) {
+			t.cars.forEach((c, i) => {
+				c.p += c.dir * c.l.v * dt;
+				if (c.p > 220) c.p -= 440; else if (c.p < -220) c.p += 440;
+				const o = c.l.c + c.side;
+				t.pos[i * 3] = c.l.alongX ? c.p : o;
+				t.pos[i * 3 + 1] = c.l.y;
+				t.pos[i * 3 + 2] = c.l.alongX ? o : c.p;
+			});
+			t.geo.attributes.position.needsUpdate = true;
+		}
+		if (city.pane) {
+			const want = cam.k > 0 && cam.k < 1 ? 1 : 0;
+			city.paneOpen = clamp(city.paneOpen + (want ? 1 : -0.6) * dt, 0, 1);
+			const e = city.paneOpen * city.paneOpen * (3 - 2 * city.paneOpen);
+			city.pane.position.x = e * (FRONT_BAY - 0.06);
+		}
+	}
+
+	// The camera at the start: out over the city, looking out across it (during the picker, the
+	// sting and the title), drifting; then it pulls back, through the front glass (its middle pane
+	// slides open), over the counter, into its place in the diner to begin. Quick play goes
+	// straight in.
+	const CAM_OUT = new Set(['squad', 'sting', 'title']);
+	const CAM_PULL = 6;
+	const camPath = new THREE.CatmullRomCurve3([[0, 9, -42], [0, 6.5, -26], [0, 3.4, -12], [0, 2.35, -6.2], [0, 2.25, -4.4], [0, 1.6, -2], [0, EYE, 0]].map(([x, y, z]) => new THREE.Vector3(x, y, z)), false, 'centripetal');
+	const cam = { k: 1, beat: null };
+	function stepCamera(dt) {
+		const b = show.beat;
+		if (b !== cam.beat) {
+			cam.beat = b;
+			if (CAM_OUT.has(b)) cam.k = 0;
+			else if (cam.k === 0 && b === 'play') cam.k = 1;   // (quick play, ?play: straight in)
+		}
+		if (!CAM_OUT.has(b) && cam.k < 1) cam.k = Math.min(1, cam.k + dt / CAM_PULL);
+		const k = cam.k, e = k * k * k * (k * (k * 6 - 15) + 10);
+		camPath.getPointAt(e, walls.rig.position);
+		walls.rig.position.x += Math.sin(rt * 0.21) * 0.8 * (1 - e);
+		walls.rig.position.y += Math.sin(rt * 0.33) * 0.3 * (1 - e);
+	}
+
 	function buildRoom() {
 		const look = KITCHEN;
 		const g = new THREE.Group();   // (what never moves: baked into a few meshes at the end)
 		room.add(g);
-		// the floor, the ceiling
-		const floor = mesh(new THREE.PlaneGeometry(14, 14), std(look.edge, 0.45, 0.05), g, 0, 0, -0.5);
+		// the floor (black and white diner tiles, grimy), the ceiling: just the diner's own, out
+		// to the megastructure behind (from out over the city you'd see any more sticking out)
+		const fl = FRONT_BACK + DINER_Z;
+		const floor = mesh(new THREE.PlaneGeometry(2 * BACK, fl), std(0xffffff, 0.42, 0.05, { map: checkerTex(2 * BACK / 1.2, fl / 1.2) }), g, 0, 0, (DINER_Z - FRONT_BACK) / 2);
 		floor.rotation.x = -Math.PI / 2;
 		floor.receiveShadow = true;
-		const ceil = mesh(new THREE.PlaneGeometry(14, 14), std(0x14181a, 0.8, 0), g, 0, ROOM_H, -0.5);
+		const ceil = mesh(new THREE.PlaneGeometry(2 * BACK, fl), std(0x14181a, 0.8, 0), g, 0, ROOM_H, (DINER_Z - FRONT_BACK) / 2);
 		ceil.rotation.x = Math.PI / 2;
-		// the walls: tiled, behind the counters (the front one further back, behind the window)
+		// the walls: glass all round (a diner, the user asked), tiles below it and above it
 		const wallMat = (w, h) => { const t = wallTex(look.wall[0], look.wall[1]); t.repeat.set(w / 2, h / 2); return std(0xffffff, 0.35, 0, { map: t }); };
-		const L = mesh(new THREE.PlaneGeometry(BACK + FRONT_BACK, ROOM_H), wallMat(BACK + FRONT_BACK, ROOM_H), g, -BACK, ROOM_H / 2, (BACK - FRONT_BACK) / 2);
-		L.rotation.y = Math.PI / 2;
-		const Rw = mesh(new THREE.PlaneGeometry(BACK + FRONT_BACK, ROOM_H), wallMat(BACK + FRONT_BACK, ROOM_H), g, BACK, ROOM_H / 2, (BACK - FRONT_BACK) / 2);
-		Rw.rotation.y = -Math.PI / 2;
-		mesh(new THREE.PlaneGeometry(2 * BACK, ROOM_H), wallMat(2 * BACK, ROOM_H), g, 0, ROOM_H / 2, -FRONT_BACK);
-		for (const m of [L, Rw]) m.receiveShadow = true;
+		buildDinerWalls(g, wallMat);
 		// the counters: one along each wall's active stretch, and the empty ends
 		for (let w = 0; w < 3; w++) {
 			const [a0, a1] = ACTIVE[w];
@@ -1436,14 +1895,12 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			buildCounter(cg, len, 101 + w * 37);   // (stainless steel cabinets: the user asked)
 			// (the empty ends of each wall are left clear: their crates and lockers went, the user asked)
 		}
-		// the front: the window onto the wasteland behind the mutants, and the neon over it
-		const wa = HATCH / W, wb = CHUTE / W;
-		const wl = wallPoint(1, wa, FRONT_BACK - 0.02), wr = wallPoint(1, wb, FRONT_BACK - 0.02);
-		mesh(new THREE.PlaneGeometry(wr.x - wl.x, 2.4), new THREE.MeshBasicMaterial({ map: TEX.sky, color: new THREE.Color(0.42, 0.42, 0.42) }), g, 0, 1.6, -FRONT_BACK + 0.02);
-		for (const x of [wl.x - 0.06, wr.x + 0.06]) mesh(BOX(0.14, 2.6, 0.16), MAT.darkSteel, g, x, 1.55, -FRONT_BACK + 0.08);
-		mesh(BOX(wr.x - wl.x + 0.3, 0.14, 0.16), MAT.darkSteel, g, 0, 2.85, -FRONT_BACK + 0.08);
-		buildSunbeams(wl.x, wr.x);
-		// the neon signs: high on the side walls, facing into the kitchen (the user asked)
+		// the sun streams in at the front glass; outside, the diner's shell, the megastructure, the city
+		buildSunbeams(-BACK + 0.1, BACK - 0.1, WY0 + 0.05, WY1 - 0.05);
+		buildOutside();
+		buildNeonStrip();
+		buildCity();
+		// the neon signs: high on the side walls, facing into the kitchen (the user asked; now hung in the glass)
 		// (both in real bent neon tubes, steady, no flicker: the user asked)
 		buildNeonSign(-(BACK - 0.05), 2.88, 0, Math.PI / 2, [{ text: 'FISSION', colour: '#9dff3a' }, { text: 'CHIPS', colour: '#ff2d9a' }], 0xb8ff7a);
 		buildNeonSign(BACK - 0.05, 2.88, 0, -Math.PI / 2, [{ text: 'OPEN', colour: '#ff2d9a' }, { text: '25/8', colour: '#ffd23a' }], 0xff8ac8);
@@ -1491,10 +1948,11 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	}
 	// x, y, z: where on its wall; turn: to face into the kitchen; wordList: [{ text, colour }]
 	// on one line; spillColour: the light it throws on the counter below
-	function buildNeonSign(x, y, z, turn, wordList, spillColour) {
+	function buildNeonSign(x, y, z, turn, wordList, spillColour, scale = 1) {
 		const sign = new THREE.Group();
 		sign.position.set(x, y, z);
 		sign.rotation.y = turn;
+		sign.scale.setScalar(scale);
 		room.add(sign);
 		// (one line, the words side by side, the user asked)
 		const H = 0.3, R = 0.013, GAP = 0.2, WORD = 0.7;
@@ -1540,7 +1998,8 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		});
 		const glow = mesh(new THREE.PlaneGeometry(bw + 0.8, bh + 0.8), new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }), sign, 0, -0.03 + 0.03, 0.017);
 		glow.renderOrder = 3;
-		// and real light from it, falling on the counters below
+		// and real light from it, falling on the counters below (none for the one outside)
+		if (spillColour === null) return sign;
 		const spill = new THREE.PointLight(spillColour, 1.6, 3.2, 1.6);
 		spill.position.set(0, -0.2, 0.5);
 		sign.add(spill);
@@ -1552,8 +2011,8 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	// wall around the opening (so the floor gets a window of light, the mutants' shadows in
 	// it); soft shafts of light through the air, brighter in streaks, slowly shifting; and
 	// dust turning over in them.
-	function buildSunbeams(x0, x1) {
-		const zW = -FRONT_BACK + 0.05, y0 = 0.45, y1 = 2.75;
+	function buildSunbeams(x0, x1, y0 = 0.45, y1 = 2.75) {
+		const zW = -FRONT_BACK + 0.05;
 		// the unseen wall round the window: it only casts shadows
 		const mask = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 		const wallW = 2 * BACK;
@@ -3437,8 +3896,10 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		last = now;
 		rt += dt;
 		update3D(show.paused ? 0 : dt);
+		stepCamera(show.paused ? 0 : dt);
+		stepCity(show.paused ? 0 : dt);
 		post.render(views());
-		show.frame(ctx, dt, drawWorld);
+		show.frame(ctx, dt, cam.k >= 1 ? drawWorld : () => {});   // (the kitchen's words only once the camera's in)
 	};
 
 	// where a point in the kitchen shows: the wall it's on, and where on it (null if none sees it)
