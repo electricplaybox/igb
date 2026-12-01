@@ -695,7 +695,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	function custPath(c) {
 		const qp = wallPoint(1, (c.x - W) / W, QUEUE_D);
 		const dx = c.doorX || 0;   // (each comes through its own part of the door)
-		return [[LIFT.x + dx * 0.7, LIFT.z], [dx, -FRONT_BACK - 0.7], [dx, -FRONT_BACK + 0.6], [qp.x, qp.z]];
+		return [[LIFT.x + dx * 0.25, LIFT.z], [dx, -FRONT_BACK - 0.7], [dx, -FRONT_BACK + 0.6], [qp.x, qp.z]];
 	}
 	const pathLen = (pts) => pts.reduce((a, p, i) => i ? a + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0, 0);
 	const custWalkT = (c) => pathLen(custPath(c)) / WALK_V;
@@ -737,7 +737,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		show.fx('joinWall', 0.5);
 		if (recipe === FEAST) show.fx('villainReveal', 0.6);
 		return {
-			k, type, recipe, patience, left: patience, age: 0, x: colX(k, n), state: 'wait', stateT: 0, doorX: (Math.random() * 2 - 1) * 0.42,
+			k, type, recipe, patience, left: patience, age: 0, x: colX(k, n), state: 'wait', stateT: 0, doorX: (Math.random() * 2 - 1) * (DOOR_W / 2 - 0.6),
 			parts: recipe.parts.map((p) => ({ ing: p[0], steps: p.slice(1), filled: false, item: null })),
 			by: [], say: recipe === FEAST ? 'I HUNGER. BRING THE FEAST.' : pick(HELLO), sayT: 2.4, seed: Math.random() * 100,
 			voice: recipe === FEAST ? 70 : 110 + Math.random() * 170,   // (each mutant's murmur its own pitch)
@@ -1398,10 +1398,11 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	const SHELL_T = 0.3;                 // the diner's walls: this thick
 	const STREET = -70;               // the city's streets, far below
 	const STRIP_Y = 3.6, STRIP_COL = '#ff2d9a';   // the neon along the top of the walls
-	const FRONT_BAY = 2 * BACK / 5;   // the front glass: five panes, the middle one slides open
+	const FRONT_BAY = 2 * BACK / 5;   // the front glass: five panes
+	const DOOR_W = 3 * FRONT_BAY;     // the door: the middle three bays, wide open (the user asked)
 	const SUN_DIR = new THREE.Vector3(0.12, 0.17, -1).normalize();   // (low, out past the front glass)
 	const city = { traffic: null, door: null };
-	const LANDING = { hw: 2.0, z1: -9.6 };   // the landing out front of the door: half its width, how far out it goes
+	const LANDING = { hw: 3.0, z1: -9.6 };   // the landing out front of the door: half its width, how far out it goes
 	const LIFT = { x: 0, z: -8.4, r: 0.6 };   // the lift pad on it: the customers come up on it from the city, and go back down
 	const uSun = { value: SUN_DIR };
 	const IDQ = new THREE.Quaternion();
@@ -1460,8 +1461,8 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			// (the front's lower band stops either side of the door, in its middle bay)
 			const lower = (geo, mat, out, y, w0 = len) => {
 				if (!sd.front) return place(new THREE.Mesh(geo(w0), mat(w0)), out, y);
-				const w = (w0 - FRONT_BAY) / 2;
-				for (const sx of [-1, 1]) place(new THREE.Mesh(geo(w), mat(w)), out, y).position.x = sx * (FRONT_BAY / 2 + w / 2);
+				const w = (w0 - DOOR_W) / 2;
+				for (const sx of [-1, 1]) place(new THREE.Mesh(geo(w), mat(w)), out, y).position.x = sx * (DOOR_W / 2 + w / 2);
 			};
 			lower((w) => new THREE.PlaneGeometry(w, WY0), (w) => wallMat(w, WY0), 0, WY0 / 2);
 			place(new THREE.Mesh(new THREE.PlaneGeometry(len, ROOM_H - WY1), wallMat(len, ROOM_H - WY1)), 0, (WY1 + ROOM_H) / 2);
@@ -1474,6 +1475,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			place(new THREE.Mesh(BOX(len, 0.1, SHELL_T + 0.06), chrome), SHELL_T / 2, WY1);
 			const bay = len / sd.bays;
 			for (let i = 1; i < sd.bays; i++) {
+				if (sd.front && Math.abs(i * bay - len / 2) < DOOR_W / 2 - 0.05) continue;   // (none across the door)
 				const m = place(new THREE.Mesh(BOX(0.09, WY1 - WY0, SHELL_T * 0.6), chrome), SHELL_T * 0.4, (WY0 + WY1) / 2);
 				m.position.x += (sd.b[0] - sd.a[0]) / len * (i * bay - len / 2);
 				m.position.z += (sd.b[1] - sd.a[1]) / len * (i * bay - len / 2);
@@ -1482,32 +1484,33 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			const gh = WY1 - WY0, gy = (WY0 + WY1) / 2;
 			if (!sd.front) { place(new THREE.Mesh(new THREE.PlaneGeometry(len, gh), glassMat()), SHELL_T * 0.55, gy); continue; }
 			for (const sx of [-1, 1]) {
-				const w = BACK - FRONT_BAY / 2;
+				const w = BACK - DOOR_W / 2;
 				const m = place(new THREE.Mesh(new THREE.PlaneGeometry(w, gh), glassMat()), SHELL_T * 0.55, gy);
-				m.position.x = sx * (FRONT_BAY / 2 + w / 2);
+				m.position.x = sx * (DOOR_W / 2 + w / 2);
 			}
 			// the door, in the middle bay (the user asked): glass doors that slide apart for the
 			// customers walking in and out (and for the camera, flying in at the start); its frame
 			// down to the floor, a header across, glass over it, a chrome threshold
 			const DH = 2.5;
-			for (const sx of [-1, 1]) place(new THREE.Mesh(BOX(0.09, WY0 + 0.02, SHELL_T * 0.6), chrome), SHELL_T * 0.4, WY0 / 2).position.x = sx * FRONT_BAY / 2;
-			place(new THREE.Mesh(BOX(FRONT_BAY, 0.1, SHELL_T + 0.06), chrome), SHELL_T / 2, DH).position.x = 0;
-			place(new THREE.Mesh(new THREE.PlaneGeometry(FRONT_BAY, WY1 - DH), glassMat()), SHELL_T * 0.55, (DH + WY1) / 2).position.x = 0;
-			place(new THREE.Mesh(new THREE.BoxGeometry(FRONT_BAY, 0.605, SHELL_T + 0.02), chrome), 0.02 + SHELL_T / 2, -0.2975).position.x = 0;
-			// a double door: two glass leaves hung from the jambs, swinging in (or out, for someone
-			// leaving), a push plate on each face and a seam down the middle; shut when no one's using it
-			const door = { leaves: [], open: 0, dir: 1 };
-			for (const sx of [-1, 1]) {
+			for (const sx of [-1, 1]) place(new THREE.Mesh(BOX(0.09, WY0 + 0.02, SHELL_T * 0.6), chrome), SHELL_T * 0.4, WY0 / 2).position.x = sx * DOOR_W / 2;
+			place(new THREE.Mesh(BOX(DOOR_W, 0.1, SHELL_T + 0.06), chrome), SHELL_T / 2, DH).position.x = 0;
+			place(new THREE.Mesh(new THREE.PlaneGeometry(DOOR_W, WY1 - DH), glassMat()), SHELL_T * 0.55, (DH + WY1) / 2).position.x = 0;
+			place(new THREE.Mesh(new THREE.BoxGeometry(DOOR_W, 0.605, SHELL_T + 0.02), chrome), 0.02 + SHELL_T / 2, -0.2975).position.x = 0;
+			// sliding doors across the wide opening: four glass leaves, two each side, the inner
+			// ones running past the outer as they part (they stack behind the fixed glass); shut when
+			// no one's using them
+			const door = { leaves: [], open: 0 };
+			const lw = DOOR_W / 4 + 0.03, lh = DH - 0.06;
+			for (const sx of [-1, 1]) for (const inner of [true, false]) {
 				const leaf = new THREE.Group();
-				leaf.position.set(sx * (FRONT_BAY / 2 - 0.05), (DH - 0.05) / 2, -FRONT_BACK + 0.03);   // (on its hinge)
+				const x0 = sx * (inner ? DOOR_W / 8 : DOOR_W * 3 / 8);
+				leaf.position.set(x0, (DH - 0.05) / 2, -FRONT_BACK + (inner ? 0.1 : 0.04));
 				room.add(leaf);
-				const lw = FRONT_BAY / 2 - 0.06, lh = DH - 0.06, cx = -sx * lw / 2;
-				mesh(new THREE.PlaneGeometry(lw, lh), glassMat(), leaf, cx, 0, 0);
-				for (const x of [-lw / 2, lw / 2]) mesh(new THREE.BoxGeometry(0.06, lh, 0.05), chrome, leaf, cx + x, 0, 0);
-				for (const y of [-lh / 2, lh / 2]) mesh(new THREE.BoxGeometry(lw, 0.06, 0.05), chrome, leaf, cx, y, 0);
-				mesh(new THREE.BoxGeometry(lw, 0.22, 0.05), chrome, leaf, cx, -lh / 2 + 0.11, 0);   // (a kick plate)
-				for (const z of [0.035, -0.035]) mesh(new THREE.BoxGeometry(0.1, 0.32, 0.012), chrome, leaf, cx - sx * (lw / 2 - 0.12), 0.05, z);   // (push plates by the middle)
-				door.leaves.push({ leaf, sx });
+				mesh(new THREE.PlaneGeometry(lw, lh), glassMat(), leaf);
+				for (const x of [-lw / 2, lw / 2]) mesh(new THREE.BoxGeometry(0.06, lh, 0.05), chrome, leaf, x, 0, 0);
+				for (const y of [-lh / 2, lh / 2]) mesh(new THREE.BoxGeometry(lw, 0.06, 0.05), chrome, leaf, 0, y, 0);
+				mesh(new THREE.BoxGeometry(lw, 0.16, 0.05), chrome, leaf, 0, -lh / 2 + 0.08, 0);   // (a kick plate)
+				door.leaves.push({ leaf, x0, run: sx * (inner ? DOOR_W / 2 - 0.08 : DOOR_W / 4 - 0.04) });
 			}
 			city.door = door;
 		}
@@ -1892,12 +1895,11 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		if (city.door) {   // (open while someone's near it, or the camera's coming in)
 			const d = city.door;
 			// (only someone walking through, close by: not the customers standing at their windows)
-			let want = cam.k > 0 && cam.k < 1, dir = 1;
-			for (const c of customers) if (c && c.moving && Math.hypot(c.px - (c.doorX || 0), c.pz + FRONT_BACK + 0.1) < 1.5) { want = true; dir = c.state === 'leave' ? -1 : 1; }
-			if (d.open === 0 && want) d.dir = dir;   // (swings the way they're going)
-			d.open = clamp(d.open + (want ? 3.5 : -1.6) * dt, 0, 1);
+			let want = cam.k > 0 && cam.k < 1;
+			for (const c of customers) if (c && c.moving && Math.abs(c.pz + FRONT_BACK + 0.1) < 1.6 && Math.abs(c.px) < DOOR_W / 2 + 0.5) want = true;
+			d.open = clamp(d.open + (want ? 2.6 : -1.3) * dt, 0, 1);
 			const e = d.open * d.open * (3 - 2 * d.open);
-			for (const l of d.leaves) l.leaf.rotation.y = l.sx * e * 1.35 * d.dir;
+			for (const l of d.leaves) l.leaf.position.x = l.x0 + l.run * e;
 		}
 	}
 
