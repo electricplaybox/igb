@@ -147,15 +147,16 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	const FEAST = { tier: 4, name: 'THE OVERLORD\'S MEGA BUCKET', parts: [['spud', 'chop', 'fry', 'salt'], ['mutato', 'chop', 'warp', 'fry'], ['slop']] };
 	const PRACTICE = { tier: 0, name: 'CHIPS, ANY WAY YOU LIKE', parts: [['*', '*']] };
 
-	const TYPES = [   // (skins: sickly human flesh, each its own way off)
-		{ id: 'blob', name: 'BLOBBO & BLOBBA', skin: '#b4c98a' },
-		{ id: 'cyclops', name: 'SIR OCULUS', skin: '#cfb4d6' },
-		{ id: 'mold', name: 'GARY (A MOULD)', skin: '#c9bc8c' },
-		{ id: 'pigeon', name: 'EXECUTIVE PIGEON', skin: '#bdbccd' },
-		{ id: 'skull', name: 'LIL\' DOOMSKULL', skin: '#e9e2c8' },
-		{ id: 'squid', name: 'MRS. TENTACLES', skin: '#e6a6bc' },
-		{ id: 'fungus', name: 'DUDE SHROOM', skin: '#d9ae88' },
+	const TYPES = [   // (humans with the heads of animals and things: the user asked; skin is the head's colour, and their hands')
+		{ id: 'fish', name: 'CAPTAIN GILLS', skin: '#6fa8c0' },
+		{ id: 'horse', name: 'NEIGH-THAN', skin: '#9a6440' },
+		{ id: 'shroom', name: 'DUDE SHROOM', skin: '#ecdfc4' },
+		{ id: 'bird', name: 'EXECUTIVE PIGEON', skin: '#9ea2b6' },
+		{ id: 'frog', name: 'MR. CROAKLEY', skin: '#6aae48' },
+		{ id: 'octo', name: 'MRS. TENTACLES', skin: '#e08aa8' },
+		{ id: 'telly', name: 'GARY (A TELLY)', skin: '#c9a888' },
 	];
+	// (the old human mutants, blob/cyclops/mold/pigeon/skull/squid/fungus, are still in MUTANT_3D, unused)
 	const HELLO = [
 		'I HAVE FOUR STOMACHS AND THEY ALL WANT CHIPS', 'MAKE THEM GLOW', 'EXTRA RADIATION ON MINE', 'CRISPY. CRUNCHY. CONTAMINATED.',
 		'MY OTHER HEAD WANTS FRIES TOO', 'I WALKED HERE FROM THE CRATER FOR THESE', 'IS THE SALT RADIOACTIVE? GOOD', 'DO YOU TAKE BOTTLE TEETH?',
@@ -3042,6 +3043,8 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		return hat;
 	};
 
+	// a head of its own (an animal's, a thing's) in a group on the neck
+	function animalHead(g, y, z) { const h = new THREE.Group(); h.position.set(0, y, z); g.add(h); return h; }
 	const MUTANT_3D = {
 		// Blobbo & Blobba: conjoined twins, one great lumpy body, a bald head each, glowing boils
 		blob(g, skin, m) {
@@ -3210,6 +3213,158 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			const mini = mesh(lathe([[0, 0], [0.06, 0.01], [0.07, 0.05], [0.03, 0.08], [0, 0.085]], 20, 12), capMat, g, -0.33, 1.47, 0);
 			mini.scale.setScalar(1.2);
 		},
+		// ---- animal- and thing-headed humans (the user asked: a fish head, a horse head, a mushroom head…) ----
+		// Captain Gills: a fish's head on a man in a yellow oilskin: big round eyes on its sides, a mouth that gapes, a fin along its top
+		fish(g, skin, m) {
+			humanBody(g, skin, CLOTH(0xffc21a, 0.55), { shoulders: 0.4 });
+			const head = animalHead(g, 1.9, 0.04);
+			head.rotation.x = -0.35;   // (snout up a little)
+			const body = mesh(lathe([[0, -0.28], [0.15, -0.24], [0.22, -0.06], [0.21, 0.1], [0.15, 0.24], [0.08, 0.31], [0.05, 0.33]], 20, 14), skin, head, 0, 0, 0.02);
+			body.rotation.x = Math.PI / 2;   // (lying along its look, snout forward)
+			body.scale.set(0.62, 1, 1.05);
+			const belly = mesh(SPH(0.16, 10), std(0xe8eef0, 0.5, 0), head, 0, -0.1, 0.08);
+			belly.scale.set(0.75, 0.5, 1.2);
+			eyeBall(head, -0.115, 0.05, 0.1, 0.065, null);
+			eyeBall(head, 0.115, 0.05, 0.1, 0.065, null);
+			const mouth = new THREE.Group();   // (the lips: a ring, opening and closing as it talks)
+			mouth.position.set(0, -0.02, 0.33);
+			head.add(mouth);
+			mesh(new THREE.TorusGeometry(0.05, 0.022, 6, 10), std(0xd47a8a, 0.45, 0), mouth);
+			mesh(new THREE.CircleGeometry(0.05, 10), MOUTH, mouth, 0, 0, -0.01);
+			m.mouths.push(mouth);
+			const finMat = std(0xff6a3a, 0.5, 0, { side: THREE.DoubleSide });
+			const fin = new THREE.Shape();
+			fin.moveTo(0, 0); fin.lineTo(0.12, 0.2); fin.lineTo(0.2, 0.06); fin.lineTo(0.32, 0.1); fin.lineTo(0.3, 0); fin.lineTo(0, 0);
+			const df = slab(fin, 0.012, 0.006, finMat, head);
+			df.position.set(0, 0.16, 0.12); df.rotation.y = -Math.PI / 2;
+			for (const s of [-1, 1]) {   // (gills, and a little fin behind each)
+				for (let k = 0; k < 3; k++) { const gl = mesh(BOX(0.012, 0.16 - k * 0.03, 0.02), std(0x2a3a48, 0.6, 0), head, s * 0.135, -0.02, -0.04 - k * 0.045); gl.rotation.z = s * 0.15; }
+				const pf = new THREE.Shape(); pf.moveTo(0, 0); pf.lineTo(0.14, 0.05); pf.lineTo(0.12, -0.06); pf.lineTo(0, 0);
+				const p = slab(pf, 0.01, 0.005, finMat, head); p.position.set(s * 0.12, -0.08, -0.12); p.rotation.y = s > 0 ? Math.PI * 0.85 : Math.PI * 0.15;
+			}
+			const capMat = std(0x1a2a5a, 0.6, 0);   // (a captain's cap)
+			mesh(CYL(0.13, 0.12, 0.07, 10), capMat, head, 0, 0.24, -0.06);
+			mesh(CYL(0.1, 0.1, 0.012, 10), std(0x111111, 0.4, 0), head, 0, 0.21, 0.02).scale.set(1, 1, 0.8);
+		},
+		// Neigh-than: a horse's head on a man in a tweed jacket: a long muzzle, big nostrils, buck teeth, a mane down his neck
+		horse(g, skin, m) {
+			humanBody(g, skin, CLOTH(0x7a6a44), { shoulders: 0.42 });
+			shirtAndTie(g, 0x2a8a3a);
+			const head = animalHead(g, 1.96, 0.02);
+			head.rotation.x = 0.5;   // (muzzle down and forward)
+			mesh(superBox(0.28, 0.3, 0.32, 0.4, 0.4, 0.4), skin, head, 0, 0.1, -0.02);
+			mesh(superBox(0.22, 0.21, 0.46, 0.45, 0.45, 0.45), skin, head, 0, 0.0, 0.24);
+			const nose = std(0x3a2418, 0.55, 0);
+			mesh(superBox(0.23, 0.17, 0.14, 0.5, 0.5, 0.5), nose, head, 0, -0.01, 0.45);
+			for (const s of [-1, 1]) mesh(SPH(0.028, 6), NOSTRIL, head, s * 0.06, 0.03, 0.515);
+			eyeBall(head, -0.14, 0.14, 0.08, 0.045, skin, 0.45);
+			eyeBall(head, 0.14, 0.14, 0.08, 0.045, skin, 0.45);
+			for (const s of [-1, 1]) { const e = mesh(new THREE.ConeGeometry(0.05, 0.16, 5), skin, head, s * 0.09, 0.3, -0.07); e.rotation.set(-0.3, 0, s * -0.25); }
+			const jaw = new THREE.Group();   // (the lower lip and a row of big teeth: they work as he talks)
+			jaw.position.set(0, -0.1, 0.4);
+			head.add(jaw);
+			mesh(superBox(0.18, 0.05, 0.16, 0.5, 0.5, 0.5), nose, jaw, 0, -0.01, 0);
+			for (let k = -1; k <= 1; k++) mesh(BOX(0.05, 0.05, 0.02), TEETH, jaw, k * 0.055, 0.035, 0.07);
+			m.mouths.push(jaw);
+			for (let k = 0; k < 7; k++) { const tuft = mesh(BOX(0.05, 0.12, 0.09), m.hairMat, head, 0, 0.26 - k * 0.06, -0.12 - k * 0.04); tuft.rotation.x = -0.4 - k * 0.1; }
+		},
+		// Dude Shroom: a surfer in a loud shirt whose whole head is a mushroom: a pale stalk of a face under a great spotted cap
+		shroom(g, skin, m) {
+			humanBody(g, skin, CLOTH(0xff7a1a, 0.7), { shoulders: 0.4, bareForearm: true });
+			for (const [x, y] of [[-0.2, 1.2], [0.15, 1.0], [0.25, 1.35], [-0.1, 0.8], [0.05, 1.3]]) { const f = mesh(superBox(0.08, 0.08, 0.02, 0.5, 0.5, 0.5, 12), std(0x2ae8ff, 0.6, 0), g, x, y, 0.3); f.rotation.z = x * 3; }
+			const head = animalHead(g, 1.82, 0.02);
+			mesh(lathe([[0.13, -0.12], [0.17, -0.02], [0.18, 0.12], [0.16, 0.24], [0.15, 0.3]], 12, 10), skin, head);
+			const capMat = std(0xe0473a, 0.45, 0);
+			const capGeo = lathe([[0.12, 0.3], [0.36, 0.28], [0.5, 0.32], [0.52, 0.4], [0.44, 0.52], [0.26, 0.64], [0, 0.68]], 14, 12);
+			mesh(capGeo, capMat, head);
+			mesh(new THREE.RingGeometry(0.15, 0.48, 14, 1), std(0xd8c8a8, 0.8, 0, { side: THREE.DoubleSide }), head, 0, 0.3, 0).rotation.x = Math.PI / 2;
+			for (const [x, y, z, r] of [[0.2, 0.55, 0.2, 0.07], [-0.24, 0.5, 0.18, 0.06], [0, 0.64, 0.05, 0.06], [0.36, 0.42, -0.1, 0.05], [-0.34, 0.44, -0.12, 0.06], [0.05, 0.5, 0.32, 0.05]]) {
+				const sp = mesh(SPH(r, 6), MAT.white, head, x, y, z);
+				sp.scale.set(1, 0.4, 1);
+				sp.lookAt(head.localToWorld(new THREE.Vector3(x * 2, y * 2 - 0.3, z * 2)));
+			}
+			eyeBall(head, -0.07, 0.12, 0.155, 0.042, skin, 0.5);
+			eyeBall(head, 0.07, 0.12, 0.155, 0.042, skin, 0.5);
+			grin(head, 0, -0.01, 0.17, 0.1, 0.028, false);
+		},
+		// Executive Pigeon: a pigeon's head on a man in a suit: round and grey, orange eyes on its sides, a little beak, a shimmering neck
+		bird(g, skin, m) {
+			humanBody(g, skin, CLOTH(0x2a4ab0), { shoulders: 0.4 });
+			shirtAndTie(g, 0xc02a2a);
+			mesh(lathe([[0.1, -0.02], [0.15, 0.06], [0.14, 0.18], [0.12, 0.26]], 10, 6), std(0x4ab09a, 0.3, 0.4), g, 0, 1.55, 0.01);
+			const head = animalHead(g, 1.92, 0.06);
+			mesh(superBox(0.3, 0.3, 0.36, 0.55, 0.45, 0.55), skin, head, 0, 0, 0);
+			mesh(new THREE.ConeGeometry(0.045, 0.16, 5), std(0x3a3434, 0.5, 0), head, 0, -0.02, 0.24).rotation.x = Math.PI / 2;
+			mesh(SPH(0.045, 6), MAT.white, head, 0, 0.02, 0.17).scale.set(1, 0.6, 1);   // (the cere)
+			eyeBall(head, -0.13, 0.04, 0.07, 0.045, skin, 0.2);
+			eyeBall(head, 0.13, 0.04, 0.07, 0.045, skin, 0.2);
+			const beak = new THREE.Group();   // (the lower beak: it opens as it coos)
+			beak.position.set(0, -0.06, 0.18);
+			head.add(beak);
+			mesh(new THREE.ConeGeometry(0.03, 0.1, 5), std(0x3a3434, 0.5, 0), beak, 0, 0, 0.03).rotation.x = Math.PI / 2;
+			m.mouths.push(beak);
+			m.head = head;
+		},
+		// Mr. Croakley: a frog's head on a waiter: wide and flat, great eyes bulging up on top, a wide mouth, a throat that swells
+		frog(g, skin, m) {
+			humanBody(g, skin, CLOTH(0x1a1a24), { shoulders: 0.38 });
+			const bow = new THREE.Shape(); bow.moveTo(0, 0); bow.lineTo(0.08, 0.04); bow.lineTo(0.08, -0.04); bow.lineTo(0, 0); bow.lineTo(-0.08, 0.04); bow.lineTo(-0.08, -0.04); bow.lineTo(0, 0);
+			slab(bow, 0.02, 0.01, std(0xd02a2a, 0.5, 0), g).position.set(0, 1.5, 0.15);
+			const head = animalHead(g, 1.86, 0.04);
+			mesh(superBox(0.46, 0.22, 0.38, 0.45, 0.6, 0.45), skin, head, 0, 0, 0.02);
+			const throat = mesh(SPH(0.15, 8), std(0xe8e0a0, 0.6, 0), head, 0, -0.11, 0.06);
+			throat.scale.set(1.2, 0.6, 1);
+			m.throat = throat;
+			for (const s of [-1, 1]) {
+				mesh(SPH(0.085, 8), skin, head, s * 0.13, 0.11, 0.06);
+				eyeBall(head, s * 0.13, 0.13, 0.1, 0.065, skin, 0.4);
+				mesh(SPH(0.012, 4), NOSTRIL, head, s * 0.04, 0.06, 0.21);
+			}
+			grin(head, 0, -0.035, 0.205, 0.32, 0.02, false);
+		},
+		// Mrs. Tentacles: an octopus's head on a lady in a frock and pearls: a great soft mantle with curlers in it, droopy eyes, tentacles round her mouth and for arms
+		octo(g, skin, m) {
+			humanBody(g, skin, CLOTH(0xd04a8a, 0.7), { shoulders: 0.36, arms: false });
+			for (let k = 0; k < 9; k++) { const a = (k - 4) * 0.22; mesh(SPH(0.022, 6), std(0xfff8f0, 0.3, 0.1), g, Math.sin(a) * 0.14, 1.5 - Math.cos(a) * 0.07 + 0.07, 0.12 + Math.cos(a) * 0.03); }
+			m.arms = [];
+			for (const s of [-1, 1]) for (let j = 0; j < 2; j++) {
+				const arm = new THREE.Group();
+				arm.position.set(s * 0.36, 1.36 - j * 0.12, 0.02);
+				g.add(arm);
+				tube(arm, [[0, 0, 0], [s * 0.12, -0.15, 0.08], [s * 0.1, -0.38, 0.22], [s * 0.0, -0.45, 0.4], [-s * 0.06, -0.38, 0.5]], 0.075 - j * 0.015, 0.016, skin, 12, 32);
+				m.arms.push(arm);
+			}
+			const head = animalHead(g, 1.86, 0.02);
+			const mantle = mesh(lathe([[0.16, -0.14], [0.23, 0.0], [0.27, 0.2], [0.25, 0.4], [0.16, 0.56], [0, 0.62]], 12, 10), skin, head, 0, 0, -0.04);
+			mantle.rotation.x = -0.35;
+			eyeBall(head, -0.12, 0.02, 0.15, 0.06, skin, 0.65);
+			eyeBall(head, 0.12, 0.02, 0.15, 0.06, skin, 0.65);
+			grin(head, 0, -0.1, 0.19, 0.08, 0.025, false, std(0xc02a6a, 0.35, 0));
+			for (let k = -3; k <= 3; k++) tube(head, [[k * 0.04, -0.12, 0.14], [k * 0.05, -0.24, 0.17], [k * 0.06, -0.36, 0.14], [k * 0.08, -0.42, 0.2]], 0.026, 0.006, skin, 6, 10);
+			const curler = std(0x7ad8ff, 0.4, 0.1);
+			for (const [x, y, z] of [[-0.14, 0.42, 0.0], [0, 0.5, -0.06], [0.14, 0.42, 0.0], [-0.08, 0.34, -0.2], [0.08, 0.34, -0.2]]) { const c = mesh(CYL(0.045, 0.045, 0.12, 8), curler, head, x, y, z); c.rotation.z = Math.PI / 2; }
+		},
+		// Gary (a telly): a worker in overalls with an old television for a head: his face glowing on its screen, rabbit-ear aerials, knobs down its side
+		telly(g, skin, m) {
+			humanBody(g, skin, CLOTH(0x6a7a3a), { shoulders: 0.4, bareForearm: true });
+			const tag = mesh(BOX(0.14, 0.07, 0.015), std(0xf4f0e0, 0.6, 0), g, -0.15, 1.32, 0.245);
+			tag.rotation.x = -0.15;
+			const head = animalHead(g, 1.92, 0.02);
+			const plastic = std(0xb89a6a, 0.55, 0.1);
+			mesh(superBox(0.5, 0.38, 0.4, 0.2, 0.2, 0.2), plastic, head, 0, 0, -0.02);
+			mesh(BOX(0.36, 0.28, 0.04), std(0x101418, 0.4, 0.2), head, -0.04, 0, 0.17);
+			const screen = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x0a3a30) });
+			mesh(new THREE.PlaneGeometry(0.32, 0.24), screen, head, -0.04, 0, 0.192);
+			const face = glowMat(0x7affc8, 1.6);
+			for (const x of [-0.1, 0.02]) mesh(new THREE.PlaneGeometry(0.05, 0.06), face, head, x, 0.04, 0.194);
+			const mouth = new THREE.Group();
+			mouth.position.set(-0.04, -0.06, 0.194);
+			head.add(mouth);
+			mesh(new THREE.PlaneGeometry(0.14, 0.03), face, mouth);
+			m.mouths.push(mouth);
+			for (let k = 0; k < 2; k++) { const kn = mesh(CYL(0.025, 0.025, 0.03, 8), std(0x2a2420, 0.5, 0.2), head, 0.19, 0.06 - k * 0.09, 0.19); kn.rotation.x = Math.PI / 2; }
+			for (const s of [-1, 1]) { limb(head, [s * 0.04, 0.19, -0.04], [s * 0.2, 0.46, -0.08], 0.008, MAT.steel, 5); mesh(SPH(0.018, 5), MAT.steel, head, s * 0.2, 0.46, -0.08); }
+		},
 		// The Overlord: a robed bulk with gold shoulders, his skull gone, a vast ridged brain throbbing where it was, a crown turning above
 		overlord(g, skin, m) {
 			const robe = CLOTH(0x7a3ad0, 0.6);
@@ -3270,6 +3425,13 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		squid: { wet: 1, glow: '#ff6ac8', iris: '#7aff3a', hair: '#8a3a5a' },
 		fungus: { wet: 0.15, glow: '#ffb03a', iris: '#ffb03a', hair: '#e8c070' },
 		overlord: { wet: 0.5, glow: '#ff2d8f', iris: '#ff2d8f', hair: '#3a2a1a' },
+		fish: { wet: 1, glow: '#3af2ff', iris: '#ffd23a' },
+		horse: { wet: 0.1, glow: '#ff9a3a', iris: '#3a2010', hair: '#1e120c' },
+		shroom: { wet: 0.2, glow: '#ffb03a', iris: '#3a8aff' },
+		bird: { wet: 0, glow: '#b07aff', iris: '#ff7a1a' },
+		frog: { wet: 1, glow: '#e9ff4a', iris: '#ffb21f' },
+		octo: { wet: 1, glow: '#ff6ac8', iris: '#7aff3a' },
+		telly: { wet: 0.3, glow: '#7affc8', iris: '#7affc8' },
 	};
 	// Mutant skin, painted: the colour mottled in big soft patches, freckled and pored, with
 	// veins branching across it; the veins glow (the emissive map) in the kind's colour.
@@ -4630,7 +4792,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		portals: portals.length,
 	});
 
-	self.test = { skipTo(id) { show.go(id); } };   // (jump to any beat: tools/icon-shots.mjs)
+	self.test = { skipTo(id) { show.go(id); }, buildCustomers() { return TYPES.map((t) => { const m = withLegs(buildMutant(t)); lowPoly(m.g); return t.id; }); } };   // (jump to any beat: tools/icon-shots.mjs; build every kind of customer once, to check them)
 
 	self.fini = function () {
 		stage.$el.off('.grub-o-tron');
