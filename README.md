@@ -6,6 +6,102 @@ room. Each prototype is one JavaScript file that draws on a canvas spanning
 all three walls and uses a shared kit of parts: the Meep avatar, the HUD, the
 coin tally, audio.
 
+## For the team: making and updating prototypes
+
+The live hub is **<https://electricplaybox.github.io/igb/>**, served by GitHub
+Pages straight from `main` of
+[electricplaybox/igb](https://github.com/electricplaybox/igb). Whatever is on
+`main` is what everyone (and the gamebox's web host) plays, a minute or two
+after each push.
+
+### 1. Get the code
+
+The repo is large (sounds, models, video), so a blobless clone is quickest:
+
+```bash
+git clone --filter=blob:none https://github.com/electricplaybox/igb.git
+cd igb
+python3 -m http.server 4300
+```
+
+Open <http://localhost:4300>. At a desk, the little gamebox under the walls
+stands in for tracking (see [Running it](#running-it)). Add `?players=3` to
+skip the player picker, and `#<id>` to go straight to a game, e.g.
+<http://localhost:4300/?players=3#temple-of-coins>.
+
+### 2. Make a new prototype
+
+1. Copy `games/_template.js` to `games/<id>.js` (lower-case-with-dashes) and
+   change the id it registers. The template already runs the full standard
+   show: player picker, title, tutorial, play, scores, rank.
+2. Add `{ id: '<id>', name: '<Name>' }` to the **New** folder in
+   `games/manifest.js`, and add `'<id>'` to the `IGB.menu` list at the bottom
+   of that file. Only the games in `IGB.menu` show on the menu (the rest
+   still run by `#<id>`); menu rows are the manifest's folders, top to bottom.
+3. Open `http://localhost:4300/#<id>` and build it out. Assets go in
+   `assets/<id>/`. A 3D game is a folder (`games/<id>/index.js`, with
+   `module: true, file: 'games/<id>/index.js'` in its manifest entry); copy the
+   shape of an existing one such as `games/loop-island/`.
+4. Give it a menu icon (`icon: 'assets/icons/<id>.png'`, square). Without one
+   the menu shows its initials.
+
+To **update** a prototype, find its id in `games/manifest.js`: its code is
+`games/<id>.js` (or the `file` its entry names) and its assets are in
+`assets/<id>/`.
+
+### 3. With Claude Code (or another AI agent)
+
+Open the repo folder in Claude Code and describe the game. [CLAUDE.md](CLAUDE.md)
+gives it the house rules (start from the template, Showtime's screens, which
+way the tracking axes run, only ask for taps a player can reach), so a short
+brief is enough, e.g.:
+
+> Make a new prototype called Lantern Chase (id lantern-chase): players carry
+> lanterns through a dark hedge maze that maps 1:1 to the floor, front wall
+> shows it top-down like Temple of Coins. Add it to the New folder.
+
+Then play it at <http://localhost:4300/#lantern-chase> and iterate in plain
+words ("the ghosts are too fast", "make the maze glow more").
+
+### 4. Ship it
+
+```bash
+git pull --rebase
+git add games/<id>.js games/manifest.js assets/<id>
+git commit -m "Lantern Chase: first playable"
+git push
+```
+
+Push straight to `main`; Pages rebuilds in a minute or two (check the
+repo's Actions tab if it doesn't appear). Pull before you start and before
+you push: several people and agents work here at once.
+
+Be careful with the shared files. `core/`, `shared/` (especially
+`shared/showtime.js`, which every game's screens come from), `index.html` and
+`lib/` change every game. Keep changes there small, say so in the commit
+message, and check a couple of other games still start.
+
+### 5. Try it in the gamebox
+
+The **IGB Web Host** runs this hub inside the gamebox's Unity SDK. Builds are
+on [electricplaybox/igb-web-host-unity releases](https://github.com/electricplaybox/igb-web-host-unity/releases).
+It loads the live hub from GitHub Pages, so a pushed change shows up there
+with no new build. On a Mac it uses your local server on port 4300 when it's
+running, so you can test before pushing.
+
+### Design rules of thumb
+
+- **The floor is the controller.** Players are tracked as they move around the
+  room; most games map the floor onto the play area (often 1:1).
+- **Only ask for taps a player can reach.** Don't ask anyone to tap something
+  drawn deep in a 3D scene or far along the wall from where they stand.
+  Trigger actions by standing on a spot instead, and show a hint over each
+  player of what to do next.
+- **Showtime's screens are the default:** "HOW MANY PLAYERS?", the title,
+  tutorial, score capsules, scores and rank all come from `shared/showtime.js`
+  via the template.
+- **Ten minutes or less** for a whole game, intro to podium.
+
 ## Running it
 
 Open `index.html` in a browser (straight from disk works), or serve the folder:
@@ -167,7 +263,7 @@ each with:
 | --- | --- |
 | `px` | left (0) to right (1) across the front wall |
 | `py` | height: 0 is high, 1 is low (stand tall, squat) |
-| `pz` | distance from the front wall: 0 at the wall, 1 at the back |
+| `pz` | depth: 1 right up against the front wall, 0 at the back |
 | `x`, `y`, `z` / `X`, `Y`, `Z` | the same, -1..1 (`y` up is positive) |
 | `walls[n]` | the position seen from wall n (0 left, 1 front, 2 right): `px`, `py`, `pz`, and `dist` from that wall |
 | `wall`, `wallChange` | the last wall touched |
