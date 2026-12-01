@@ -2350,6 +2350,11 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			c.font = `800 ${text.length > 7 ? 68 : 80}px ${FONT}, sans-serif`;
 			c.textAlign = 'center';
 			c.textBaseline = 'middle';
+			c.save();   // (the name on a dark glow too)
+			c.shadowColor = 'rgba(0,0,0,0.9)'; c.shadowBlur = 18;
+			c.lineJoin = 'round'; c.lineWidth = 14; c.strokeStyle = 'rgba(6,3,12,0.85)';
+			c.strokeText(text, cw / 2, 326, cw - 24);
+			c.restore();
 			c.fillStyle = ICON_COLOUR[key] || colour;
 			c.fillText(text, cw / 2, 326, cw - 24);
 			// (runs of paint from the bottoms of the letters)
@@ -4161,18 +4166,27 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	const ICON_COLOUR = { bin: '#ff3ad8', serve: '#ff7aa8' };
 	for (const k of Object.keys(INGS)) ICON_COLOUR[k] = INGS[k].colour;
 	for (const st of STATIONS) ICON_COLOUR[st.kind] = st.colour;
+	// (each icon sits on a dark glow of itself, so it stands out from whatever's behind: the user asked)
 	function simpleIcon(ctx, key, x, y, r) {
-		const col = ICON_COLOUR[key] || '#ffe12a';
 		ctx.save();
 		ctx.translate(x, y);
 		ctx.scale(r / 20, r / 20);
-		const st = { stroke: col, lineWidth: 2.6, lineCap: 'round', lineJoin: 'round' };
+		ctx.save();
+		ctx.shadowColor = 'rgba(0,0,0,0.9)';
+		ctx.shadowBlur = r * 0.35;
+		iconLines(ctx, key, 'rgba(6,3,12,0.88)', 7.5);   // (the dark under it, blurred out round its edges)
+		ctx.restore();
+		iconLines(ctx, key, ICON_COLOUR[key] || '#ffe12a', 2.6);
+		ctx.restore();
+	}
+	function iconLines(ctx, key, col, lw) {
+		const st = { stroke: col, lineWidth: lw, lineCap: 'round', lineJoin: 'round' };
 		art.circle(ctx, 0, 0, 19, st);
 		const blob = () => art.ellipse(ctx, 0, 1, 11, 8, st);
 		if (key === 'spud') { blob(); art.circle(ctx, -4, -1, 1.6, st); art.circle(ctx, 4, 3, 1.4, st); }
 		else if (key === 'mutato') { blob(); for (const ex of [-5, 0, 5]) art.circle(ctx, ex, ex ? 1 : -2, 2, st); }
 		else if (key === 'slop') {   // (a bowl heaped with lumpy goop, a drip over its lip)
-			ctx.strokeStyle = col; ctx.lineWidth = 2.6; ctx.lineJoin = ctx.lineCap = 'round';
+			ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineJoin = ctx.lineCap = 'round';
 			ctx.beginPath(); ctx.moveTo(-12, 0); ctx.quadraticCurveTo(-11, 11, 0, 11); ctx.quadraticCurveTo(11, 11, 12, 0); ctx.closePath(); ctx.stroke();
 			ctx.beginPath(); ctx.moveTo(-10, 0); ctx.quadraticCurveTo(-9, -7, -4, -6); ctx.quadraticCurveTo(-1, -12, 4, -8); ctx.quadraticCurveTo(10, -8, 10, 0); ctx.stroke();
 			ctx.beginPath(); ctx.moveTo(11, 1); ctx.quadraticCurveTo(13, 4, 12.5, 7); ctx.stroke();
@@ -4182,8 +4196,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		else if (key === 'salt') { art.poly(ctx, [[-6, -2], [6, -2], [6, 10], [-6, 10]], st); art.ellipse(ctx, 0, -4, 6, 3, st); for (const [dx, dy] of [[-4, -11], [0, -13], [4, -11]]) art.circle(ctx, dx, dy, 1.1, st); }
 		else if (key === 'warp') { art.circle(ctx, 0, 0, 10, st); art.line(ctx, [[0, 0], [4, -2], [5, 3], [0, 6], [-5, 2], [-4, -5], [3, -8]], st); }
 		else if (key === 'bin') { art.poly(ctx, [[-7, -4], [7, -4], [5, 10], [-5, 10]], st); art.line(ctx, [[-10, -7], [10, -7]], st); art.line(ctx, [[-2, -1], [-2, 7]], st); art.line(ctx, [[2, -1], [2, 7]], st); }
-		else if (key === 'serve') { ctx.beginPath(); ctx.arc(0, 4, 10, Math.PI, 0); ctx.strokeStyle = col; ctx.lineWidth = 2.6; ctx.stroke(); art.line(ctx, [[-13, 5], [13, 5]], st); art.circle(ctx, 0, -8, 2, st); }
-		ctx.restore();
+		else if (key === 'serve') { ctx.beginPath(); ctx.arc(0, 4, 10, Math.PI, 0); ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.stroke(); art.line(ctx, [[-13, 5], [13, 5]], st); art.circle(ctx, 0, -8, 2, st); }
 	}
 
 	/* ---------- 2D: the trays, for the results screens ---------- */
