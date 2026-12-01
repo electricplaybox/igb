@@ -2459,10 +2459,17 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			c.font = `800 ${text.length > 7 ? 68 : 80}px ${FONT}, sans-serif`;
 			c.textAlign = 'center';
 			c.textBaseline = 'middle';
-			c.save();   // (the name on a dark glow too)
-			c.shadowColor = '#000'; c.shadowBlur = 30;   // (darker and stronger: the user asked)
-			c.lineJoin = 'round'; c.strokeStyle = '#030108';
-			for (const lw of [26, 18]) { c.lineWidth = lw; c.strokeText(text, cw / 2, 326, cw - 24); }   // (twice over: the glow builds up)
+			// (the name on a soft oval pool of dark fading out from its middle, like the icon's: the user asked)
+			const tw = Math.min(cw - 24, c.measureText(text).width), rx = Math.min(cw / 2, tw / 2 + 50), ry = 56;
+			c.save();
+			c.translate(cw / 2, 326);
+			c.scale(1, ry / rx);
+			const pool = c.createRadialGradient(0, 0, 0, 0, 0, rx);
+			pool.addColorStop(0, 'rgba(4,2,10,0.85)');
+			pool.addColorStop(0.6, 'rgba(4,2,10,0.6)');
+			pool.addColorStop(1, 'rgba(4,2,10,0)');
+			c.fillStyle = pool;
+			c.beginPath(); c.arc(0, 0, rx, 0, Math.PI * 2); c.fill();
 			c.restore();
 			c.fillStyle = ICON_COLOUR[key] || colour;
 			c.fillText(text, cw / 2, 326, cw - 24);
