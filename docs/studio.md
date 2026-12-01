@@ -6,7 +6,7 @@ one call. Open `studio.html` (or press the cube button in the hub, beside
 Debug).
 
 - Locally: `python3 tools/serve.py`, then <http://localhost:4300/studio.html>
-- Online: <https://joshuakernich.github.io/igb/studio.html>
+- Online: <https://electricplaybox.github.io/igb/studio.html>
 - To open a scene directly: `studio.html?scene=assets/<game>/scenes/<name>.json` or `studio.html?game=<id>`
 
 Use Chrome or Edge: they can save into a folder on your computer.

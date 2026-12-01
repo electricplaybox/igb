@@ -309,7 +309,7 @@ window.Showtime = function (stage, opts) {
 		footroom: 30,          // keeping this much under the feet of anyone at the very back
 		window: { x: 330, y: 150, size: 680, bar: 70, tilt: 0.035, border: 26 },   // the window it plays in, a square: its left, its top, its size; the band over its top (the name and score); how far it's tipped to the left (radians); its white border
 		view: 900,             // how much of the room (wall pixels) the square shows across
-		qr: { size: 290, pad: 20, over: 90, tilt: 0.06, link: 'https://joshuakernich.github.io/igb/' },   // the QR code over its right edge, halfway down: its size, the white round it; how far in over the window's right edge; tipped the other way; where it goes (for now: the game, on the hub)
+		qr: { size: 290, pad: 20, over: 90, tilt: 0.06, link: 'https://electricplaybox.github.io/igb/' },   // the QR code over its right edge, halfway down: its size, the white round it; how far in over the window's right edge; tipped the other way; where it goes (for now: the game, on the hub)
 		trail: 30,             // samples of trail behind each player
 	};
 
