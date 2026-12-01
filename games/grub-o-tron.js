@@ -1271,22 +1271,8 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	let brushedSteel = null;
 	function steelMats() {
 		if (!brushedSteel) {
-			const rnd = seeded(91), S = 512;
-			const lines = Array.from({ length: 900 }, () => [rnd() * S, rnd(), rnd()]);
-			const smudges = Array.from({ length: 12 }, () => [rnd() * S, rnd() * S, 30 + rnd() * 90]);
-			const paint = (base, lo, hi, smudge) => (c) => {
-				c.fillStyle = base; c.fillRect(0, 0, S, S);
-				for (const [y, t, a] of lines) { c.fillStyle = t < 0.5 ? `rgba(${lo},${a * 0.25})` : `rgba(${hi},${a * 0.2})`; c.fillRect(0, y, S, 0.5 + a * 1.2); }
-				for (const [x, y, r] of smudges) { const gr = c.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, smudge); gr.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = gr; c.fillRect(x - r, y - r, r * 2, r * 2); }
-			};
-			const map = canvasTexture(S, S, paint('#c4cacf', '60,66,72', '255,255,255', 'rgba(120,124,130,0.18)'));
-			const rough = canvasTexture(S, S, paint('#585858', '140,140,140', '30,30,30', 'rgba(200,200,200,0.3)'), false);
-			for (const t of [map, rough]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1.5, 1.5); t.anisotropy = 8; }
-			const steel = (k = 1, extra) => {
-				const m = new THREE.MeshPhysicalMaterial(Object.assign({ color: new THREE.Color(k, k, k), map, roughness: 0.42, roughnessMap: rough, metalness: 0.95, envMapIntensity: 1.5, clearcoat: 0.1, clearcoatRoughness: 0.3 }, extra));
-				if ('anisotropy' in m) m.anisotropy = 0.6;   // (brushed: the light streaks along the grain)
-				return m;
-			};
+			// (flat steel: one even colour, no brushed grain or smudges: the user asked)
+			const steel = (k = 1, extra) => new THREE.MeshPhysicalMaterial(Object.assign({ color: new THREE.Color(0.78 * k, 0.8 * k, 0.83 * k), roughness: 0.38, metalness: 0.75, envMapIntensity: 1.3 }, extra));
 			brushedSteel = {
 				top: steel(1.05),
 				panel: steel(1),
@@ -1318,18 +1304,10 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			mesh(CYL(0.022, 0.022, LEGS - 0.03, 12), M.panel, cg, x, (LEGS - 0.03) / 2 + 0.03, z);
 			mesh(CYL(0.03, 0.034, 0.03, 12), M.dark, cg, x, 0.015, z);
 		}
-		// the front: modules across, each its own kind (no two nooks running)
+		// the front: a few wide plain doors across, now and then a pair of drawers (simple: the user asked)
 		const kinds = [];
-		let left = len - 0.02;
-		while (left > 0.3) {
-			const w = Math.min(left, left < 1.0 ? left : 0.45 + rnd() * 0.3);
-			let kind = rnd() < 0.36 ? 'door' : rnd() < 0.55 ? 'drawers' : rnd() < 0.6 ? 'nook' : 'doors';
-			if (kind === 'nook' && kinds.length && kinds[kinds.length - 1].kind === 'nook') kind = 'door';
-			kinds.push({ kind, w });
-			left -= w;
-		}
-		if (left > 0.05) kinds[kinds.length - 1].w += left;
-		if (rnd() < 0.5 && kinds.length > 2) kinds[kinds.length - 1].kind = 'controls';   // (now and then, a control panel at the end)
+		const n = Math.max(1, Math.round((len - 0.02) / 1.3));
+		for (let i = 0; i < n; i++) kinds.push({ kind: rnd() < 0.25 ? 'drawers' : 'door', w: (len - 0.02) / n });
 		const G = 0.012, fy0 = LEGS + 0.012, fh = bodyH - 0.024;
 		let x = -(len - 0.02) / 2;
 		const panel = (cx, cy, w, h) => mesh(superBox(w, h, 0.022, 0.12, 0.12, 0.12, 12), M.panel, cg, cx, cy, front + 0.011);
