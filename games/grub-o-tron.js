@@ -3415,7 +3415,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	const sheetTex = new THREE.TextureLoader().load(CUSTOMER_SHEET);   // (decoded up front, so no one turns up blank)
 	sheetTex.colorSpace = THREE.SRGBColorSpace;
 	sheetTex.anisotropy = 4;
-	const PX_M = 0.0036;   // (sheet pixels to metres, before the customer's scale: ~500 px of person, 1.8 m)
+	const PX_M = 0.0049;   // (sheet pixels to metres, before the customer's scale: ~500 px of person, 2.45 m; bigger, the user asked)
 	function spriteModel(type) {
 		const b = SPRITES[type.sprite != null ? type.sprite : 6];
 		const big = type.id === 'overlord' ? 1.3 : 1;
