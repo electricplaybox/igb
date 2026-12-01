@@ -3409,7 +3409,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		return kept || (mutantModels[type.id] = spriteModel(type));
 	}
 	// A customer as a cut-out: their figure from the sheet on a card standing on its feet, always
-	// turned to the camera (mirrored when walking left), lit by the kitchen and glowing a little
+	// turned to the camera (never mirrored), lit by the kitchen and glowing a little
 	// so they read; the glow goes red when they're cross, green when they eat (m.skin: the update
 	// sets its emissive like the 3D ones'). Casts a shadow.
 	const sheetTex = new THREE.TextureLoader().load(CUSTOMER_SHEET);   // (decoded up front, so no one turns up blank)
@@ -4064,11 +4064,9 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			if (c.yaw === undefined) c.yaw = pl.yaw;
 			c.yaw += Math.atan2(Math.sin(pl.yaw - c.yaw), Math.cos(pl.yaw - c.yaw)) * Math.min(1, dt * 9);   // (turning, not snapping)
 			m.g.rotation.y = c.yaw;
-			if (m.card) {   // (a cut-out: turned to the camera whichever way they face; waddling as they walk; bobbing as they talk)
+			if (m.card) {   // (a cut-out: always square to the camera, never flipped (the user asked); waddling as they walk; bobbing as they talk)
 				const toCam = faceEye(pl.x, pl.z);
 				m.card.rotation.y = toCam - c.yaw;
-				const left = pl.walking && Math.sin(c.yaw - toCam) < -0.3;
-				m.sprite.scale.x = lerp(m.sprite.scale.x, left ? -1 : 1, Math.min(1, dt * 12));
 				m.sprite.rotation.z = pl.walking ? Math.sin(ph) * 0.07 : 0;
 				m.sprite.scale.y = c.sayT > 0 && c.state !== 'leave' ? 1 + Math.abs(Math.sin(rt * 14 + c.seed)) * 0.035 : 1;
 			}
