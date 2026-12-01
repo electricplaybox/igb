@@ -2455,7 +2455,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	function labelTex(text, colour, key, rnd) {
 		return canvasTexture(512, 384, function (c, cw, ch) {
 			c.clearRect(0, 0, cw, ch);
-			simpleIcon(c, key, cw / 2, 136, 118);
+			simpleIcon(c, key, cw / 2, 152, 104);   // (room all round for its pool of dark)
 			c.font = `800 ${text.length > 7 ? 68 : 80}px ${FONT}, sans-serif`;
 			c.textAlign = 'center';
 			c.textBaseline = 'middle';
@@ -4496,16 +4496,18 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	const ICON_COLOUR = { bin: '#ff3ad8', serve: '#ff7aa8' };
 	for (const k of Object.keys(INGS)) ICON_COLOUR[k] = INGS[k].colour;
 	for (const st of STATIONS) ICON_COLOUR[st.kind] = st.colour;
-	// (each icon sits on a dark glow of itself, so it stands out from whatever's behind: the user asked)
+	// (each icon sits on a soft round pool of dark, fading out from its middle, so it stands out
+	// from whatever's behind: the user asked, a gradient rather than following its shape)
 	function simpleIcon(ctx, key, x, y, r) {
 		ctx.save();
 		ctx.translate(x, y);
 		ctx.scale(r / 20, r / 20);
-		ctx.save();
-		ctx.shadowColor = 'rgba(0,0,0,0.9)';
-		ctx.shadowBlur = r * 0.35;
-		iconLines(ctx, key, 'rgba(6,3,12,0.88)', 7.5);   // (the dark under it, blurred out round its edges)
-		ctx.restore();
+		const pool = ctx.createRadialGradient(0, 0, 0, 0, 0, 28);
+		pool.addColorStop(0, 'rgba(4,2,10,0.85)');
+		pool.addColorStop(0.55, 'rgba(4,2,10,0.6)');
+		pool.addColorStop(1, 'rgba(4,2,10,0)');
+		ctx.fillStyle = pool;
+		ctx.beginPath(); ctx.arc(0, 0, 28, 0, Math.PI * 2); ctx.fill();
 		iconLines(ctx, key, ICON_COLOUR[key] || '#ffe12a', 2.6);
 		ctx.restore();
 	}
