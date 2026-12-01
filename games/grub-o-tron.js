@@ -694,8 +694,9 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	const WALK_V = 2.8, RISE = 0.6;   // (how fast they walk; how long the lift takes)
 	function custPath(c) {
 		const qp = wallPoint(1, (c.x - W) / W, QUEUE_D);
-		const dx = c.doorX || 0;   // (each comes through its own part of the door)
-		return [[LIFT.x + dx * 0.25, LIFT.z], [dx, -FRONT_BACK - 0.7], [dx, -FRONT_BACK + 0.6], [qp.x, qp.z]];
+		// (straight from the lift to their spot, through the wide door: the user asked)
+		const sx = clamp(qp.x * 0.25, -LIFT.r * 0.6, LIFT.r * 0.6);
+		return [[LIFT.x + sx, LIFT.z], [qp.x, qp.z]];
 	}
 	const pathLen = (pts) => pts.reduce((a, p, i) => i ? a + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0, 0);
 	const custWalkT = (c) => pathLen(custPath(c)) / WALK_V;
