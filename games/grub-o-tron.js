@@ -2351,9 +2351,9 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			c.textAlign = 'center';
 			c.textBaseline = 'middle';
 			c.save();   // (the name on a dark glow too)
-			c.shadowColor = 'rgba(0,0,0,0.9)'; c.shadowBlur = 18;
-			c.lineJoin = 'round'; c.lineWidth = 14; c.strokeStyle = 'rgba(6,3,12,0.85)';
-			c.strokeText(text, cw / 2, 326, cw - 24);
+			c.shadowColor = '#000'; c.shadowBlur = 30;   // (darker and stronger: the user asked)
+			c.lineJoin = 'round'; c.strokeStyle = '#030108';
+			for (const lw of [26, 18]) { c.lineWidth = lw; c.strokeText(text, cw / 2, 326, cw - 24); }   // (twice over: the glow builds up)
 			c.restore();
 			c.fillStyle = ICON_COLOUR[key] || colour;
 			c.fillText(text, cw / 2, 326, cw - 24);
