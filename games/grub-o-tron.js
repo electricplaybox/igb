@@ -676,16 +676,48 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			c.stateT += dt;
 			if (c.sayT > 0) c.sayT -= dt;
 			if (c.state === 'wait') {
-				if (phase === 'play') c.left -= dt;
+				if (phase === 'play' && custArrived(c)) c.left -= dt;
 				if (c.left <= 0) walkout(c);
 			} else if ((c.state === 'eat' && c.stateT > 2.6) || (c.state === 'angry' && c.stateT > 2.4)) {
 				c.state = 'leave';
 				c.stateT = 0;
-			} else if (c.state === 'leave' && c.stateT > 0.7) {
+			} else if (c.state === 'leave' && c.stateT > custLeaveT(c)) {
 				customers[k] = null;
 				slotWait[k] = phase === 'tutorial' ? 1 : (shiftNo >= 0 ? SHIFTS[shiftNo].gap : 4) * (0.7 + Math.random() * 0.6);
 			}
 		}
+	}
+
+	// The customers come up from the city on the lift outside, walk in through the front door
+	// and along to their window; leaving, the same way back out and down (the user asked).
+	// Their patience only starts to run once they're at the window.
+	const WALK_V = 1.7, RISE = 0.7;   // (how fast they walk; how long the lift takes)
+	function custPath(c) {
+		const qp = wallPoint(1, (c.x - W) / W, QUEUE_D);
+		return [[LIFT.x + (c.k - 1.5) * 0.18, LIFT.z], [0, -FRONT_BACK - 0.7], [0, -FRONT_BACK + 0.45], [qp.x, qp.z]];
+	}
+	const pathLen = (pts) => pts.reduce((a, p, i) => i ? a + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0, 0);
+	const custWalkT = (c) => pathLen(custPath(c)) / WALK_V;
+	const custArrived = (c) => c.age >= RISE + custWalkT(c);
+	const custLeaveT = (c) => custWalkT(c) + RISE;
+	// where a customer is: { x, y (sunk below the floor on the lift), z, yaw, walk (distance walked) }
+	function custPlace(c) {
+		const pts = custPath(c), L = pathLen(pts);
+		let d, y = 0, back = false;
+		if (c.state === 'leave') {
+			const t = c.stateT * WALK_V;
+			back = true;
+			if (t < L) d = L - t; else { d = 0; y = -Math.min(1, (t - L) / WALK_V / RISE) * 2.6; }
+		} else if (c.age < RISE) { d = 0; y = -(1 - c.age / RISE) * 2.6; }
+		else d = Math.min(L, (c.age - RISE) * WALK_V);
+		if (d >= L && !back) { const q = pts[pts.length - 1]; return { x: q[0], y, z: q[1], yaw: faceEye(q[0], q[1]), walking: false, walk: L }; }
+		// along the path
+		let i = 1, run = d;
+		for (; i < pts.length; i++) { const seg = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (run <= seg || i === pts.length - 1) break; run -= seg; }
+		const a = pts[i - 1], b = pts[i], seg = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, k = Math.min(1, run / seg);
+		const dx = (b[0] - a[0]) / seg, dz = (b[1] - a[1]) / seg;
+		const walking = y === 0 && (back ? d > 0 : d < L);
+		return { x: a[0] + (b[0] - a[0]) * k, y, z: a[1] + (b[1] - a[1]) * k, yaw: back ? Math.atan2(-dx, -dz) : Math.atan2(dx, dz), walking, walk: back ? L - d : d };
 	}
 
 	function newCustomer(k, n) {
@@ -1367,7 +1399,9 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	const STRIP_Y = 3.6, STRIP_COL = '#ff2d9a';   // the neon along the top of the walls
 	const FRONT_BAY = 2 * BACK / 5;   // the front glass: five panes, the middle one slides open
 	const SUN_DIR = new THREE.Vector3(0.12, 0.17, -1).normalize();   // (low, out past the front glass)
-	const city = { traffic: null, pane: null, paneOpen: 0 };
+	const city = { traffic: null, door: null };
+	const LANDING = { hw: 2.0, z1: -9.6 };   // the landing out front of the door: half its width, how far out it goes
+	const LIFT = { x: 0, z: -8.4, r: 0.6 };   // the lift pad on it: the customers come up on it from the city, and go back down
 	const uSun = { value: SUN_DIR };
 	const IDQ = new THREE.Quaternion();
 
@@ -1422,14 +1456,21 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			const [nx, nz] = sd.n;
 			const place = (m, out, y) => { m.position.set(mx - nx * out, y, mz - nz * out); m.rotation.y = rot; g.add(m); m.receiveShadow = true; return m; };
 			// tiles inside, under the glass and over it
-			place(new THREE.Mesh(new THREE.PlaneGeometry(len, WY0), wallMat(len, WY0)), 0, WY0 / 2);
+			// (the front's lower band stops either side of the door, in its middle bay)
+			const lower = (geo, mat, out, y, w0 = len) => {
+				if (!sd.front) return place(new THREE.Mesh(geo(w0), mat(w0)), out, y);
+				const w = (w0 - FRONT_BAY) / 2;
+				for (const sx of [-1, 1]) place(new THREE.Mesh(geo(w), mat(w)), out, y).position.x = sx * (FRONT_BAY / 2 + w / 2);
+			};
+			lower((w) => new THREE.PlaneGeometry(w, WY0), (w) => wallMat(w, WY0), 0, WY0 / 2);
 			place(new THREE.Mesh(new THREE.PlaneGeometry(len, ROOM_H - WY1), wallMat(len, ROOM_H - WY1)), 0, (WY1 + ROOM_H) / 2);
 			// the shell outside: fluted steel, thick enough to close the corners
 			const L2 = len + 2 * (SHELL_T + 0.02);
-			place(new THREE.Mesh(new THREE.BoxGeometry(L2, WY0 + 0.6, SHELL_T), shellMat), 0.02 + SHELL_T / 2, (WY0 - 0.6) / 2);
+			lower((w) => new THREE.BoxGeometry(w, WY0 + 0.6, SHELL_T), () => shellMat, 0.02 + SHELL_T / 2, (WY0 - 0.6) / 2, L2);
 			place(new THREE.Mesh(new THREE.BoxGeometry(L2, ROOM_H + 0.5 - WY1, SHELL_T), upperMat), 0.02 + SHELL_T / 2, (WY1 + ROOM_H + 0.5) / 2);
 			// chrome: a rail top and bottom of the glass, a mullion between each pane
-			for (const y of [WY0, WY1]) place(new THREE.Mesh(BOX(len, 0.1, SHELL_T + 0.06), chrome), SHELL_T / 2, y);
+			lower((w) => BOX(w, 0.1, SHELL_T + 0.06), () => chrome, SHELL_T / 2, WY0);
+			place(new THREE.Mesh(BOX(len, 0.1, SHELL_T + 0.06), chrome), SHELL_T / 2, WY1);
 			const bay = len / sd.bays;
 			for (let i = 1; i < sd.bays; i++) {
 				const m = place(new THREE.Mesh(BOX(0.09, WY1 - WY0, SHELL_T * 0.6), chrome), SHELL_T * 0.4, (WY0 + WY1) / 2);
@@ -1444,14 +1485,28 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 				const m = place(new THREE.Mesh(new THREE.PlaneGeometry(w, gh), glassMat()), SHELL_T * 0.55, gy);
 				m.position.x = sx * (FRONT_BAY / 2 + w / 2);
 			}
-			// the sliding pane: in front of the others, a chrome handle; slides right as the camera comes in
-			const pane = new THREE.Group();
-			pane.position.set(0, gy, -FRONT_BACK + 0.05);   // (just inside the fixed glass)
-			room.add(pane);
-			mesh(new THREE.PlaneGeometry(FRONT_BAY, gh), glassMat(), pane);
-			for (const x of [-FRONT_BAY / 2, FRONT_BAY / 2]) mesh(new THREE.BoxGeometry(0.05, gh, 0.05), chrome, pane, x, 0, 0);
-			mesh(new THREE.BoxGeometry(0.03, 0.5, 0.06), chrome, pane, -FRONT_BAY / 2 + 0.14, 0, 0.05);
-			city.pane = pane;
+			// the door, in the middle bay (the user asked): glass doors that slide apart for the
+			// customers walking in and out (and for the camera, flying in at the start); its frame
+			// down to the floor, a header across, glass over it, a chrome threshold
+			const DH = 2.5;
+			for (const sx of [-1, 1]) place(new THREE.Mesh(BOX(0.09, WY0 + 0.02, SHELL_T * 0.6), chrome), SHELL_T * 0.4, WY0 / 2).position.x = sx * FRONT_BAY / 2;
+			place(new THREE.Mesh(BOX(FRONT_BAY, 0.1, SHELL_T + 0.06), chrome), SHELL_T / 2, DH).position.x = 0;
+			place(new THREE.Mesh(new THREE.PlaneGeometry(FRONT_BAY, WY1 - DH), glassMat()), SHELL_T * 0.55, (DH + WY1) / 2).position.x = 0;
+			place(new THREE.Mesh(new THREE.BoxGeometry(FRONT_BAY, 0.605, SHELL_T + 0.02), chrome), 0.02 + SHELL_T / 2, -0.2975).position.x = 0;
+			const door = { leaves: [], open: 0 };
+			for (const sx of [-1, 1]) {
+				const leaf = new THREE.Group();
+				leaf.position.set(sx * FRONT_BAY / 4, (DH - 0.05) / 2, -FRONT_BACK + 0.05);   // (just inside the frame)
+				room.add(leaf);
+				const lw = FRONT_BAY / 2 - 0.01, lh = DH - 0.06;
+				mesh(new THREE.PlaneGeometry(lw, lh), glassMat(), leaf);
+				for (const x of [-lw / 2, lw / 2]) mesh(new THREE.BoxGeometry(0.05, lh, 0.05), chrome, leaf, x, 0, 0);
+				for (const y of [-lh / 2, lh / 2]) mesh(new THREE.BoxGeometry(lw, sx > 0 ? 0.05 : 0.05, 0.05), chrome, leaf, 0, y, 0);
+				mesh(new THREE.BoxGeometry(0.03, 0.6, 0.04), chrome, leaf, -sx * (lw / 2 - 0.1), 0, 0.05);   // (a pull bar each side)
+				mesh(new THREE.BoxGeometry(0.03, 0.6, 0.04), chrome, leaf, -sx * (lw / 2 - 0.1), 0, -0.05);
+				door.leaves.push({ leaf, sx, x0: sx * FRONT_BAY / 4 });
+			}
+			city.door = door;
 		}
 	}
 
@@ -1477,6 +1532,19 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		};
 		ring(top - 0.12, pink, 0.04, 0.04);
 		ring(-0.4, cyan, 0.035, 0.04);
+		// the landing out front: a chrome rail round it; the lift pad, a neon ring round it, its
+		// shaft's rails running down to the streets
+		const lz0 = zf - 0.02, hw = LANDING.hw, lz1 = LANDING.z1, RH = 1.0;
+		for (const [a, b] of [[[-hw + 0.05, RH, lz0], [-hw + 0.05, RH, lz1 + 0.05]], [[-hw + 0.05, RH, lz1 + 0.05], [hw - 0.05, RH, lz1 + 0.05]], [[hw - 0.05, RH, lz1 + 0.05], [hw - 0.05, RH, lz0]]]) {
+			limb(g, a, b, 0.03, chrome, 10);
+			const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
+			for (let d = 0; d <= len + 0.01; d += len / Math.max(1, Math.round(len / 1.1))) limb(g, [a[0] + (b[0] - a[0]) * d / len, 0, a[2] + (b[2] - a[2]) * d / len], [a[0] + (b[0] - a[0]) * d / len, RH, a[2] + (b[2] - a[2]) * d / len], 0.022, chrome, 8);
+			limb(g, [a[0], RH * 0.5, a[2]], [b[0], RH * 0.5, b[2]], 0.015, chrome, 8);
+		}
+		mesh(CYL(LIFT.r, LIFT.r, 0.03, 40), std(0x2a2c34, 0.35, 0.8), g, LIFT.x, -0.005, LIFT.z);
+		const lr = mesh(new THREE.TorusGeometry(LIFT.r + 0.03, 0.025, 8, 48), cyan, g, LIFT.x, 0.015, LIFT.z);
+		lr.rotation.x = Math.PI / 2;
+		for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) mesh(new THREE.BoxGeometry(0.08, -0.6 - STREET, 0.08), MAT.darkSteel, g, LIFT.x + dx * (LIFT.r - 0.05), (STREET - 0.6) / 2, LIFT.z + dz * (LIFT.r - 0.05));
 		bake(g);
 	}
 
@@ -1675,6 +1743,8 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		for (let k = 0; k < 6; k++) for (const sx of [-1, 1]) C(sx * (22 + k * 26), DINER_Z - 2, 1.8, 5, STREET - 2, TOP, 0);   // (fins up its face)
 		// the diner's footing: a slab under it, struts down to the face
 		C(0, (DINER_Z - FRONT_BACK - SHELL_T - 0.8) / 2, 2 * (BACK + SHELL_T + 0.8), DINER_Z + FRONT_BACK + SHELL_T + 0.8, -1.5, -0.6, 0);
+		const lz0 = -(FRONT_BACK + SHELL_T + 0.02), lz1 = LANDING.z1;   // (the landing out front of the door, where the lift comes up)
+		C(0, (lz0 + lz1) / 2, 2 * LANDING.hw, lz0 - lz1, -0.6, -0.02, 0);
 		const _a3 = new THREE.Vector3(), _b3 = new THREE.Vector3();
 		for (const sx of [-1, 1]) for (const [za, yb] of [[-4.6, -17], [-0.5, -11]]) {
 			_a3.set(sx * 3.4, -1.4, za); _b3.set(sx * 3.4, yb, DINER_Z + 0.5);
@@ -1816,21 +1886,23 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			});
 			t.geo.attributes.position.needsUpdate = true;
 		}
-		if (city.pane) {
-			const want = cam.k > 0 && cam.k < 1 ? 1 : 0;
-			city.paneOpen = clamp(city.paneOpen + (want ? 1 : -0.6) * dt, 0, 1);
-			const e = city.paneOpen * city.paneOpen * (3 - 2 * city.paneOpen);
-			city.pane.position.x = e * (FRONT_BAY - 0.06);
+		if (city.door) {   // (open while someone's near it, or the camera's coming in)
+			const d = city.door;
+			const near = customers.some((c) => c && c.px !== undefined && Math.hypot(c.px, c.pz + FRONT_BACK + 0.15) < 1.9);
+			const want = (cam.k > 0 && cam.k < 1) || near;
+			d.open = clamp(d.open + (want ? 2.2 : -1.4) * dt, 0, 1);
+			const e = d.open * d.open * (3 - 2 * d.open);
+			for (const l of d.leaves) l.leaf.position.x = l.x0 + l.sx * e * (FRONT_BAY / 2 - 0.08);
 		}
 	}
 
 	// The camera at the start: out over the city, looking out across it (during the picker, the
-	// sting and the title), drifting; then it pulls back, through the front glass (its middle pane
-	// slides open), over the counter, into its place in the diner to begin. Quick play goes
+	// sting and the title), drifting; then it pulls back, through the front door (it slides
+	// open), over the counter, into its place in the diner to begin. Quick play goes
 	// straight in.
 	const CAM_OUT = new Set(['squad', 'sting', 'title']);
 	const CAM_PULL = 6;
-	const camPath = new THREE.CatmullRomCurve3([[0, 9, -42], [0, 6.5, -26], [0, 3.4, -12], [0, 2.35, -6.2], [0, 2.25, -4.4], [0, 1.6, -2], [0, EYE, 0]].map(([x, y, z]) => new THREE.Vector3(x, y, z)), false, 'centripetal');
+	const camPath = new THREE.CatmullRomCurve3([[0, 9, -42], [0, 6.5, -26], [0, 3.4, -12], [0, 2.0, -6.2], [0, 1.95, -4.4], [0, 1.6, -2], [0, EYE, 0]].map(([x, y, z]) => new THREE.Vector3(x, y, z)), false, 'centripetal');
 	const cam = { k: 1, beat: null };
 	function stepCamera(dt) {
 		const b = show.beat;
@@ -3114,8 +3186,23 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	const mutantModels = {};
 	function mutantModel(type, c) {
 		const kept = mutantModels[type.id];
-		if (kept && customers.some((o) => o && o !== c && o.model === kept)) return buildMutant(type);   // (two of a kind in at once: the second gets its own)
-		return kept || (mutantModels[type.id] = buildMutant(type));
+		if (kept && customers.some((o) => o && o !== c && o.model === kept)) return withLegs(buildMutant(type));   // (two of a kind in at once: the second gets its own)
+		return kept || (mutantModels[type.id] = withLegs(buildMutant(type)));
+	}
+	// legs, to walk in on: trousers, shoes, swinging from the hips (they only ever stood behind the counter)
+	const TROUSERS = std(0x2a2433, 0.8, 0), SHOES = std(0x141216, 0.45, 0.2);
+	function withLegs(m) {
+		m.legs = [];
+		for (const s of [-1, 1]) {
+			const hip = new THREE.Group();
+			hip.position.set(s * 0.13, 0.44, 0);
+			m.g.add(hip);
+			mesh(CYL(0.1, 0.075, 0.42, 16), TROUSERS, hip, 0, -0.21, 0);
+			mesh(superBox(0.13, 0.07, 0.25, 0.5, 0.4, 0.5, 14), SHOES, hip, 0, -0.405, 0.045);
+			shadows(hip);
+			m.legs.push(hip);
+		}
+		return m;
 	}
 	// Each kind's skin: how wet it is, the colour its veins glow and its irises.
 	const SKIN = {
@@ -3715,10 +3802,15 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			const m = c.model;
 			const qa = (c.x - W) / W;
 			const qp = wallPoint(1, qa, QUEUE_D);
-			const enter = c.state === 'leave' ? -Math.min(1, c.stateT / 0.7) * 2.6 : -(1 - Math.min(1, c.age / 0.5)) * 2.6;
+			const pl = custPlace(c);
+			c.px = pl.x; c.pz = pl.z;
 			const panic = c.state === 'wait' && c.left / c.patience < 0.25;
-			m.g.position.set(qp.x + (panic ? Math.sin(rt * 45) * 0.03 : 0), enter + Math.sin(rt * 2 + c.seed) * 0.03, qp.z);
-			m.g.rotation.y = faceEye(qp.x, qp.z);
+			const ph = pl.walk / 0.32 * Math.PI;   // (the stride)
+			m.g.position.set(pl.x + (panic ? Math.sin(rt * 45) * 0.03 : 0), pl.y + (pl.walking ? Math.abs(Math.sin(ph)) * 0.035 : Math.sin(rt * 2 + c.seed) * 0.03), pl.z);
+			if (c.yaw === undefined) c.yaw = pl.yaw;
+			c.yaw += Math.atan2(Math.sin(pl.yaw - c.yaw), Math.cos(pl.yaw - c.yaw)) * Math.min(1, dt * 9);   // (turning, not snapping)
+			m.g.rotation.y = c.yaw;
+			if (m.legs) m.legs.forEach((h, j) => { h.rotation.x = lerp(h.rotation.x, pl.walking ? Math.sin(ph) * 0.5 * (j ? 1 : -1) : 0, Math.min(1, dt * 14)); });
 			const sq = c.state === 'eat' ? Math.sin(c.stateT * 12) * 0.06 : 0;
 			const sc = Math.min(0.85, colW(n) / W * 2 * QUEUE_D / 1.7) * (c.recipe === FEAST ? 1.1 : 1);   // (as wide as its window)
 			m.g.scale.set(sc * (1 + sq), sc * (1 - sq), sc);
@@ -3732,7 +3824,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			// narrowed when cross, wide when panicking
 			let tx = 0, ty = EYE, tz = 0, best = Infinity;
 			for (const r of chefs3) if (r && r.g.visible && r.wallAt === 1 && r.x !== undefined) { const dd = Math.abs(r.x - qp.x); if (dd < best) { best = dd; tx = r.x; ty = 0.8; tz = r.z; } }
-			const my = 1.6 * sc, dx = tx - qp.x, dz = tz - qp.z;
+			const my = 1.6 * sc, dx = tx - pl.x, dz = tz - pl.z;
 			const yawOff = clamp(Math.atan2(Math.sin(Math.atan2(dx, dz) - m.g.rotation.y), Math.cos(Math.atan2(dx, dz) - m.g.rotation.y)), -0.6, 0.6);
 			const pitchOff = clamp(Math.atan2(ty - my, Math.hypot(dx, dz)), -0.5, 0.4);
 			m.blink -= dt;
@@ -4113,7 +4205,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			if (!c) continue;
 			const q = queueAt(k, n);
 			const x = W + HATCH + cw * k + cw / 2;
-			if (c.state === 'wait') drawOrder(ctx, c, x + 36, q.ticket, Math.min(300, cw - 30));
+			if (c.state === 'wait' && custArrived(c)) drawOrder(ctx, c, x + 36, q.ticket, Math.min(300, cw - 30));
 			if (c.sayT > 0 && c.say && c.state !== 'wait') drawSpeech(ctx, c.say, x, Math.max(ORDER_TOP + 60, q.ticket - 50), Math.min(400, cw - 10), c.state === 'angry' ? '#ff4a32' : '#7aff3a');
 			else if (c.sayT > 0 && c.say && c.age > 2.4) drawSpeech(ctx, c.say, x - 90, q.say, 300, '#ffd8f0');
 		}
