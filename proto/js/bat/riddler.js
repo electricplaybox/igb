@@ -387,7 +387,7 @@ Riddler = function(){
 
 
 
-	let audio = new AudioContext();
+	let audio = new AudioPlayer();
 	audio.add('tension',"./proto/audio/riddler-tension.mp3",0.5,false,true);
 	audio.add('boom',"./proto/audio/riddler-boom.mp3");
 	audio.add('music',"./proto/audio/riddler-music.mp3",0.5,true,false);

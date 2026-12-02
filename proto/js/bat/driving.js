@@ -797,7 +797,7 @@ DrivingGame = function(){
 
 		let modifier = (bogging > 0)?0.4:(boosting > 0?BOOST:1);
 
-		sfx.screech.volume = Math.abs(txRelative) * (modifier>1?0.2:0.1);
+		sfx.screech.volume = (Math.abs(txRelative) || 0) * (modifier>1?0.2:0.1);   // (0 until a player is tracked)
 
 		let forward = {
 			x:Math.sin(car.r*Math.PI/180)*SPEED*modifier*elapsed,

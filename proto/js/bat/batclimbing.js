@@ -566,7 +566,7 @@ BatClimbing = function(){
 		['---------','-CC---^--','---------'],
 	]
 
-	let audio = new AudioContext();
+	let audio = new AudioPlayer();
 	audio.add('music','./proto/audio/climb-music.mp3',0.5,true,true);
 	audio.add('hook','./proto/audio/climb-hook.mp3',1);
 	audio.add('winch','./proto/audio/climb-winch.mp3',0.2);

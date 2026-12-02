@@ -877,7 +877,8 @@ TinyFootball = function(){
 
 	let racket = {X:0,Y:0,px:40,py:50,rW:0,rX:-0.25,rY:0.5,rZ:0.5};
 	self.setPlayers = function(p){
-		
+		p = p.slice();   // (a copy: trimming it below mustn't trim the launcher's own list)
+		if(typeGame=='tennis' && !p[6]) return;   // (the racket is the seventh tracked thing)
 
 		if(typeGame=='tennis'){
 

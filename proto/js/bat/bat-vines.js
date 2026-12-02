@@ -253,7 +253,7 @@ BatVinesPop = function(x,y,w,h){
 
 BatVinesPlayer = function(n){
 
-    let audio = new AudioContext();
+    let audio = new AudioPlayer();
     audio.add('throw','./proto/audio/sfx-throw.mp3',0.2);
     audio.add('locking','./proto/audio/sfx-locking.mp3',0.1,true);
     audio.add('cut','./proto/audio/sfx-swipe.mp3',0.1);
@@ -375,7 +375,7 @@ BatVinesPlayer = function(n){
 
 BatVinesArena = function(layout,puzzle) {
 
-    let audio = new AudioContext();
+    let audio = new AudioPlayer();
     audio.add('fail','./proto/audio/plant-fail.mp3',1);
     audio.add('clear','./proto/audio/plant-clear.mp3',0.6);
 
@@ -2541,7 +2541,7 @@ BatVinesGame = function(){
          
     ]
 
-    let audio = new AudioContext();
+    let audio = new AudioPlayer();
     audio.add('ambience','./proto/audio/plant-ambience.mp3',0.8,true,true);
     audio.add('music','./proto/audio/plant-music-b.mp3',0.4,true,true);
     audio.add('zoom','./proto/audio/sfx-zoom.mp3',0.5);

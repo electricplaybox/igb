@@ -5,7 +5,7 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>Batman Score</title>
 	<script type="text/javascript" src="../shared/jq.js"></script>
-	<script type="text/javascript" src="./js/audio-context.js"></script>
+	<script type="text/javascript" src="./js/shared/audio-player.js"></script>
 	<script type="text/javascript">
 		$(function(){
 
@@ -16,7 +16,7 @@
 
 			//let $icon = $('scorepic').hide();
 
-			let audio = new AudioContext();
+			let audio = new AudioPlayer();
 			audio.add('music','./audio/bat-score-victory.mp3',0.5,true,true);
 			audio.add('intro','./audio/bat-intro.mp3',1);
 			audio.add('intro-b','./audio/bat-intro-b.mp3',1);

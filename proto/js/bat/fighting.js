@@ -273,7 +273,7 @@ BatFighter = function( fnHandball, fnComplete ){
 			},300);
 	}
 
-	let audio = new AudioContext();
+	let audio = new AudioPlayer();
 	audio.add('warning','./proto/audio/fight-warning.mp3');
 	audio.add('punch','./proto/audio/fight-punch.mp3',0.3);
 	audio.add('boom','./proto/audio/riddler-boom.mp3');
@@ -514,7 +514,7 @@ BatFightGame = function(){
 		[ getPuncher(1), getPuncher(2) ],
 	]
 
-	let audio = new AudioContext();
+	let audio = new AudioPlayer();
 	audio.add('music','./proto/audio/fight-music.mp3',0.5,true,true);
 	
 
