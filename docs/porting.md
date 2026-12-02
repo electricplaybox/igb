@@ -2,11 +2,12 @@
 
 **Status (9 Oct 2026): done.** Every game in the old menu is ported, each
 by one agent and then checked by a second, adversarial one against the
-original (`tools/port-workflow.js`, specs in `tools/port-units.json`). What
+original (the workflow and its specs are in the git history). What
 stays in the old platform: the Batman prototypes, Pong, Tiny Tennis,
-Adventure, the unlisted experiments and the old versions (headers-old,
-final-frenzy-old, goalie, claw-chaos 2D, claw-game). This guide is how to
-bring any of them across.
+Adventure (all playable from the hub's folders through `legacy.html`), the
+unlisted experiments and a few old versions (goalie, claw-chaos 2D,
+claw-game), all in `proto/js/`. This guide is how to bring any of them
+across.
 
 The old platform (`~/Documents/igb/igb-proto`) built every game out of DOM
 elements styled by CSS strings injected from JavaScript, and loaded every game

@@ -34,10 +34,12 @@ skip the player picker, and `#<id>` to go straight to a game, e.g.
 1. Copy `games/_template.js` to `games/<id>.js` (lower-case-with-dashes) and
    change the id it registers. The template already runs the full standard
    show: player picker, title, tutorial, play, scores, rank.
-2. Add `{ id: '<id>', name: '<Name>' }` to the **New** folder in
-   `games/manifest.js`, and add `'<id>'` to the `IGB.menu` list at the bottom
-   of that file. Only the games in `IGB.menu` show on the menu (the rest
-   still run by `#<id>`); menu rows are the manifest's folders, top to bottom.
+2. Add `{ id: '<id>', name: '<Name>' }` to the folder it belongs in
+   (new games: **10-Minute Games**) in `games/manifest.js`. The hub's home
+   screen shows the manifest's folders as tiles; tap one to see its games
+   (`#folder=<slug>` opens one directly). To have the end screens suggest it
+   and the virtual gamebox play it, also add `'<id>'` to the `IGB.menu`
+   (featured) list at the bottom of that file.
 3. Open `http://localhost:4300/#<id>` and build it out. Assets go in
    `assets/<id>/`. A 3D game is a folder (`games/<id>/index.js`, with
    `module: true, file: 'games/<id>/index.js'` in its manifest entry); copy the
@@ -58,7 +60,7 @@ brief is enough, e.g.:
 
 > Make a new prototype called Lantern Chase (id lantern-chase): players carry
 > lanterns through a dark hedge maze that maps 1:1 to the floor, front wall
-> shows it top-down like Temple of Coins. Add it to the New folder.
+> shows it top-down like Temple of Coins. Add it to the 10-Minute Games folder.
 
 Then play it at <http://localhost:4300/#lantern-chase> and iterate in plain
 words ("the ghosts are too fast", "make the maze glow more").
@@ -171,7 +173,7 @@ Games load a scene with `loadScene()` from `lib/three/igb-scene.js`, and edits s
 
 1. Copy `games/_template.js` to `games/<id>.js` and change the id it registers.
 2. Add `{ id: '<id>', name: '<Name>' }` to a folder in `games/manifest.js`
-   (the "New" folder is at the top of the menu).
+   (new games go in "10-Minute Games", the first folder).
 3. Open `index.html?<id>`.
 
 A game is a constructor registered under its id:
@@ -388,6 +390,17 @@ instance.
 | `css` | load `games/<id>.css` |
 | `libs` | `['matter']` or `['quaternion']` for those libraries |
 | `box` | the game's mystery box in Box Party: `{ color, bg, note, name }` |
+| `title` | the title drop's lines (Showtime games) |
+| `page` | instead of a game file, a page of its own that the hub opens (the old platform's unported games in `legacy.html`, the 2024 sketches); it and its icon load from GitHub Pages |
+
+A folder is `{ folder, color, note, games }`: its name, its tile's tint, a
+line under its name when open.
+
+The old platform's launcher is kept as `legacy.html` (with its code and art
+in `proto/`) for the games never ported: Grappler, Driving, Batarang,
+Adventure, Pong and Tiny Tennis (`legacy.html?Grappler`). The folders at the
+repo root (`sth/`, `bmc/`, `los/`, `quiz IGB/`, ...) are the 2024 sketches
+from before the platform; the hub's 2024 Sketches folder links to them.
 
 ## Tools
 

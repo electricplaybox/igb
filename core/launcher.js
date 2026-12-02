@@ -45,31 +45,79 @@ $(function () {
 
 	/* ---------- menu ---------- */
 
-	function buildMenu() {
-		// IGB.menu (games/manifest.js), when set, lists the only games shown;
-		// the rest stay playable by #id but are left off the menu.
-		const shown = (entry) => !IGB.menu || IGB.menu.includes(entry.id);
-		for (const folder of IGB.manifest) {
-			const games = folder.games.filter(shown);
-			if (!games.length) continue;
-			const $folder = $('<igb-folder>').appendTo($menu);
-			$('<h1>').text(folder.folder).appendTo($folder);
-			for (const entry of games) {
-				const $app = $('<a class="app">').attr('href', '#' + entry.id).appendTo($folder);
-				const $icon = $('<igb-icon>').appendTo($app);
-				if (entry.icon) $icon.css('background-image', `url("${entry.icon}")`);
-				else $icon.text(entry.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2));
-				$('<igb-label>').text(entry.name).appendTo($app);
-			}
-		}
+	// The home screen is a row of folders (games/manifest.js); a folder opens
+	// at #folder=<slug> to show its games. A game's home button comes back to
+	// its folder.
+
+	const slug = (name) => name.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+	const findFolder = (key) => IGB.manifest.find((f) => slug(f.folder) === key);
+	const folderOf = (entry) => entry && IGB.manifest.find((f) => f.folder === entry.folder);
+
+	// Pages of their own (the old platform's games, the 2024 sketches) live
+	// on GitHub Pages, not in the hub artifact: anywhere else, they load from there.
+	const PAGES = 'https://electricplaybox.github.io/igb/';
+	const onPages = location.host === 'electricplaybox.github.io';
+	const remote = (path) => (/^(https?:)?\/\//.test(path) ? path : (onPages ? '' : PAGES) + encodeURI(path));
+	const iconOf = (entry) => entry.icon && (entry.page ? remote(entry.icon) : entry.icon);
+
+	function icon(entry) {
+		const $icon = $('<igb-icon>');
+		const src = iconOf(entry);
+		if (src) $icon.css('background-image', `url("${src}")`);
+		else $icon.text(entry.name.replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase());
+		return $icon;
 	}
 
-	function showMenu() {
+	function app(entry) {
+		const $app = $('<a class="app">').attr('href', '#' + entry.id);
+		// (a page opens straight from its link: in place on GitHub Pages, in a new tab elsewhere)
+		if (entry.page) $app.addClass('page').attr({ href: remote(entry.page), title: 'Opens ' + entry.page, target: onPages ? null : '_blank' });
+		icon(entry).appendTo($app);
+		$('<igb-label>').text(entry.name).appendTo($app);
+		return $app;
+	}
+
+	function buildMenu(open) {
+		$menu.empty().toggleClass('open', !!open);
+		if (!open) {
+			// the folders: each a tinted tile holding its first few games' icons
+			const $row = $('<igb-folder>').appendTo($menu);
+			for (const folder of IGB.manifest) {
+				const $f = $('<a class="app folder">').attr('href', '#folder=' + slug(folder.folder)).css('--tint', folder.color || '#ffffff').appendTo($row);
+				const $tile = $('<igb-icon>').appendTo($f);
+				for (const entry of folder.games.slice(0, 9)) icon(entry).appendTo($tile);
+				$('<igb-label>').text(folder.folder).appendTo($f);
+				$('<igb-count>').text(folder.games.length).appendTo($f);
+			}
+			return;
+		}
+		const $head = $('<igb-folder-head>').css('--tint', open.color || '#ffffff').appendTo($menu);
+		$('<a class="back" href="#">').html('&#8249;').attr('title', 'All folders').appendTo($head);
+		$('<h1>').text(open.folder).appendTo($head);
+		if (open.note) $('<p>').text(open.note).appendTo($head);
+		const $folder = $('<igb-folder>').toggleClass('many', open.games.length > 14).appendTo($menu);
+		for (const entry of IGB.entries().filter((e) => e.folder === open.folder)) app(entry).appendTo($folder);
+	}
+
+	function showMenu(folder) {
 		stopGame();
 		starting++;
-		document.title = 'IGB Prototypes';
+		document.title = (folder ? folder.folder + ' · ' : '') + 'IGB Prototypes';
 		$igb.addClass('home');
+		buildMenu(folder);
 		$menu.show();
+	}
+
+	// A page of its own, reached by its #id: in place on GitHub Pages,
+	// otherwise in a new tab (the artifact's frame can't go there), leaving
+	// its folder open here.
+	function openPage(entry) {
+		const url = remote(entry.page);
+		if (onPages) { location.replace(url); return; }
+		window.open(url, '_blank', 'noopener');
+		const folder = folderOf(entry);
+		history.replaceState(null, '', '#' + (folder ? 'folder=' + slug(folder.folder) : ''));
+		showMenu(folder);
 	}
 
 	/* ---------- running a game ---------- */
@@ -88,6 +136,7 @@ $(function () {
 			showMenu();
 			return;
 		}
+		if (entry.page) { openPage(entry); return; }
 		stopGame();
 		const token = ++starting;
 		$menu.hide();
@@ -133,7 +182,9 @@ $(function () {
 	/* ---------- routing ---------- */
 
 	function route(key) {
-		if (key) launch(key);
+		const m = /^folder=(.*)$/.exec(key || '');
+		if (m) showMenu(findFolder(m[1]));
+		else if (key) launch(key);
 		else showMenu();
 	}
 
@@ -143,9 +194,12 @@ $(function () {
 
 	/* ---------- chrome ---------- */
 
+	// (back to the game's folder)
 	$('[btn=home]').on('click', function () {
-		if (window.location.hash) window.location.hash = '';   // hashchange shows the menu
-		else showMenu();
+		const folder = folderOf(IGB.find(gameKey));
+		const hash = folder ? '#folder=' + slug(folder.folder) : '';
+		if (window.location.hash !== hash) window.location.hash = hash;   // hashchange shows the menu
+		else showMenu(folder);
 	});
 	$('[btn=refresh]').on('click', function () {
 		if (gameKey) launch(gameKey);

@@ -116,7 +116,7 @@ s.onReload(() => { /* re-find, re-instantiate */ });
 
 `games/sonic-characters` is a real game built this way: its pedestals, lights and cameras are all in `assets/sonic-characters/scenes/main.json`; the code finds everything tagged `character` and adds the turntables and tap-to-feature.
 
-`games/scene-demo` (**Studio Scene**, in the New folder) is a complete example:
+`games/scene-demo` (**Studio Scene**, in the Tools & Demos folder) is a complete example:
 - it loads its scene;
 - it puts every player on the stage as a tinted copy of the Player template,
   walking with idle, walk, jog and crouch clips;
