@@ -94,6 +94,7 @@ igb:not(.home) igb-home-bg {
 
 igb-home-bg canvas {
 	display: block;
+	opacity: 0.3;   /* (faint: a backdrop, not a drawing to read) */
 }
 
 /* Squared drafting paper over the drawing, and a border round each wall's sheet. */
@@ -102,10 +103,10 @@ igb-home-bg:after {
 	position: absolute;
 	inset: 0;
 	background:
-		linear-gradient(rgba(220, 239, 255, 0.07) 2px, transparent 2px) 0 0 / 200px 200px,
-		linear-gradient(90deg, rgba(220, 239, 255, 0.07) 2px, transparent 2px) 0 0 / 200px 200px,
-		linear-gradient(rgba(220, 239, 255, 0.04) 1px, transparent 1px) 0 0 / 40px 40px,
-		linear-gradient(90deg, rgba(220, 239, 255, 0.04) 1px, transparent 1px) 0 0 / 40px 40px;
+		linear-gradient(rgba(220, 239, 255, 0.035) 2px, transparent 2px) 0 0 / 200px 200px,
+		linear-gradient(90deg, rgba(220, 239, 255, 0.035) 2px, transparent 2px) 0 0 / 200px 200px,
+		linear-gradient(rgba(220, 239, 255, 0.02) 1px, transparent 1px) 0 0 / 40px 40px,
+		linear-gradient(90deg, rgba(220, 239, 255, 0.02) 1px, transparent 1px) 0 0 / 40px 40px;
 }
 
 igb-sheet {
@@ -113,7 +114,7 @@ igb-sheet {
 	top: 28px;
 	bottom: 28px;
 	width: 1544px;
-	border: 3px solid rgba(220, 239, 255, 0.45);
+	border: 3px solid rgba(220, 239, 255, 0.2);
 	z-index: 1;
 }
 
@@ -332,7 +333,7 @@ igb-open-name {
 	position: absolute;
 	left: 0;
 	right: 0;
-	top: 30px;
+	top: 30px;   /* (set above the panel, wherever it ends up) */
 	color: white;
 	font-size: 60px;
 	font-weight: 700;
@@ -364,14 +365,12 @@ igb-panel-inner {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	justify-content: center;
 	position: absolute;
 	left: 0;
 	top: 0;
-	width: 1452px;
-	height: 822px;
+	width: max-content;
 	box-sizing: border-box;
-	padding: 30px 36px;
+	padding: 34px 30px 4px;
 	opacity: 0;
 	transform: scale(0.9);
 	transform-origin: center;
@@ -385,7 +384,9 @@ igb-open.shown igb-panel-inner {
 }
 
 igb-panel-inner > p {
+	max-width: 900px;
 	margin: 0 0 18px;
+	text-align: center;
 	color: white;
 	font-size: 22px;
 	font-weight: 500;
@@ -395,8 +396,8 @@ igb-panel-inner > p {
 /* A labelled group in an open folder: a line across, its name over it. */
 igb-section {
 	display: block;
-	width: calc(100% - 80px);
-	margin: 6px 40px 14px;
+	width: calc(100% - 28px);
+	margin: 6px 14px 14px;
 	padding-bottom: 6px;
 	border-bottom: 2px solid rgba(255, 255, 255, 0.25);
 	color: rgba(255, 255, 255, 0.75);
@@ -712,14 +713,20 @@ gamebox-flash {
 	opacity: 0;
 }
 
-/* (a very big folder, like Box Party's three dozen: smaller still) */
-igb-folder.huge .app {
+
+/* (in an open folder the rows start at the left, as on a phone) */
+igb-panel igb-folder {
+	justify-content: flex-start;
+}
+
+/* (a folder too tall for the wall at the usual size, like Box Party: smaller icons) */
+igb-panel igb-folder.huge .app {
 	width: 88px;
-	margin: 2px 10px 38px;
+	margin: 2px 10px 36px;
 	font-size: 15px;
 }
 
-igb-folder.huge igb-icon {
+igb-panel igb-folder.huge igb-icon {
 	width: 88px;
 	height: 88px;
 	border-radius: 19px;
@@ -727,7 +734,7 @@ igb-folder.huge igb-icon {
 	line-height: 88px;
 }
 
-igb-folder.huge igb-section {
+igb-panel igb-folder.huge igb-section {
 	margin-bottom: 10px;
 	font-size: 18px;
 }

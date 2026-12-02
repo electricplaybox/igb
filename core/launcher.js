@@ -94,7 +94,7 @@ $(function () {
 	// An open folder, as on a phone: its tile grows into a frosted panel that
 	// fills the front wall, its name above it and its games inside, the other
 	// folders blurred behind. A tap outside the panel shrinks it back into its tile.
-	const OPEN = { left: 70, top: 120, width: 1460, height: 830, radius: 64 };   // the open panel, on the front wall (world units)
+	const OPEN = { maxWidth: 1460, top: 120, bottom: 960, radius: 64, border: 4 };   // the open panel's limits on the front wall (world units): it's only as big as its games need
 	const GROW = 380;   // ms
 	let $open = null;
 
@@ -118,13 +118,32 @@ $(function () {
 		const $panel = $('<igb-panel>').css({ left: from.left, top: from.top, width: from.width, height: from.height, borderRadius: 36 }).appendTo($wrap);
 		const $inner = $('<igb-panel-inner>').appendTo($panel);
 		if (folder.note) $('<p>').text(folder.note).appendTo($inner);
-		const $grid = $('<igb-folder>').toggleClass('many', folder.games.length > 14).toggleClass('huge', folder.games.length > 30).appendTo($inner);
+		const $grid = $('<igb-folder>').toggleClass('many', folder.games.length > 14).appendTo($inner);
 		for (const g of folder.games) {
 			if (g.section) $('<igb-section>').text(g.section).appendTo($grid);
 			else app(IGB.find(g.id)).appendTo($grid);
 		}
+		// as many columns as its biggest group needs (up to the wall's width), and as tall as that makes it
+		// (too tall for the wall at that size: smaller icons, and fit again)
+		let most = 0, run = 0;
+		for (const g of folder.games) { if (g.section) run = 0; else most = Math.max(most, ++run); }
+		const pad = parseFloat($inner.css('padding-left')) + parseFloat($inner.css('padding-right'));
+		let w, h;
+		for (const smaller of [false, true]) {
+			$grid.toggleClass('huge', smaller).css('width', '');
+			const itemW = $grid.children('.app').first().outerWidth(true);
+			const cols = Math.max(1, Math.min(most, Math.floor((OPEN.maxWidth - pad - 2 * OPEN.border) / itemW)));
+			$grid.css('width', cols * itemW);
+			$inner.children('p').css('max-width', cols * itemW);
+			w = Math.ceil($inner.outerWidth()) + 2 * OPEN.border;
+			h = Math.ceil($inner.outerHeight()) + 2 * OPEN.border;
+			if (h <= OPEN.bottom - OPEN.top) break;
+		}
+		h = Math.min(OPEN.bottom - OPEN.top, h);
+		const to = { left: Math.round(800 - w / 2), top: Math.round(Math.max(OPEN.top, (OPEN.top + OPEN.bottom) / 2 - h / 2)), width: w, height: h };
+		$wrap.find('igb-open-name').css('top', to.top - 92);
 		$panel[0].offsetWidth;   // (start from the tile)
-		$panel.css({ left: OPEN.left, top: OPEN.top, width: OPEN.width, height: OPEN.height, borderRadius: OPEN.radius });
+		$panel.css({ left: to.left, top: to.top, width: to.width, height: to.height, borderRadius: Math.min(OPEN.radius, h / 4) });
 		$wrap.addClass('shown');
 		$open = $wrap;
 	}
