@@ -318,7 +318,7 @@ igb-panel-inner {
 	top: 0;
 	width: max-content;
 	box-sizing: border-box;
-	padding: 34px 30px 4px;
+	padding: 56px 54px 22px;   /* (room round the icons: the labels hang below the last row) */
 	opacity: 0;
 	transform: scale(0.9);
 	transform-origin: center;
