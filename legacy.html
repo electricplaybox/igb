@@ -7,7 +7,8 @@
 	<!--
 		The old platform's launcher, as it was before the new hub (index.html)
 		replaced it in October 2026, kept for its games that were never ported:
-		legacy.html?Grappler, ?Driving, ?Batarang, ?Adventure, ?Pong, ?Tiny%20Tennis.
+		legacy.html?Grappler, ?Driving, ?Batarang, ?Adventure, ?Pong, ?Tiny%20Tennis,
+		?Vertigo, ?Goalie, ?Claw%20Chaos, ?Claw%20Game.
 		The hub's folders link here; its home button goes back to the hub.
 	-->
 	
@@ -79,6 +80,9 @@
 	<script type="text/javascript" src="./proto/js/party/melody-match.js"></script>
 	<script type="text/javascript" src="./proto/js/party/roulette-runner.js"></script>
 	<script type="text/javascript" src="./proto/js/party/mystery-maze.js"></script>
+	<script type="text/javascript" src="./proto/js/party/maze.js"></script>
+	<script type="text/javascript" src="./proto/js/party/goalie.js"></script>
+	<script type="text/javascript" src="./proto/js/party/claw-game.js"></script>
 	<script type="text/javascript" src="./proto/js/party/bowling.js"></script>
 	<script type="text/javascript" src="./proto/js/party/cupping-balls.js"></script>
 	<script type="text/javascript" src="./proto/js/party/painter-panic.js"></script>
@@ -102,6 +106,12 @@
 					'Adventure':window.Adventure,
 					'Pong':window.PixelPaddle,
 					'Tiny Tennis':window.TinyFootball,
+				},
+				'Box Party extras':{
+					'Vertigo':window.MazeGame,
+					'Goalie':window.GoalieGame,
+					'Claw Chaos':window.ClawChaosGame,
+					'Claw Game':window.ClawGame,
 				},
 				'Batman':{
 					'Riddler':window.Riddler,
@@ -197,6 +207,9 @@
 				'Driving':'./proto/img/icon-driving.png',
 				'Grappler':'./proto/img/icon-grapple.png',
 				'Adventure':'./proto/img/icon-adventure.png',
+				'Vertigo':'./proto/img/party/icon-maze.png',
+				'Claw Chaos':'./proto/img/party/icon-claw-chaos.png',
+				'Claw Game':'./proto/img/party/icon-claw.png',
 
 
 				'Box Party':'./proto/img/icon-box-party.png',
@@ -358,7 +371,7 @@
 			$('[btn=home]').click(function() {
 				// (back to the new hub, at the folder the game is in)
 				const id = decodeURIComponent(window.location.search.substr(1).split('&')[0]);
-				const folder = { Adventure: 'experiments', Pong: 'experiments', 'Tiny Tennis': 'experiments', Grappler: 'batman', Driving: 'batman', Batarang: 'batman' }[id];
+				const folder = { Vertigo: 'box-party', Goalie: 'box-party', 'Claw Chaos': 'box-party', 'Claw Game': 'box-party', Adventure: 'experiments', Pong: 'experiments', 'Tiny Tennis': 'experiments', Grappler: 'batman', Driving: 'batman', Batarang: 'batman' }[id];
 				window.location.assign('index.html' + (folder ? '#folder=' + folder : ''));
 			})
 

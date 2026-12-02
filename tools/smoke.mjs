@@ -99,7 +99,7 @@ function manifest() {
 	const src = fs.readFileSync(path.join(PROJECT, 'games/manifest.js'), 'utf8');
 	const IGB = {};
 	new Function('IGB', src)(IGB);
-	return IGB.manifest.flatMap((f) => f.games).filter((g) => !g.page);   // (not the pages of their own)
+	return IGB.manifest.flatMap((f) => f.games).filter((g) => g.id && !g.page);   // (not section labels, nor the pages of their own)
 }
 
 const entries = manifest();

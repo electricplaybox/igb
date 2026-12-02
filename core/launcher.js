@@ -77,35 +77,88 @@ $(function () {
 		return $app;
 	}
 
-	function buildMenu(open) {
-		$menu.empty().toggleClass('open', !!open);
-		if (!open) {
-			// the folders: each a tinted tile holding its first few games' icons
-			const $row = $('<igb-folder>').appendTo($menu);
-			for (const folder of IGB.manifest) {
-				const $f = $('<a class="app folder">').attr('href', '#folder=' + slug(folder.folder)).css('--tint', folder.color || '#ffffff').appendTo($row);
-				const $tile = $('<igb-icon>').appendTo($f);
-				for (const entry of folder.games.slice(0, 9)) icon(entry).appendTo($tile);
-				$('<igb-label>').text(folder.folder).appendTo($f);
-				$('<igb-count>').text(folder.games.length).appendTo($f);
-			}
-			return;
+	// The folders, built once: each a tinted tile holding its first few games' icons.
+	function buildRoot() {
+		if ($menu.children('igb-folder').length) return;
+		const $row = $('<igb-folder>').appendTo($menu);
+		for (const folder of IGB.manifest) {
+			const $f = $('<a class="app folder">').attr({ href: '#folder=' + slug(folder.folder), 'data-folder': slug(folder.folder) }).css('--tint', folder.color || '#ffffff').appendTo($row);
+			const $tile = $('<igb-icon>').appendTo($f);
+			const games = folder.games.filter((g) => g.id);   // (not its section labels)
+			for (const entry of games.slice(0, 9)) icon(entry).appendTo($tile);
+			$('<igb-label>').text(folder.folder).appendTo($f);
+			$('<igb-count>').text(games.length).appendTo($f);
 		}
-		const $head = $('<igb-folder-head>').css('--tint', open.color || '#ffffff').appendTo($menu);
-		$('<a class="back" href="#">').html('&#8249;').attr('title', 'All folders').appendTo($head);
-		$('<h1>').text(open.folder).appendTo($head);
-		if (open.note) $('<p>').text(open.note).appendTo($head);
-		const $folder = $('<igb-folder>').toggleClass('many', open.games.length > 14).appendTo($menu);
-		for (const entry of IGB.entries().filter((e) => e.folder === open.folder)) app(entry).appendTo($folder);
 	}
+
+	// An open folder, as on a phone: its tile grows into a frosted panel that
+	// fills the front wall, its name above it and its games inside, the other
+	// folders blurred behind. A tap outside the panel shrinks it back into its tile.
+	const OPEN = { left: 70, top: 120, width: 1460, height: 830, radius: 64 };   // the open panel, on the front wall (world units)
+	const GROW = 380;   // ms
+	let $open = null;
+
+	function tileBox(key) {
+		const $icon = $menu.find(`.app.folder[data-folder="${key}"] > igb-icon`);
+		if (!$icon.length) return { left: 714, top: 414, width: 172, height: 172 };
+		const el = $icon[0], parent = $menu[0];
+		let left = 0, top = 0;
+		for (let n = el; n && n !== parent; n = n.offsetParent) { left += n.offsetLeft; top += n.offsetTop; }
+		return { left, top, width: el.offsetWidth, height: el.offsetHeight };
+	}
+
+	function openFolder(folder) {
+		const key = slug(folder.folder);
+		if ($open && $open.data('key') === key) return;
+		closeFolder(true);
+		const from = tileBox(key);
+		$menu.addClass('open');
+		const $wrap = $('<igb-open>').data('key', key).css('--tint', folder.color || '#ffffff').appendTo($menu);
+		$('<igb-open-name>').text(folder.folder).appendTo($wrap);
+		const $panel = $('<igb-panel>').css({ left: from.left, top: from.top, width: from.width, height: from.height, borderRadius: 36 }).appendTo($wrap);
+		const $inner = $('<igb-panel-inner>').appendTo($panel);
+		if (folder.note) $('<p>').text(folder.note).appendTo($inner);
+		const $grid = $('<igb-folder>').toggleClass('many', folder.games.length > 14).toggleClass('huge', folder.games.length > 30).appendTo($inner);
+		for (const g of folder.games) {
+			if (g.section) $('<igb-section>').text(g.section).appendTo($grid);
+			else app(IGB.find(g.id)).appendTo($grid);
+		}
+		$panel[0].offsetWidth;   // (start from the tile)
+		$panel.css({ left: OPEN.left, top: OPEN.top, width: OPEN.width, height: OPEN.height, borderRadius: OPEN.radius });
+		$wrap.addClass('shown');
+		$open = $wrap;
+	}
+
+	function closeFolder(now) {
+		if (!$open) return;
+		const $wrap = $open;
+		$open = null;
+		$menu.removeClass('open');
+		if (now) { $wrap.remove(); return; }
+		const to = tileBox($wrap.data('key'));
+		$wrap.removeClass('shown');
+		$wrap.find('igb-panel').css({ left: to.left, top: to.top, width: to.width, height: to.height, borderRadius: 36 });
+		setTimeout(() => $wrap.remove(), GROW);
+	}
+
+	// (a tap outside the open panel closes it)
+	$menu.on('click', 'igb-open', function (e) {
+		if ($(e.target).closest('igb-panel').length) return;
+		e.preventDefault();
+		history.pushState(null, '', location.pathname + location.search);
+		document.title = 'IGB Prototypes';
+		closeFolder();
+	});
 
 	function showMenu(folder) {
 		stopGame();
 		starting++;
 		document.title = (folder ? folder.folder + ' · ' : '') + 'IGB Prototypes';
 		$igb.addClass('home');
-		buildMenu(folder);
 		$menu.show();
+		buildRoot();
+		if (folder) openFolder(folder);
+		else closeFolder();
 	}
 
 	// A page of its own, reached by its #id: in place on GitHub Pages,
@@ -259,7 +312,7 @@ $(function () {
 		})(performance.now());
 	})();
 
-	buildMenu();
+	buildRoot();
 
 	const first = decodeURIComponent(window.location.hash.slice(1))
 		|| decodeURIComponent(window.location.search.slice(1).split('&').filter((p) => !p.includes('='))[0] || '');   // (not ?players=N)

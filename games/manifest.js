@@ -6,7 +6,7 @@
  *   folder  its name, shown under it and at the top when it's open
  *   color   the folder's tint (optional)
  *   note    a line shown under the open folder's name (optional)
- *   games   its games, in order
+ *   games   its games, in order; { section: 'Name' } starts a labelled group
  *
  * A game:
  *   id     the game's file is games/<id>.js and its assets are in assets/<id>/
@@ -109,7 +109,10 @@ IGB.manifest = [
 		{ id: 'batman-score', name: 'Batman Score', page: 'proto/score-final.html' },
 	] },
 
-	{ folder: 'Box Party', color: '#40B0ED', note: 'The party metagame, its finale and its scoring', games: [
+
+
+	{ folder: 'Box Party', color: '#40B0ED', note: 'The party metagame, its minigames, and the ones that didn\u2019t make it', games: [
+		{ section: 'The party' },
 		{ id: 'box-party', name: 'Box Party', icon: 'assets/icons/box-party.png', css: true },
 		{ id: 'name-entry', name: 'Name Entry', icon: 'assets/icons/name-entry.png', css: true },
 		{ id: 'minigame-score', name: 'Minigame Score' },
@@ -117,9 +120,7 @@ IGB.manifest = [
 			box: { name: '', color: 'white', bg: 'url(assets/shared/bg-cosmos.gif) center / cover' } },
 		{ id: 'finale-sequence', name: 'Finale Sequence', icon: 'assets/icons/finale-sequence.png',
 			box: { name: '', color: 'white', bg: 'url(assets/shared/bg-cosmos.gif) center / cover' } },
-	] },
-
-	{ folder: 'Party Minigames', color: '#ff8a3d', note: 'The party\u2019s minigames, by slot: easy start, volley, musical, disruption, creative, multiwall, survival, puzzle, sport', games: [
+		{ section: 'Minigames: the 21 in the Unity build' },
 		{ id: 'coconut-climbers', name: 'Coconut Climbers', icon: 'assets/icons/coconut-climbers.png',
 			box: { color: 'white', bg: 'url(assets/box-party/cube-coconut.png) center / cover', note: 'HIGH ENERGY' } },
 		{ id: 'mystery-maze', name: 'Mystery Maze', icon: 'assets/icons/mystery-maze.png',
@@ -157,20 +158,25 @@ IGB.manifest = [
 			box: { color: 'white', bg: 'gray' } },
 		{ id: 'bowling-bonanza', name: 'Bowling Bonanza', icon: 'assets/icons/bowling-bonanza.png',
 			box: { color: 'white', bg: 'gray' } },
+		{ id: 'cupping-balls', name: 'Cupping Balls', icon: 'assets/icons/cupping-balls.png' },
+		// (the old platform's, never ported: they open in legacy.html)
+		{ id: 'vertigo', name: 'Vertigo', page: 'legacy.html?Vertigo', icon: 'proto/img/party/icon-maze.png' },
+		{ section: 'Candidates and rejects' },
+		{ id: 'goalie', name: 'Goalie', page: 'legacy.html?Goalie' },   // (the first go at Goal Patrol)
+		{ id: 'ball-spin', name: 'Ball Spin' },
+		{ id: 'dance-mat', name: 'Dance Mat' },
+		{ id: 'soft-serve', name: 'Soft Serve', icon: 'assets/icons/soft-serve.jpg' },
+		{ id: 'platform', name: 'Platform', icon: 'assets/icons/platform.jpg' },
+		{ id: 'pump-pop', name: 'Pump Pop', icon: 'assets/icons/pump-pop.png' },
+		{ id: 'boom-chain', name: 'Boom Chain' },
+		{ id: 'roulette-runner', name: 'Roulette Runner', icon: 'assets/icons/roulette-runner.png' },
+		{ id: 'claw-chaos-2d', name: 'Claw Chaos', page: 'legacy.html?Claw Chaos', icon: 'proto/img/party/icon-claw-chaos.png' },
+		{ id: 'claw-game', name: 'Claw Game', page: 'legacy.html?Claw Game', icon: 'proto/img/party/icon-claw.png' },
 	] },
 
 	{ folder: 'Experiments', color: '#9be15d', note: 'Mechanic tests and rejects', games: [
 		{ id: 'minecraft', name: 'Minecraft' },
 		{ id: 'life', name: 'Life' },
-		{ id: 'ball-spin', name: 'Ball Spin' },
-		{ id: 'dance-mat', name: 'Dance Mat' },
-		// (Box Party's rejects)
-		{ id: 'soft-serve', name: 'Soft Serve', icon: 'assets/icons/soft-serve.jpg' },
-		{ id: 'platform', name: 'Platform', icon: 'assets/icons/platform.jpg' },
-		{ id: 'pump-pop', name: 'Pump Pop', icon: 'assets/icons/pump-pop.png' },
-		{ id: 'boom-chain', name: 'Boom Chain' },
-		{ id: 'cupping-balls', name: 'Cupping Balls', icon: 'assets/icons/cupping-balls.png' },
-		{ id: 'roulette-runner', name: 'Roulette Runner', icon: 'assets/icons/roulette-runner.png' },
 		// (the old platform's, never ported: they open in legacy.html)
 		{ id: 'adventure', name: 'Adventure', page: 'legacy.html?Adventure', icon: 'proto/img/icon-adventure.png' },
 		{ id: 'pong', name: 'Pong', page: 'legacy.html?Pong', icon: 'proto/img/icon-pong.png' },

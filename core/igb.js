@@ -45,7 +45,7 @@ window.IGB = (function () {
 	};
 
 	IGB.entries = function () {
-		return IGB.manifest.flatMap((folder) => folder.games.map((g) => Object.assign({ folder: folder.folder }, g)));
+		return IGB.manifest.flatMap((folder) => folder.games.filter((g) => g.id).map((g) => Object.assign({ folder: folder.folder }, g)));   // (not a folder's section labels)
 	};
 
 	// Find a manifest entry by id, or by display name (old launch links used names).

@@ -394,11 +394,15 @@ instance.
 | `page` | instead of a game file, a page of its own that the hub opens (the old platform's unported games in `legacy.html`, the 2024 sketches); it and its icon load from GitHub Pages |
 
 A folder is `{ folder, color, note, games }`: its name, its tile's tint, a
-line under its name when open.
+line under its name when open. A `{ section: 'Name' }` in its games starts a
+labelled group (Box Party: the party, the minigames, candidates and rejects).
+Tapping a folder grows it, as on a phone, into a panel filling the front
+wall; a tap outside closes it.
 
 The old platform's launcher is kept as `legacy.html` (with its code and art
 in `proto/`) for the games never ported: Grappler, Driving, Batarang,
-Adventure, Pong and Tiny Tennis (`legacy.html?Grappler`). The folders at the
+Adventure, Pong and Tiny Tennis, plus Box Party's Vertigo, Goalie, Claw Chaos
+and Claw Game (`legacy.html?Grappler`). The folders at the
 repo root (`sth/`, `bmc/`, `los/`, `quiz IGB/`, ...) are the 2024 sketches
 from before the platform; the hub's 2024 Sketches folder links to them.
 
