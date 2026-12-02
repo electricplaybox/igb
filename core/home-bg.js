@@ -23,7 +23,6 @@ const BLUE = '#0f3a78';         // the paper
 const INK = '220,239,255';      // the lines (rgb)
 const DRAW_IN = 2.6;            // seconds to draw the sheets in
 const FPS = 30;                 // (it's a backdrop: no need for more)
-const LOG_LINES = 3;            // the latest log lines shown in the title block
 const FONT = '"Courier New", monospace';
 
 $(function () {
@@ -34,21 +33,6 @@ $(function () {
 	const canvas = $('<canvas>').css({ width: WIDTH + 'px', height: H + 'px' }).appendTo($bg)[0];
 	const ctx = canvas.getContext('2d');
 	for (let wall = 0; wall < 3; wall++) $('<igb-sheet>').css({ left: wall * W + 28 }).appendTo($bg);
-	const $block = titleBlock().appendTo($bg);
-
-	// The launcher's log, written into the title block while the menu is up
-	// (its usual corner of the screen is hidden then).
-	const $log = $block.find('igb-block-log');
-	const source = document.querySelector('igb-log');
-	const copyLog = () => {
-		const lines = source.innerHTML.split(/<br\s*\/?>/i).map((l) => $('<div>').html(l).text()).filter(Boolean).slice(0, LOG_LINES);
-		$log.empty();
-		for (const line of lines) $('<div>').text(line).appendTo($log);
-	};
-	if (source) {
-		new MutationObserver(copyLog).observe(source, { childList: true, characterData: true, subtree: true });
-		copyLog();
-	}
 
 	const sheets = [playerKit(), arrangement(), systems()];
 
@@ -520,12 +504,3 @@ function systems() {
 	return s;
 }
 
-// The drawing's title block, in the right wall's bottom corner.
-function titleBlock() {
-	return $('<igb-title-block>').html(
-		'<b>IMMERSIVE GAMEBOX</b>' +
-		'<span>PROTOTYPES &middot; WALL SET</span>' +
-		'<span><i>SCALE</i> AS SHOWN</span><span><i>SHEETS</i> A-101/201, E-301</span>' +
-		'<igb-block-log></igb-block-log>'
-	);
-}
