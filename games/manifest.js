@@ -112,7 +112,6 @@ IGB.manifest = [
 
 
 	{ folder: 'Box Party', color: '#40B0ED', games: [
-		{ section: 'The party' },
 		{ id: 'box-party', name: 'Box Party', icon: 'assets/icons/box-party.png', css: true },
 		{ id: 'name-entry', name: 'Name Entry', icon: 'assets/icons/name-entry.png', css: true },
 		{ id: 'minigame-score', name: 'Minigame Score' },
@@ -120,7 +119,6 @@ IGB.manifest = [
 			box: { name: '', color: 'white', bg: 'url(assets/shared/bg-cosmos.gif) center / cover' } },
 		{ id: 'finale-sequence', name: 'Finale Sequence', icon: 'assets/icons/finale-sequence.png',
 			box: { name: '', color: 'white', bg: 'url(assets/shared/bg-cosmos.gif) center / cover' } },
-		{ section: 'Minigames: the 21 in the Unity build' },
 		{ id: 'coconut-climbers', name: 'Coconut Climbers', icon: 'assets/icons/coconut-climbers.png',
 			box: { color: 'white', bg: 'url(assets/box-party/cube-coconut.png) center / cover', note: 'HIGH ENERGY' } },
 		{ id: 'mystery-maze', name: 'Mystery Maze', icon: 'assets/icons/mystery-maze.png',
@@ -161,7 +159,6 @@ IGB.manifest = [
 		{ id: 'cupping-balls', name: 'Cupping Balls', icon: 'assets/icons/cupping-balls.png' },
 		// (the old platform's, never ported: they open in legacy.html)
 		{ id: 'vertigo', name: 'Vertigo', page: 'legacy.html?Vertigo', icon: 'proto/img/party/icon-maze.png' },
-		{ section: 'Candidates and rejects' },
 		{ id: 'goalie', name: 'Goalie', page: 'legacy.html?Goalie' },   // (the first go at Goal Patrol)
 		{ id: 'ball-spin', name: 'Ball Spin' },
 		{ id: 'dance-mat', name: 'Dance Mat' },
