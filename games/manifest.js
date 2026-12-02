@@ -28,7 +28,7 @@
  */
 IGB.manifest = [
 
-	{ folder: '10-Minute Games', color: '#ffcf3f', note: 'Complete shows: player picker, title, tutorial, rounds, scores', games: [
+	{ folder: '10-Minute Games', color: '#ffcf3f', games: [
 		{ id: 'grub-o-tron', name: 'Fission Chips', icon: 'assets/icons/grub-o-tron.png', module: true,
 			title: { lines: [{ text: 'FISSION', fill: '#c8ff5a', glow: '#3cff7a', font: 'Monoton' }, { text: 'CHIPS', fill: '#FC1992', glow: '#9E00FF', font: 'Rubik Wet Paint' }] }, box: { color: '#9dff3a', bg: '#200033', note: 'CO-OP' } },
 		{ id: 'temple-of-coins', name: 'Temple of Coins', icon: 'assets/icons/temple-of-coins.png', file: 'games/temple-of-coins.js', module: true,
@@ -85,7 +85,7 @@ IGB.manifest = [
 			box: { color: '#ffcf3f', bg: '#ff4fa8', note: 'RHYTHM' } },
 	] },
 
-	{ folder: 'Warm-Ups', color: '#3ad1ff', note: 'Short onboarding games for the first minute in the box', games: [
+	{ folder: 'Warm-Ups', color: '#3ad1ff', games: [
 		{ id: 'roll-call', name: 'Roll Call', icon: 'assets/icons/roll-call.png',
 			title: { lines: [{ text: 'ROLL CALL', fill: '#a77bff', glow: '#7538D4' }] }, box: { color: '#7538D4', bg: '#f2f0ff', note: 'ICEBREAKER' } },
 		{ id: 'tether-net', name: 'Tether Net',
@@ -111,7 +111,7 @@ IGB.manifest = [
 
 
 
-	{ folder: 'Box Party', color: '#40B0ED', note: 'The party metagame, its minigames, and the ones that didn\u2019t make it', games: [
+	{ folder: 'Box Party', color: '#40B0ED', games: [
 		{ section: 'The party' },
 		{ id: 'box-party', name: 'Box Party', icon: 'assets/icons/box-party.png', css: true },
 		{ id: 'name-entry', name: 'Name Entry', icon: 'assets/icons/name-entry.png', css: true },
@@ -174,7 +174,7 @@ IGB.manifest = [
 		{ id: 'claw-game', name: 'Claw Game', page: 'legacy.html?Claw Game', icon: 'proto/img/party/icon-claw.png' },
 	] },
 
-	{ folder: 'Experiments', color: '#9be15d', note: 'Mechanic tests and rejects', games: [
+	{ folder: 'Experiments', color: '#9be15d', games: [
 		{ id: 'minecraft', name: 'Minecraft' },
 		{ id: 'life', name: 'Life' },
 		// (the old platform's, never ported: they open in legacy.html)
@@ -183,7 +183,7 @@ IGB.manifest = [
 		{ id: 'tiny-tennis', name: 'Tiny Tennis', page: 'legacy.html?Tiny Tennis', icon: 'proto/img/icon-tennis.png' },
 	] },
 
-	{ folder: '2024 Sketches', color: '#c9b8a6', note: 'Pages from before the platform, as they were', games: [
+	{ folder: '2024 Sketches', color: '#c9b8a6', games: [
 		{ id: 'sketch-quiz', name: 'I Don\'t Know Much', page: 'quiz IGB/index.html' },
 		{ id: 'sketch-floor-is-lava', name: 'Floor Is Lava', page: 'fil/index.html' },
 		{ id: 'sketch-jump', name: 'Jump', page: 'fil/jump.html' },
