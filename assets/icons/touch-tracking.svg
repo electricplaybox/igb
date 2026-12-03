@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+	<!-- Touch & Track: a dark wall, a column of light where someone stands, a touch rippling out -->
+	<defs>
+		<linearGradient id="col" x1="0" x2="1">
+			<stop offset="0" stop-color="#2d8cff" stop-opacity="0"/>
+			<stop offset="0.5" stop-color="#2d8cff" stop-opacity="0.7"/>
+			<stop offset="1" stop-color="#2d8cff" stop-opacity="0"/>
+		</linearGradient>
+	</defs>
+	<rect width="256" height="256" rx="40" fill="#070a12"/>
+	<rect x="44" y="96" width="72" height="136" fill="url(#col)"/>
+	<circle cx="80" cy="96" r="18" fill="#2d8cff"/>
+	<circle cx="80" cy="96" r="7" fill="white"/>
+	<g fill="none" stroke="#ff3d8a" stroke-linecap="round">
+		<circle cx="172" cy="112" r="18" fill="#ff3d8a" stroke="none"/>
+		<circle cx="172" cy="112" r="36" stroke-width="7"/>
+		<circle cx="172" cy="112" r="58" stroke-width="4" stroke-opacity="0.5"/>
+	</g>
+	<circle cx="172" cy="112" r="7" fill="white"/>
+</svg>

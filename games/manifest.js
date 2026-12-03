@@ -145,6 +145,8 @@ IGB.manifest = [
 	{ folder: 'Tools', color: '#b8c2cc', games: [
 		{ id: 'show-debug', name: 'UX Demo', icon: 'assets/icons/ux-demo.svg', file: 'games/show-debug.js', module: true,   // (its title drop: WACKY STACKY)
 			title: { lines: [{ text: 'WACKY', fill: 'white', glow: '#9E00FF', font: 'Bend 2 Squares', scale: 1.85 }, { text: 'STACKY', rainbow: true, font: 'Bend 2 Squares OL2', scale: 1.85, gap: 0.8 }], font: 'Bend 2 Squares' }, box: { color: '#ffb21f', bg: '#0b1022', note: 'DEMO' } },
+		{ id: 'touch-tracking', name: 'Touch & Track', icon: 'assets/icons/touch-tracking.svg', file: 'games/touch-tracking.js',
+			box: { color: '#ff3d8a', bg: '#070a12', note: 'DEMO' } },
 		{ id: 'gaze-test', name: 'Gaze Test', icon: 'assets/icons/gaze-test.svg', file: 'games/gaze-test/index.js', module: true,
 			box: { color: '#2dd4ff', bg: '#0d1118', note: 'TOOL' } },
 		// (the example of a game built on a scene made in the Studio, studio.html)
@@ -156,7 +158,7 @@ IGB.manifest = [
 
 // The featured games: the ones the end screens suggest playing next, and the
 // virtual gamebox's bots play. (The hub shows every game, in its folder.)
-IGB.menu = ['grub-o-tron', 'red-light-green-light', 'temple-of-coins', 'dream-catcher', 'boogie-woods', 'loop-island', 'quill-relay', 'iron-stride', 'twin-tail-tower', 'tails-escape', 'knuckles-quest', 'super-sonic-battle', 'sonic-characters', 'small-talk', 'riddler-says', 'melody-canvas', 'show-debug', 'gaze-test'];
+IGB.menu = ['grub-o-tron', 'red-light-green-light', 'temple-of-coins', 'dream-catcher', 'boogie-woods', 'loop-island', 'quill-relay', 'iron-stride', 'twin-tail-tower', 'tails-escape', 'knuckles-quest', 'super-sonic-battle', 'sonic-characters', 'small-talk', 'riddler-says', 'melody-canvas', 'show-debug', 'gaze-test', 'touch-tracking'];
 
 // The music tracks, on or off everywhere: every music-*.mp3 (the show's music
 // included). Tunes the games synthesise (the doll's song),
