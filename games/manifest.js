@@ -43,6 +43,8 @@ IGB.manifest = [
 			title: { lines: [{ text: 'SMALL', fill: '#f6f1dc', glow: '#ff3ad0', font: 'VCRFONT' }, { text: 'TALK', fill: '#ffd166', glow: '#3ad8ff', font: 'VCRFONT' }], font: 'VCRFONT' }, box: { color: '#ff6fa8', bg: '#2a0f1c', note: 'MEMORY' } },
 		{ id: 'melody-canvas', name: 'Melody Canvas', icon: 'assets/icons/melody-canvas.png',
 			title: { lines: [{ text: 'Melody', fill: '#3f9e7f', glow: '#26241f', font: 'Shrikhand' }, { text: 'Canvas', fill: '#d0653f', glow: '#26241f', font: 'Shrikhand' }], font: 'Shrikhand' }, box: { color: '#26241f', bg: '#f4f1ea', note: 'MUSIC' } },
+		{ id: 'riddler-says', name: 'Riddler Says', icon: 'assets/icons/riddler-says.png', file: 'games/riddler-says.js',
+			title: { lines: [{ text: 'RIDDLER', fill: '#39ff14', glow: '#39ff14', font: 'VCRFONT' }, { text: 'SAYS', fill: '#ffffff', glow: '#39ff14', font: 'VCRFONT' }], font: 'VCRFONT' }, box: { color: '#39ff14', bg: '#0b1a07', note: 'PUZZLE' } },
 	] },
 
 	{ folder: 'Sonic', color: '#2f7cf0', games: [
@@ -87,8 +89,6 @@ IGB.manifest = [
 
 
 	{ folder: 'Batman', color: '#ffe14a', games: [
-		{ id: 'riddler-says', name: 'Riddler Says', icon: 'assets/icons/riddler-says.png', file: 'games/riddler-says.js',
-			title: { lines: [{ text: 'RIDDLER', fill: '#39ff14', glow: '#39ff14', font: 'VCRFONT' }, { text: 'SAYS', fill: '#ffffff', glow: '#39ff14', font: 'VCRFONT' }], font: 'VCRFONT' }, box: { color: '#39ff14', bg: '#0b1a07', note: 'PUZZLE' } },
 		{ id: 'riddler', name: 'Riddler', icon: 'assets/icons/riddler.png', file: 'games/riddler.js' },
 		// (ported from the old platform, Dec 2026)
 		{ id: 'grappler', name: 'Grappler', icon: 'assets/icons/grappler.png' },
