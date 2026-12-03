@@ -391,6 +391,7 @@ instance.
 | `libs` | `['matter']` or `['quaternion']` for those libraries |
 | `box` | the game's mystery box in Box Party: `{ color, bg, note, name }` |
 | `title` | the title drop's lines (Showtime games) |
+| `hidden` | `true` to leave it off the hub; it still runs by `#<id>` (the template, the Studio's example scene) |
 | `page` | instead of a game file, a page of its own that the hub opens (the old platform's unported games in `legacy.html`, the 2024 sketches); it and its icon load from GitHub Pages |
 
 A folder is `{ folder, color, note, games }`: its name, its tile's tint, a

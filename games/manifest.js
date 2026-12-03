@@ -19,6 +19,7 @@
  *   title  the title drop's lines (Showtime games)
  *   box    how the game's mystery box looks in Box Party:
  *          { color, bg (a CSS background), note, name (to override the label) }
+ *   hidden true to leave it off the hub (it still runs by #id, and the Studio sees it)
  *   page   instead of a game file: a page of its own that the hub opens
  *          (the old platform's games and the 2024 sketches); it and its icon
  *          load from GitHub Pages, where they live, wherever the hub runs
@@ -167,9 +168,9 @@ IGB.manifest = [
 		{ id: 'gaze-test', name: 'Gaze Test', icon: 'assets/icons/gaze-test.svg', file: 'games/gaze-test/index.js', module: true,
 			box: { color: '#2dd4ff', bg: '#0d1118', note: 'TOOL' } },
 		// (the example of a game built on a scene made in the Studio, studio.html)
-		{ id: 'scene-demo', name: 'Studio Scene', file: 'games/scene-demo/index.js', module: true,
+		{ id: 'scene-demo', name: 'Studio Scene', file: 'games/scene-demo/index.js', module: true, hidden: true,
 			box: { color: '#5ad1ff', bg: '#141826', note: 'STUDIO' } },
-		{ id: 'template', name: 'Template', file: 'games/_template.js' },
+		{ id: 'template', name: 'Template', file: 'games/_template.js', hidden: true },
 	] },
 ];
 

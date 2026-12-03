@@ -84,7 +84,7 @@ $(function () {
 		for (const folder of IGB.manifest) {
 			const $f = $('<a class="app folder">').attr({ href: '#folder=' + slug(folder.folder), 'data-folder': slug(folder.folder) }).css('--tint', folder.color || '#ffffff').appendTo($row);
 			const $tile = $('<igb-icon>').appendTo($f);
-			const games = folder.games.filter((g) => g.id);   // (not its section labels)
+			const games = folder.games.filter((g) => g.id && !g.hidden);   // (not its section labels, nor hidden games)
 			for (const entry of games.slice(0, 9)) icon(entry).appendTo($tile);
 			$('<igb-label>').text(folder.folder).appendTo($f);
 			$('<igb-count>').text(games.length).appendTo($f);
@@ -121,12 +121,12 @@ $(function () {
 		const $grid = $('<igb-folder>').toggleClass('many', folder.games.length > 14).appendTo($inner);
 		for (const g of folder.games) {
 			if (g.section) $('<igb-section>').text(g.section).appendTo($grid);
-			else app(IGB.find(g.id)).appendTo($grid);
+			else if (!g.hidden) app(IGB.find(g.id)).appendTo($grid);
 		}
 		// as many columns as its biggest group needs (up to the wall's width), and as tall as that makes it
 		// (too tall for the wall at that size: smaller icons, and fit again)
 		let most = 0, run = 0;
-		for (const g of folder.games) { if (g.section) run = 0; else most = Math.max(most, ++run); }
+		for (const g of folder.games) { if (g.section) run = 0; else if (!g.hidden) most = Math.max(most, ++run); }
 		const pad = parseFloat($inner.css('padding-left')) + parseFloat($inner.css('padding-right'));
 		let w, h;
 		for (const smaller of [false, true]) {
