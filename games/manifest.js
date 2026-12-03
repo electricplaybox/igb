@@ -82,10 +82,6 @@ IGB.manifest = [
 	{ folder: 'Demon Hunters', color: '#ff4fd8', games: [
 		{ id: 'gwi-ma-showdown', name: 'Gwi-Ma Showdown', icon: 'assets/icons/gwi-ma-showdown.png',
 			title: { lines: [{ text: 'GWI-MA', fill: '#ff4fd8', glow: '#ff3d7a' }, { text: 'SHOWDOWN', fill: '#ffe14d', glow: '#ff7a3d' }] }, box: { color: '#ff3df0', bg: '#12051f', note: 'BOSS' } },
-		{ id: 'honmoon', name: 'Honmoon',
-			box: { color: '#ffcf3f', bg: '#1a0f3a', note: 'DEFEND' } },
-		{ id: 'golden', name: 'Golden',
-			box: { color: '#ffcf3f', bg: '#ff4fa8', note: 'RHYTHM' } },
 	] },
 
 
