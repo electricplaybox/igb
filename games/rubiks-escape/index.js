@@ -1,0 +1,1971 @@
+/*
+ * Rubik's Escape (10 minutes)
+ *
+ * A cube floats in deep space. It scrambles itself, slowly, then quickly,
+ * then frantically, until every sticker is a broken, glitching mess. Then
+ * the camera dives into one of its pieces, and the gamebox IS that piece:
+ * its three walls are the inside of a cubie. The front wall is the piece's
+ * own sticker, seen from inside, with a puzzle on it.
+ *
+ *   solve it      the piece is fixed: zoom out, its stickers snap to flat,
+ *                 clean colour with a pulse, and zoom straight back in
+ *   doors         every piece has three doors into its neighbours: BACK,
+ *                 LEFT or RIGHT, and UP or DOWN. Stand in a door's zone
+ *                 together (more than half of you) to go through it
+ *   the clock     each room's puzzle has its own limit (about two minutes);
+ *                 run out and it glitches and reboots, a fresh puzzle
+ *   escape        fix all eight pieces and the cube solves itself, turning
+ *                 back the way it scrambled, and you've escaped. The quicker,
+ *                 the bigger the ESCAPE BONUS
+ *
+ * The cube is a full 3 x 3 x 3: 26 pieces you can see, 26 rooms (the core
+ * in the middle is sealed). Corners have three doors, edges four, centres
+ * five, in any of the six directions: LEFT, RIGHT, BACK, FRONT, UP, DOWN.
+ * A room's front wall is its piece's own sticker where it has a sideways
+ * one (the top and bottom centres you drop into through the ceiling or
+ * floor). The puzzles are quick ones (a minute each at most), every room a
+ * fresh one, and the clock holds while each fixed piece is celebrated.
+ *
+ * Input: px / pz (pz is 1 at the front wall) for the doors and the floor
+ * puzzle; taps on the front wall for the rest (only from within reach).
+ * Drawn in three.js (lib/three/walls.js): one wall rig for the cosmos and
+ * the rooms, the puzzles in 2D over the front wall.
+ */
+import * as THREE from '../../lib/three/three.module.min.js';
+import { createWallComposer, createWallRig, environmentFromShader, canvasTexture } from '../../lib/three/walls.js';
+
+IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
+
+	const self = this;
+	const { W, H } = IGB;
+	const WIDTH = IGB.WIDTH || W * 3;
+	const art = IGB.art;
+	const SECONDS = 600;
+	const ROOM_LIMIT = 60;        // seconds for a room's puzzle before it reboots
+	const ROOMS = 26;             // the pieces you can see (the core is sealed)
+	const TITLE_FONT = 'Bungee';
+	const FONT = 'Lexend';
+	const INK = '#07061a';
+	const CYAN = '#5ff4ff';
+	const MAGENTA = '#ff3df0';
+	const GOLD = '#ffd21a';
+
+	/* ---------- tuning: the cinematics ---------- */
+
+	const OPEN_LEN = 8.2;         // the opening, out of deep space
+	const SCRAMBLE = { slow: [4, 0.8], fast: [10, 0.24], frantic: [34, 0.05] };   // moves, seconds each
+	const SCRAMBLE_LEN = 12.5;
+	const DIVE_LEN = 2.6;         // from the orbit into the first piece
+	const ARRIVE_FRONT = 0.85;     // in through the sticker, turning round to face it
+	const ARRIVE_SIDE = 0.5;      // in through a door
+	const SOLVED_LEN = 1.0;       // SOLVED! before the zoom out
+	const OUT_LEN = 1.6;          // out through the sticker, turning to see the cube
+	const PULSE_LEN = 1.4;        // the piece snaps to flat colour
+	const IN_LEN = 0.9;          // and straight back in
+	const TRAVEL_LEN = 0.5;       // through a door
+	const VOTE_HOLD = 1.1;        // seconds in a door's zone, together, to go through
+
+	/* ---------- little helpers ---------- */
+
+	const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+	const lerp = (a, b, t) => a + (b - a) * t;
+	const between = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+	const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+	const easeIn = (t) => t * t * t;
+	const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+	const rand = (a, b) => a + Math.random() * (b - a);
+	const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+	const shuffle = (arr) => { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
+	const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+	const fmt = (s) => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+	// the stickers, by the way their face points on the solved cube
+	const FACE = {
+		px: '#e8283a', nx: '#ff7a1a',    // red, orange
+		py: '#f4f4f0', ny: '#ffd21a',    // white, yellow
+		pz: '#16c060', nz: '#1f6bff',    // green, blue
+	};
+	const GLITCH = ['#ff3df0', '#5ff4ff', '#e8283a', '#ffd21a', '#16c060', '#1f6bff', '#ffffff', '#ff7a1a', '#0a0a12'];
+	const dirKey = (v) => (v[0] ? (v[0] > 0 ? 'px' : 'nx') : v[1] ? (v[1] > 0 ? 'py' : 'ny') : (v[2] > 0 ? 'pz' : 'nz'));
+	const slotKey = (s) => s.join(',');
+	const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+	/* ---------- state ---------- */
+
+	let count = 0;
+	let scores = [];
+	let latest = [];
+	let phase = 'off';            // 'tutorial', 'play' or 'off'
+	let t = 0;
+	let rt = 0;                   // seconds of 3D (for the shaders)
+	let escaped = false;
+	let finishedAt = 0;           // seconds left on the clock when the cube was solved
+	let rooms = {};               // by slot key
+	let here = null;              // the room we're in
+	let unused = [];              // the puzzles not yet given a room
+	let roomState = 'off';        // 'arrive' 'puzzle' 'solved' 'out' 'pulse' 'in' 'nav' 'travel'
+	let rs = 0;                   // seconds in the room state
+	let travel = null;            // { dir, to }
+	let vote = { dir: null, hold: 0 };
+	let heldLeft = null;          // the clock, held while a piece is celebrated
+	let flash = 0;                // white over everything
+	let glitchFx = 0;             // glitch bars over everything
+	let shake3 = 0;               // the 3D camera's shake
+	let banner = null;
+	let scrambled = false;
+	let scrambleHistory = [];
+	let finaleT = -1;             // seconds since the cube was solved, in the finale
+	const tut = { taps: 0, side: [] };
+
+	/* ---------- the show ---------- */
+
+	const show = new Showtime(stage, {
+		id: 'rubiks-escape',
+		seconds: SECONDS,
+		players: () => count,
+		scores: () => scores,
+		bonus: () => (escaped ? Math.round(finishedAt) * 5 : 0),
+		bonusLabel: 'ESCAPE BONUS',
+		music: false,
+		theme: { accent: CYAN, accent2: MAGENTA, gold: GOLD, sky: ['#04021a', '#1b0d3a'], glow: 'rgba(95,244,255,0.3)' },
+		rivals: ['THE SPEEDCUBERS', 'CORNER CUTTERS', 'MIDDLE LAYER', 'THE TWISTERS', 'SIX SIDES', 'SCRAMBLED EGGS', 'GOD\'S NUMBER', 'THE ALGORITHMS'],
+		menu: { restart: () => restartRun(), canRestart: () => show.beat === 'play' },
+	});
+
+	const enough = (arr) => arr.filter(Boolean).length >= Math.min(count, 2);
+	const TUTORIAL = [
+		{ caption: 'WALK UP TO THE FRONT WALL AND TAP THE CUBE', min: 2, max: 14, did: () => tut.taps >= Math.min(count, 3) },
+		{ caption: 'DOORS: STAND BY A SIDE WALL TOGETHER TO GO THROUGH', min: 2, max: 14, did: () => enough(tut.side) },
+		{ caption: 'FIX EVERY PIECE OF THE CUBE TO ESCAPE!', min: 3, max: 3, did: () => true },
+	];
+
+	show.sequence([
+		{ id: 'squad', length: Infinity },
+		show.beats.sting(),
+		{
+			id: 'opening',
+			length: OPEN_LEN,
+			enter() { setShot(openingShot()); },
+			update(dt, bt) {
+				lightK = easeInOut(between(bt, 1.5, 5.5));
+				stickerDim = easeInOut(between(bt, 2.0, 6.0));
+				if (show.cue(0.2)) show.fx('riser', 0.5, 0.8, 6.4);
+				if (show.cue(4.9)) show.fx('whooshLong', 0.7, 0.8);
+				if (show.cue(6.5)) {
+					show.fx('villainReveal', 0.8); show.fx('boom', 0.6);
+					flash = 0.55; shake3 = 1;
+					for (const c of cubies) c.pulse = 1;
+					shock(new THREE.Vector3(), '#9fe8ff', 15);
+					burst(new THREE.Vector3(), GLITCH.slice(0, 7), 90, 5);
+				}
+			},
+			draw(ctx, bt) {
+				const bar = 120 * (1 - easeInOut(between(bt, 6.6, 7.8)));
+				const a = between(bt, 1.0, 1.8) * (1 - between(bt, 4.2, 5.0));
+				show.onWalls(ctx, function (c, w) {
+					if (bar > 0) { c.fillStyle = '#000'; c.fillRect(0, 0, W, bar); c.fillRect(0, H - bar, W, bar); }
+					if (w === 1 && a > 0) spaced(c, 'SOMEWHERE IN DEEP SPACE', W / 2, H - 200, 38, 'rgba(220,235,255,' + a + ')', 16);
+				});
+			},
+		},
+		show.beats.titleDrop({ enter() { ensureLit(); } }),
+		{
+			id: 'scramble',
+			length: SCRAMBLE_LEN,
+			enter() { ensureLit(); startScramble(); },
+			update(dt, bt) {
+				// the spin builds as the moves speed up
+				const sp = SCRAMBLE.slow[0] * SCRAMBLE.slow[1], fa = sp + SCRAMBLE.fast[0] * SCRAMBLE.fast[1], fr = fa + SCRAMBLE.frantic[0] * SCRAMBLE.frantic[1];
+				const g0 = 0.6 + fr - 0.8;   // the glitch takes hold in the last of the frantic turns
+				cubeSpin = 0.3 + 1.6 * between(bt, sp, fr) - 1.5 * between(bt, fr + 0.6, fr + 2.5);
+				orbit.distT = bt < fr + 1.2 ? 6.8 : ORBIT_D;
+				for (const c of cubies) c.glitchT = between(bt, g0 + c.delay, g0 + c.delay + 0.5);
+				shake3 = Math.max(shake3, 0.15 * between(bt, fa, fr) + 0.5 * between(bt, g0, g0 + 1) * (1 - between(bt, g0 + 1.4, g0 + 2.4)));
+				if (bt > g0) glitchFx = Math.max(glitchFx, 0.7 * (1 - between(bt, g0 + 1.2, g0 + 2.6)));
+				if (show.cue(sp + 0.1)) show.fx('charge', 0.3);
+				if (show.cue(fa)) show.fx('rumble', 0.6);
+				if (show.cue(g0 + 0.9)) { show.fx('villainReveal', 0.9); show.fx('alarm', 0.35); flash = 0.5; }
+			},
+			draw(ctx, bt) {
+				const at = SCRAMBLE_LEN - 3.6;
+				if (bt < at) return;
+				const a = 1 - between(bt, SCRAMBLE_LEN - 0.4, SCRAMBLE_LEN);
+				show.onWalls(ctx, function (c) {
+					show.slam(c, 'THE CUBE IS BROKEN', W / 2, 300, 104, bt - at, { font: TITLE_FONT, exact: true, fill: MAGENTA, alpha: a });
+					show.slam(c, 'FIX EVERY PIECE TO ESCAPE', W / 2, 420, 58, bt - at - 0.8, { font: TITLE_FONT, exact: true, fill: CYAN, alpha: a });
+				});
+			},
+		},
+		show.beats.clockIntro({ enter() { ensureScrambled(); } }),
+		show.beats.visors(),
+		show.beats.tutorial({
+			steps: TUTORIAL,
+			enter() { ensureScrambled(); phase = 'tutorial'; tut.taps = 0; tut.side = []; },
+			update() {
+				latest.slice(0, count).forEach((p, i) => { if (p && (p.px < 0.25 || p.px > 0.75)) tut.side[i] = true; });
+			},
+		}),
+		{
+			id: 'dive',
+			length: DIVE_LEN,
+			enter() {
+				phase = 'off';
+				ensureScrambled();
+				ensureLit();
+				if (!here) beginRun();
+				setShot(diveShot(here));
+				show.fx('whooshLong', 0.6);
+			},
+			update(dt, bt) {
+				if (show.cue(1.4)) show.fx('charge', 0.4);
+				if (show.cue(DIVE_LEN - 0.25)) show.fx('whoosh', 0.7, 0.7);
+			},
+		},
+		{
+			id: 'play',
+			length: Infinity,
+			enter() {
+				ensureScrambled();
+				ensureLit();
+				if (!here) beginRun();
+				phase = 'play';
+				enterRoom(here, 'sticker');
+			},
+			update(dt) {
+				t += dt;
+				tickRoom(dt);
+				show.record(t, latest.slice(0, count));
+			},
+			draw(ctx) { drawBanner(ctx); },
+		},
+		show.beats.timeUp({ enter() { phase = 'off'; roomState = 'off'; banner = null; } }),
+		{
+			id: 'finale',
+			length: 40,
+			holdClock: true,
+			done: () => (escaped ? finaleT > 4.6 : show.bt > 6.5),
+			enter() { startFinale(); },
+			update(dt, bt) { tickFinale(dt, bt); },
+			draw(ctx, bt) { drawFinale(ctx, bt); },
+		},
+		show.beats.scores(),
+		show.beats.rank(),
+		show.beats.team(),
+		show.beats.board(),
+		show.beats.replay(),
+		show.beats.rate(),
+		show.beats.end({
+			enter() { IGB.complete(scoresToRewards(scores)); },
+		}),
+	]);
+
+	/* ---------- the 3D: the renderer and the rig ---------- */
+
+	const renderer = new THREE.WebGLRenderer({ antialias: false });
+	renderer.toneMapping = THREE.ACESFilmicToneMapping;
+	renderer.toneMappingExposure = 1.05;
+	$(renderer.domElement).css({ position: 'absolute', left: 0, top: 0, width: WIDTH + 'px', height: H + 'px' }).appendTo(stage.$bg);
+	let post = null;
+	function resize() {
+		const k = Math.min(IGB.scale * IGB.pixelRatio, IGB.maxK || 1);
+		renderer.setPixelRatio(1);
+		renderer.setSize(Math.round(WIDTH * k), Math.round(H * k), false);
+		if (post) post.setSize();
+	}
+	const unlisten = IGB.onResize(resize);
+	resize();
+
+	const scene = new THREE.Scene();
+	scene.background = new THREE.Color('#020108');
+	post = createWallComposer(renderer, scene, { strength: 0.75, radius: 0.55, threshold: 0.92, fxaa: true });
+	const wallRig = createWallRig({ near: 0.05, far: 2400 });
+	const rig = wallRig.rig;
+	rig.rotation.order = 'YXZ';
+	scene.add(rig);
+	const ORIGIN = new THREE.Vector3();
+	const ROOM_O = new THREE.Vector3(0, -300, 0);   // where the rooms are built (well away from the cube)
+	const IDENT = new THREE.Quaternion();
+
+	const envTex = environmentFromShader(renderer, `
+		vec3 envColor(vec3 d) {
+			float up = d.y * 0.5 + 0.5;
+			vec3 c = mix(vec3(0.02, 0.01, 0.06), vec3(0.10, 0.06, 0.25), up);
+			c += vec3(0.3, 0.9, 1.2) * pow(max(0.0, dot(d, normalize(vec3(-0.6, 0.4, 0.5)))), 10.0) * 1.6;
+			c += vec3(1.2, 0.3, 1.0) * pow(max(0.0, dot(d, normalize(vec3(0.7, 0.2, -0.4)))), 8.0) * 1.1;
+			c += vec3(1.0) * pow(max(0.0, dot(d, normalize(vec3(0.3, 0.9, 0.4)))), 40.0) * 4.0;
+			return c;
+		}
+	`);
+	scene.environment = envTex;
+
+	/* the cosmos */
+
+	const skyU = { uTime: { value: 0 } };
+	const sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 64, 32), new THREE.ShaderMaterial({
+		uniforms: skyU,
+		side: THREE.BackSide,
+		depthWrite: false,
+		vertexShader: 'varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+		fragmentShader: `
+			varying vec3 vDir; uniform float uTime;
+			float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+			float noise(vec3 x) {
+				vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+				return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+					mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+			}
+			float fbm(vec3 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * noise(p); p *= 2.03; a *= 0.5; } return s; }
+			void main() {
+				vec3 d = normalize(vDir);
+				float n = fbm(d * 2.2 + vec3(0.0, 0.0, uTime * 0.01));
+				float m = fbm(d * 4.5 + 7.3);
+				vec3 c = vec3(0.004, 0.002, 0.016);
+				c += vec3(0.26, 0.05, 0.46) * smoothstep(0.42, 0.85, n) * 0.9;
+				c += vec3(0.02, 0.32, 0.5) * smoothstep(0.5, 0.9, m) * smoothstep(0.35, 0.7, n) * 0.9;
+				c += vec3(0.7, 0.2, 0.45) * pow(smoothstep(0.55, 0.95, n * m * 1.6), 2.0) * 0.8;
+				float band = exp(-pow(dot(d, normalize(vec3(0.3, 1.0, 0.2))) * 4.0, 2.0));
+				c += vec3(0.16, 0.12, 0.26) * band * fbm(d * 8.0) * 1.2;
+				vec3 g = d * 240.0; vec3 cell = floor(g); float h = hash(cell);
+				if (h > 0.982) {
+					vec3 cp = cell + 0.5 + (vec3(hash(cell + 1.0), hash(cell + 2.0), hash(cell + 3.0)) - 0.5) * 0.6;
+					float tw = 0.7 + 0.3 * sin(uTime * 2.0 + h * 90.0);
+					c += vec3(0.9, 0.95, 1.0) * smoothstep(0.35, 0.0, length(g - cp)) * tw * (h - 0.982) * 110.0;
+				}
+				gl_FragColor = vec4(c, 1.0);
+			}
+		`,
+	}));
+	sky.renderOrder = -10;
+	sky.frustumCulled = false;
+	scene.add(sky);
+
+	// stars near enough to rush past (so a flight has some speed to it)
+	const starTex = canvasTexture(64, 64, (c) => {
+		const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+		g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.2, 'rgba(255,255,255,0.85)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+		c.fillStyle = g; c.fillRect(0, 0, 64, 64);
+	});
+	{
+		const n = 4200, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+		const tint = [[1, 1, 1], [0.6, 0.85, 1.4], [1.4, 0.7, 1.2], [1.2, 1.1, 0.8]];
+		for (let i = 0; i < n; i++) {
+			const v = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(13 + Math.pow(Math.random(), 1.6) * 420);
+			pos.set([v.x, v.y, v.z], i * 3);
+			const k = pick(tint), b = rand(0.6, 1.6);
+			col.set([k[0] * b, k[1] * b, k[2] * b], i * 3);
+		}
+		const geo = new THREE.BufferGeometry();
+		geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+		geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+		const stars = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.45, map: starTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true, sizeAttenuation: true }));
+		stars.frustumCulled = false;
+		scene.add(stars);
+	}
+
+	scene.add(new THREE.HemisphereLight(0x8a7cff, 0x100820, 0.35));
+	const keyLight = new THREE.DirectionalLight(0xffffff, 0); keyLight.position.set(4, 7, 6); scene.add(keyLight);
+	const rimLight = new THREE.DirectionalLight(0x5ff4ff, 0); rimLight.position.set(-6, 2, -5); scene.add(rimLight);
+	const rimLight2 = new THREE.DirectionalLight(0xff3df0, 0); rimLight2.position.set(6, -3, -4); scene.add(rimLight2);
+	let lightK = 0;               // 0 dark, 1 lit (the opening brings it up)
+	let stickerDim = 0;
+
+	/* the cube */
+
+	const GLITCH_GLSL = `
+		float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+		vec3 pal(float h) {
+			if (h < 0.14) return vec3(1.0, 0.05, 0.85);
+			if (h < 0.28) return vec3(0.1, 0.95, 1.0);
+			if (h < 0.40) return vec3(0.8, 0.03, 0.05);
+			if (h < 0.52) return vec3(1.0, 0.65, 0.0);
+			if (h < 0.64) return vec3(0.0, 0.55, 0.12);
+			if (h < 0.76) return vec3(0.02, 0.15, 1.0);
+			if (h < 0.88) return vec3(1.0);
+			return vec3(0.02);
+		}
+		vec3 glitch(vec2 uv, float t, float seed) {
+			float frame = floor(t * 9.0 + seed * 13.0);
+			float row = floor(uv.y * 14.0);
+			float shift = (h21(vec2(row, frame)) - 0.5) * step(0.6, h21(vec2(row + 3.1, frame))) * 0.5;
+			vec2 q = uv + vec2(shift, 0.0);
+			vec2 cell = floor(q * vec2(4.0 + floor(h21(vec2(frame, seed)) * 6.0), 3.0 + floor(h21(vec2(seed, frame)) * 5.0)));
+			vec3 c = pal(h21(cell + frame * 0.37 + seed));
+			c *= 0.75 + 0.25 * sin(uv.y * 160.0 + t * 30.0);
+			float band = step(0.92, h21(vec2(floor(uv.y * 40.0), frame)));
+			return mix(c, vec3(c.r, 1.0 - c.g, c.b), band);
+		}
+	`;
+	const STICKER_VS = 'varying vec2 vUv; varying vec3 vN; void main() { vUv = uv; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+	const STICKER_FS = `
+		uniform vec3 uColor; uniform float uGlitch, uTime, uSeed, uPulse, uDim;
+		varying vec2 vUv; varying vec3 vN;
+		${GLITCH_GLSL}
+		float sdRound(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+		void main() {
+			vec2 p = vUv - 0.5;
+			if (sdRound(p, vec2(0.5), 0.13) > 0.0) discard;
+			float light = 0.7 + 0.4 * max(0.0, dot(normalize(vN), normalize(vec3(0.45, 0.8, 0.55))));
+			vec3 base = uColor * light;
+			base += vec3(0.16) * smoothstep(0.32, 0.0, length((p - vec2(-0.16, 0.2)) * vec2(1.0, 2.2)));
+			vec3 c = mix(base, glitch(vUv, uTime, uSeed) * 1.35, uGlitch);
+			c *= (1.0 + uPulse * 2.6) * uDim;
+			gl_FragColor = vec4(c, 1.0);
+		}
+	`;
+	function stickerMat(hex, seed) {
+		return new THREE.ShaderMaterial({
+			uniforms: { uColor: { value: new THREE.Color(hex) }, uGlitch: { value: 0 }, uTime: { value: 0 }, uSeed: { value: seed }, uPulse: { value: 0 }, uDim: { value: 0 } },
+			vertexShader: STICKER_VS, fragmentShader: STICKER_FS,
+		});
+	}
+
+	const cubeG = new THREE.Group();
+	scene.add(cubeG);
+	const bodyGeo = new THREE.BoxGeometry(0.97, 0.97, 0.97);
+	const bodyMat = new THREE.MeshStandardMaterial({ color: 0x0a0a10, roughness: 0.26, metalness: 0.25 });
+	const stickerGeo = new THREE.PlaneGeometry(0.84, 0.84);
+	const cubies = [];
+	for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) {
+		const g = new THREE.Group();
+		g.position.set(x, y, z);
+		const inner = new THREE.Group();
+		g.add(inner);
+		inner.add(new THREE.Mesh(bodyGeo, bodyMat));
+		const c = { g, inner, home: [x, y, z], stickers: [], glitch: 0, glitchT: 0, pulse: 0, pop: 0, delay: Math.random() * 0.7, seed: Math.random() * 100 };
+		for (const d of [[x, 0, 0], [0, y, 0], [0, 0, z]]) {
+			if (!d[0] && !d[1] && !d[2]) continue;   // (only faces on the outside have stickers)
+			const key = dirKey(d);
+			const mat = stickerMat(FACE[key], c.seed + c.stickers.length * 7.1);
+			const m = new THREE.Mesh(stickerGeo, mat);
+			const n = new THREE.Vector3(d[0], d[1], d[2]);
+			m.position.copy(n).multiplyScalar(0.494);
+			m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+			inner.add(m);
+			c.stickers.push({ mesh: m, mat, key, n });
+		}
+		cubeG.add(g);
+		cubies.push(c);
+	}
+	let cubeYaw = 0.4, cubeSpin = 0.25, spinBoost = 0, cubeMode = 'spin';
+
+	/* the cube's turns */
+
+	const AX = ['x', 'y', 'z'];
+	let moves = [];               // queued: { axis, layer, dir, dur }
+	let move = null;              // turning now
+	const history = [];           // every turn made, in order
+	function startMove(m) {
+		const pivot = new THREE.Group();
+		cubeG.add(pivot);
+		for (const c of cubies) if (Math.round(c.g.position.getComponent(m.axis)) === m.layer) pivot.attach(c.g);
+		move = Object.assign({ t: 0, pivot }, m);
+		if (m.dur > 0.5) show.fx('slide', 0.5, 0.7);
+		else if (m.dur > 0.2) { show.fx('slide', 0.35, 1.2); show.fx('clockTock', 0.4); }
+		else show.fx('clockTick', 0.5, 0.8 + Math.random() * 0.6);
+	}
+	const _m4 = new THREE.Matrix4();
+	function endMove() {
+		const pv = move.pivot;
+		pv.rotation.set(0, 0, 0);
+		pv.rotation[AX[move.axis]] = move.dir * Math.PI / 2;
+		pv.updateMatrixWorld(true);
+		for (const g of pv.children.slice()) {
+			cubeG.attach(g);
+			g.position.set(Math.round(g.position.x), Math.round(g.position.y), Math.round(g.position.z));
+			_m4.makeRotationFromQuaternion(g.quaternion);
+			const e = _m4.elements;
+			for (let i = 0; i < 16; i++) e[i] = Math.round(e[i]);
+			g.quaternion.setFromRotationMatrix(_m4);
+		}
+		cubeG.remove(pv);
+		history.push({ axis: move.axis, layer: move.layer, dir: move.dir, dur: move.dur });
+		move = null;
+	}
+	function stepMoves(dt) {
+		let guard = 100;
+		while (dt > 0 && guard-- > 0) {
+			if (!move) {
+				if (!moves.length) return;
+				startMove(moves.shift());
+			}
+			const use = Math.min(dt, move.dur - move.t);
+			move.t += use;
+			dt -= use;
+			move.pivot.rotation[AX[move.axis]] = move.dir * Math.PI / 2 * easeInOut(move.t / move.dur);
+			if (move.t >= move.dur - 1e-6) endMove(); else break;
+		}
+	}
+	function finishMoves() {
+		if (move) endMove();
+		while (moves.length) { const m = moves.shift(); move = Object.assign({ t: 0, pivot: new THREE.Group() }, m); cubeG.add(move.pivot); for (const c of cubies) if (Math.round(c.g.position.getComponent(m.axis)) === m.layer) move.pivot.attach(c.g); endMove(); }
+	}
+	function startScramble() {
+		if (scrambled || moves.length || move) return;
+		const list = [];
+		let last = -1;
+		for (const [kind, [n, dur]] of Object.entries(SCRAMBLE)) {
+			for (let i = 0; i < n; i++) {
+				let axis;
+				do { axis = Math.floor(Math.random() * 3); } while (axis === last);
+				last = axis;
+				list.push({ axis, layer: pick([-1, 0, 1]), dir: Math.random() < 0.5 ? -1 : 1, dur, kind });
+			}
+		}
+		moves = list;
+		history.length = 0;
+	}
+	function ensureScrambled() {
+		if (scrambled) return;
+		startScramble();
+		finishMoves();
+		scrambleHistory = history.slice();
+		for (const c of cubies) { c.glitchT = 1; c.glitch = 1; }
+		scrambled = true;
+		buildRooms();
+	}
+	function ensureLit() { lightK = 1; stickerDim = 1; }
+
+	/* bursts: shock rings and flying bits */
+
+	const ringGeo = new THREE.RingGeometry(0.93, 1, 96);
+	const rings = [0, 1, 2, 3, 4].map(() => {
+		const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+		m.visible = false;
+		m.frustumCulled = false;
+		scene.add(m);
+		return { m, t: 9, life: 1, to: 6 };
+	});
+	function shock(pos, hex, size = 6, delay = 0) {
+		const r = rings.find((q) => q.t > q.life) || rings[0];
+		r.m.position.copy(pos);
+		r.m.material.color.set(hex).multiplyScalar(4);
+		r.t = -delay; r.life = 1.1; r.to = size;
+	}
+	const BITS = 200;
+	const bitMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.08, 0.08, 0.08), new THREE.MeshBasicMaterial({ color: 0xffffff }), BITS);
+	bitMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+	bitMesh.frustumCulled = false;
+	scene.add(bitMesh);
+	const bits = Array.from({ length: BITS }, () => ({ t: 9, life: 1, p: new THREE.Vector3(), v: new THREE.Vector3(), spin: new THREE.Vector3(), r: new THREE.Euler() }));
+	const _col = new THREE.Color(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _mm = new THREE.Matrix4();
+	for (let i = 0; i < BITS; i++) { bitMesh.setColorAt(i, _col.set('#ffffff')); bitMesh.setMatrixAt(i, _mm.makeScale(0, 0, 0)); }
+	let bitNext = 0;
+	function burst(pos, hexes, n = 40, speed = 3) {
+		for (let k = 0; k < n; k++) {
+			const i = bitNext++ % BITS, b = bits[i];
+			b.t = 0; b.life = rand(0.8, 1.8);
+			b.p.copy(pos);
+			b.v.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(speed * rand(0.4, 1.2));
+			b.spin.set(rand(-8, 8), rand(-8, 8), rand(-8, 8));
+			bitMesh.setColorAt(i, _col.set(pick(hexes)).multiplyScalar(3));
+		}
+		bitMesh.instanceColor.needsUpdate = true;
+	}
+
+	/* the rooms: the inside of a piece */
+
+	const ROOM_GLSL = `
+		uniform float uKind, uGlitch, uTime, uSeed, uOpen, uFlash, uAspect, uDoorGlitch, uHot;
+		uniform vec3 uColor, uDoorColor;
+		varying vec2 vUv;
+		${GLITCH_GLSL}
+		void main() {
+			vec2 uv = vUv;
+			vec2 p = (uv - 0.5) * vec2(uAspect, 1.0);
+			vec2 e = min(uv, 1.0 - uv) * vec2(uAspect, 1.0);
+			float edge = min(e.x, e.y);
+			vec3 plastic = vec3(0.016, 0.016, 0.024) + vec3(0.05, 0.05, 0.07) * smoothstep(0.05, 0.0, edge);
+			vec2 gp = fract(p * 6.0);
+			float grid = smoothstep(0.025, 0.0, min(min(gp.x, 1.0 - gp.x), min(gp.y, 1.0 - gp.y)));
+			vec3 c;
+			if (uKind < 0.5) {
+				// the piece's sticker, seen from inside: a coloured pane in a black frame
+				float frame = 0.06;
+				float inside = step(frame, edge);
+				vec3 pane = uColor * (0.5 + 0.12 * (1.0 - length(p)));
+				pane *= 0.88 + 0.12 * sin(uv.y * 420.0 + uTime * 3.0);
+				pane = mix(pane, glitch(uv, uTime, uSeed) * 0.75, uGlitch);
+				c = mix(plastic, pane, inside);
+				c += uColor * smoothstep(frame + 0.025, frame, edge) * inside * 0.8 * (1.0 - uGlitch * 0.6);
+			} else if (uKind > 1.5) {
+				// the core: sealed, humming
+				float r = length(p);
+				c = plastic + vec3(0.02, 0.03, 0.05) * grid;
+				c += vec3(0.5, 0.08, 0.45) * smoothstep(0.02, 0.0, abs(fract(r * 6.0 - uTime * 0.3) - 0.5) - 0.46) * smoothstep(0.42, 0.1, r) * 0.6;
+				c += vec3(0.6, 0.1, 0.5) * smoothstep(0.08, 0.0, r) * (0.6 + 0.4 * sin(uTime * 3.0));
+			} else {
+				c = plastic + vec3(0.025, 0.045, 0.07) * grid;
+				float r = length(p);
+				float R = 0.3;
+				vec3 doorCol = mix(uDoorColor, glitch(uv * 0.7, uTime, uSeed + 3.0), uDoorGlitch);
+				float ang = atan(p.y, p.x);
+				float blades = fract(ang / 6.2831853 * 6.0 + r * 1.6);
+				float open = uOpen * R * 0.94;
+				float hole = smoothstep(open + 0.004, open - 0.004, r);
+				vec3 iris = vec3(0.03, 0.035, 0.05) + vec3(0.04) * step(0.94, blades);
+				vec3 inner = doorCol * (0.75 + 0.35 * sin(r * 40.0 - uTime * 6.0)) * (1.0 + uHot * 1.8);
+				c = mix(c, mix(iris, inner, hole), step(r, R));
+				float ring = smoothstep(0.014, 0.0, abs(r - R));
+				c += mix(vec3(0.16, 0.18, 0.26), doorCol * 2.4, uOpen) * ring;
+				c += doorCol * uOpen * 0.35 * smoothstep(R + 0.14, R, r) * step(R, r);
+			}
+			c += vec3(uFlash);
+			gl_FragColor = vec4(c, 1.0);
+		}
+	`;
+	const RY = 0.625;   // the room's half height (a wall's camera sees exactly one face)
+	const FACES = {
+		front: { v: [0, 0, -1], size: [2, RY * 2], pos: [0, 0, -1], rot: [0, 0, 0] },
+		back: { v: [0, 0, 1], size: [2, RY * 2], pos: [0, 0, 1], rot: [0, Math.PI, 0] },
+		left: { v: [-1, 0, 0], size: [2, RY * 2], pos: [-1, 0, 0], rot: [0, Math.PI / 2, 0] },
+		right: { v: [1, 0, 0], size: [2, RY * 2], pos: [1, 0, 0], rot: [0, -Math.PI / 2, 0] },
+		up: { v: [0, 1, 0], size: [2, 2], pos: [0, RY, 0], rot: [Math.PI / 2, 0, 0] },
+		down: { v: [0, -1, 0], size: [2, 2], pos: [0, -RY, 0], rot: [-Math.PI / 2, 0, 0] },
+	};
+	const roomG = new THREE.Group();
+	roomG.position.copy(ROOM_O);
+	roomG.visible = false;
+	scene.add(roomG);
+	for (const name in FACES) {
+		const f = FACES[name];
+		f.mat = new THREE.ShaderMaterial({
+			uniforms: {
+				uKind: { value: 0 }, uColor: { value: new THREE.Color('#ffffff') }, uGlitch: { value: 1 }, uTime: { value: 0 }, uSeed: { value: Math.random() * 50 },
+				uOpen: { value: 0 }, uFlash: { value: 0 }, uAspect: { value: f.size[0] / f.size[1] }, uDoorColor: { value: new THREE.Color('#ffffff') }, uDoorGlitch: { value: 1 }, uHot: { value: 0 },
+			},
+			vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+			fragmentShader: ROOM_GLSL,
+		});
+		const m = new THREE.Mesh(new THREE.PlaneGeometry(f.size[0], f.size[1]), f.mat);
+		m.position.set(...f.pos);
+		m.rotation.set(...f.rot);
+		roomG.add(m);
+	}
+	// little broken bits floating in the room (they give it depth as you turn and move)
+	const MOTES = 26;
+	const moteMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.035, 0.035, 0.035), new THREE.MeshBasicMaterial({ color: 0xffffff }), MOTES);
+	moteMesh.frustumCulled = false;
+	roomG.add(moteMesh);
+	const motes = Array.from({ length: MOTES }, () => {
+		let p;
+		do { p = new THREE.Vector3(rand(-0.85, 0.85), rand(-0.5, 0.5), rand(-0.85, 0.85)); } while (p.length() < 0.45);
+		return { p, ph: Math.random() * 6, sp: rand(0.2, 0.6) };
+	});
+	for (let i = 0; i < MOTES; i++) moteMesh.setColorAt(i, _col.set(pick(GLITCH.slice(0, 7))).multiplyScalar(1.6));
+
+	// which way each of a room's faces points in the cube, for the piece at slot s: the
+	// front wall faces out of the cube along z (so you look out through the sticker)
+	// A room faces out through its piece's sideways sticker (along z if it has one,
+	// else along x); the top and bottom centres have only an up or down one, so they
+	// face along z (into a neighbour) and you drop in through the ceiling or floor.
+	// E is the sticker you fly in and out through; entry, the face of the room it is.
+	function roomFrame(s) {
+		if (s[2]) return { F: [0, 0, s[2]], E: [0, 0, s[2]], entry: 'front' };
+		if (s[0]) return { F: [s[0], 0, 0], E: [s[0], 0, 0], entry: 'front' };
+		return { F: [0, 0, 1], E: [0, s[1], 0], entry: s[1] > 0 ? 'up' : 'down' };
+	}
+	function roomDirs(s) {
+		const F = roomFrame(s).F, R = [-F[2], 0, F[0]];
+		return { front: F, back: F.map((v) => -v), right: R, left: R.map((v) => -v), up: [0, 1, 0], down: [0, -1, 0] };
+	}
+	const neighbourOf = (s, w) => {
+		const n = s.map((v, k) => v + w[k]);
+		return n.some((v) => Math.abs(v) > 1) || n.every((v) => v === 0) ? null : rooms[slotKey(n)];
+	};
+	const slotPos = (s) => new THREE.Vector3(s[0], s[1], s[2]);
+	const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+
+	function buildRooms() {
+		rooms = {};
+		for (const c of cubies) {
+			const s = [0, 1, 2].map((k) => Math.round(c.g.position.getComponent(k)));
+			if (s.every((v) => v === 0)) continue;   // (the core: no room)
+			const colors = {};
+			for (const st of c.stickers) {
+				const n = st.n.clone().applyQuaternion(c.g.quaternion);
+				colors[dirKey([Math.round(n.x), Math.round(n.y), Math.round(n.z)])] = FACE[st.key];
+			}
+			rooms[slotKey(s)] = { slot: s, cubie: c, colors, main: colors[dirKey(roomFrame(s).E)], solved: false, type: null, p: null, left: ROOM_LIMIT, pane: 1, visited: false };
+		}
+	}
+	function exitsOf(room) {
+		const map = roomDirs(room.slot), out = [];
+		for (const name of ['left', 'right', 'back', 'front', 'up', 'down']) {
+			const w = map[name];
+			if (dot3(room.slot, w) > 0) continue;
+			const to = neighbourOf(room.slot, w);
+			if (to) out.push({ dir: name, to });
+		}
+		return out;
+	}
+	function setupRoom(room) {
+		const map = roomDirs(room.slot);
+		for (const name in FACES) {
+			const u = FACES[name].mat.uniforms, w = map[name];
+			u.uSeed.value = Math.random() * 50;
+			u.uOpen.value = 0;
+			if (dot3(room.slot, w) > 0) {
+				u.uKind.value = 0;
+				u.uColor.value.set(room.colors[dirKey(w)]);
+			} else {
+				const nb = neighbourOf(room.slot, w);
+				u.uKind.value = nb ? 1 : 2;   // (2: the sealed core)
+				if (nb) u.uDoorColor.value.set(nb.main);
+			}
+		}
+	}
+
+	/* ---------- the camera ---------- */
+
+	const cam = { room: false, pos: new THREE.Vector3(-42, 18, 96), yaw: 0, pitch: 0 };
+	let shot = null;
+	const setShot = (fn) => { shot = fn; };
+	const look = (from, to) => { const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z; return { yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) }; };
+	const angLerp = (a, b, k) => { const d = ((((b - a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI; return a + d * k; };
+	const faceYaw = (F) => Math.atan2(-F.x, -F.z);
+	const pointAt = (to) => { const l = look(cam.pos, to); cam.yaw = l.yaw; cam.pitch = l.pitch; };
+	const ORBIT_D = 8.4, ORBIT_H = 2.0;
+	const orbit = { yaw: 0.45, dist: ORBIT_D, height: ORBIT_H, speed: 0.07, distT: ORBIT_D, heightT: ORBIT_H };
+	function orbitStep(dt) {
+		orbit.dist += (orbit.distT - orbit.dist) * Math.min(1, dt * 1.4);
+		orbit.height += (orbit.heightT - orbit.height) * Math.min(1, dt * 1.4);
+		orbit.yaw += orbit.speed * dt;
+	}
+	const orbitPos = (out) => out.set(Math.sin(orbit.yaw) * orbit.dist, orbit.height, Math.cos(orbit.yaw) * orbit.dist);
+	const PITCH_MAX = Math.PI / 2 - 0.02;
+
+	// before the opening: far out, the cube a speck
+	setShot(() => { cam.room = false; cam.pos.set(-42, 18, 96); pointAt(ORIGIN); });
+
+	function idleShot() {
+		return (dt) => { cam.room = false; orbitStep(dt); orbitPos(cam.pos); pointAt(ORIGIN); };
+	}
+	// in from deep space, rushing then settling into the orbit
+	function openingShot() {
+		let s = 0;
+		const A = new THREE.Vector3(-42, 18, 96), B = new THREE.Vector3(40, 3, 34), end = new THREE.Vector3();
+		orbit.yaw = 0.2; orbit.dist = orbit.distT = ORBIT_D; orbit.height = orbit.heightT = ORBIT_H;
+		return (dt) => {
+			s += dt;
+			cam.room = false;
+			const u = between(s, 0.4, 6.6);
+			const k = 1 - Math.pow(1 - u, 2.6);
+			if (s > 6.6) orbitStep(dt);
+			orbitPos(end);
+			const a = (1 - k) * (1 - k), b = 2 * (1 - k) * k, c = k * k;
+			cam.pos.set(a * A.x + b * B.x + c * end.x, a * A.y + b * B.y + c * end.y, a * A.z + b * B.z + c * end.z);
+			pointAt(ORIGIN);
+		};
+	}
+	// the piece's frame in the world: P its middle, E the sticker we go through, F the room's front, R its right
+	function frameOf(room) {
+		const f = roomFrame(room.slot), F = V(f.F);
+		return { P: slotPos(room.slot), E: V(f.E), F, R: new THREE.Vector3(-F.z, 0, F.x), vertical: f.E[1] !== 0 };
+	}
+	// from wherever the camera is, round to face the piece and in through its sticker
+	function flyInShot(room, len, staged) {
+		let s = 0;
+		const from = { pos: cam.pos.clone(), yaw: cam.yaw, pitch: cam.pitch };
+		const q0 = cubeG.quaternion.clone();
+		const { P, E, F, R, vertical } = frameOf(room);
+		const stageAt = P.clone().multiplyScalar(0.4).addScaledVector(E, 5.5).add(new THREE.Vector3(0, vertical ? 0 : 1.2, 0)).addScaledVector(vertical ? F : R, vertical ? 1.6 : 0.8);
+		const face = P.clone().addScaledVector(E, 0.5);
+		const t1 = staged ? len * 0.48 : 0;
+		// the last of the approach: square on to the sticker
+		const endYaw = vertical ? faceYaw(F) : faceYaw(E.clone().negate()), endPitch = vertical ? -E.y * PITCH_MAX : 0;
+		return (dt) => {
+			s += dt;
+			cam.room = false;
+			if (staged) { cubeMode = 'still'; cubeG.quaternion.copy(q0).slerp(IDENT, easeInOut(between(s, 0, t1))); }
+			if (s < t1) {
+				const u = easeInOut(s / t1);
+				cam.pos.lerpVectors(from.pos, stageAt, u);
+				const l = look(cam.pos, P);
+				cam.yaw = angLerp(from.yaw, l.yaw, u);
+				cam.pitch = lerp(from.pitch, l.pitch, u);
+			} else {
+				const u = between(s, t1, len);
+				const a = staged ? stageAt : from.pos;
+				cam.pos.lerpVectors(a, face, easeIn(u));
+				const l = look(a, P);
+				const k0 = staged ? 0 : 1;   // (from a free pose: swing round quickly first)
+				const sw = easeOut(Math.min(1, u * 2.2));
+				const yawA = k0 ? angLerp(from.yaw, l.yaw, sw) : l.yaw, pitA = k0 ? lerp(from.pitch, l.pitch, sw) : l.pitch;
+				const sq = easeInOut(between(u, 0.45, 1));
+				cam.yaw = angLerp(yawA, endYaw, sq);
+				cam.pitch = lerp(pitA, endPitch, sq);
+				flash = Math.max(flash, between(s, len - 0.3, len));
+			}
+		};
+	}
+	// inside: in through the sticker, turning to face the front wall
+	function arriveEntryShot(face) {
+		let s = 0;
+		return (dt) => {
+			s += dt;
+			cam.room = true;
+			const u = between(s, 0, ARRIVE_FRONT);
+			if (face === 'front') {
+				cam.pos.set(0, 0, lerp(-0.9, 0, easeOut(u)));
+				cam.yaw = angLerp(Math.PI * 0.999, 0, easeInOut(u));
+				cam.pitch = 0;
+			} else {
+				const sg = face === 'up' ? 1 : -1;
+				cam.pos.set(0, sg * RY * 0.85 * (1 - easeOut(u)), 0);
+				cam.yaw = 0;
+				cam.pitch = -sg * PITCH_MAX * (1 - easeInOut(u));
+			}
+		};
+	}
+	// inside: in through a door (from its face, to the middle)
+	function arriveSideShot(face) {
+		let s = 0;
+		const v = FACES[face].v, from = new THREE.Vector3(v[0] * 0.85, v[1] * RY * 0.85, v[2] * 0.85);
+		return (dt) => {
+			s += dt;
+			cam.room = true;
+			cam.pos.copy(from).multiplyScalar(1 - easeOut(between(s, 0, ARRIVE_SIDE)));
+			cam.yaw = 0;
+			cam.pitch = 0;
+		};
+	}
+	function travelShot(face) {
+		let s = 0;
+		const v = FACES[face].v, to = new THREE.Vector3(v[0] * 1.05, v[1] * RY * 1.05, v[2] * 1.05);
+		return (dt) => {
+			s += dt;
+			cam.room = true;
+			cam.pos.copy(to).multiplyScalar(easeIn(between(s, 0, TRAVEL_LEN)));
+			cam.yaw = 0;
+			cam.pitch = 0;
+			flash = Math.max(flash, between(s, TRAVEL_LEN - 0.18, TRAVEL_LEN));
+		};
+	}
+	// out through the sticker, then turning round to see the whole cube, drifting
+	function outShot(room) {
+		let s = 0;
+		const { P, E, F, R, vertical } = frameOf(room);
+		const face = P.clone().addScaledVector(E, 0.52);
+		const far = P.clone().multiplyScalar(0.45).addScaledVector(E, 7.4).add(new THREE.Vector3(0, vertical ? 0 : 1.8, 0)).addScaledVector(vertical ? F : R, vertical ? 3 : 1.6);
+		const aim = P.clone().multiplyScalar(0.55);
+		const IN = 0.55;
+		const sg = vertical ? E.y : 0;
+		const startYaw = faceYaw(F), startPitch = sg * PITCH_MAX;
+		let drift = 0;
+		return (dt) => {
+			s += dt;
+			if (s < IN) {
+				cam.room = true;
+				if (vertical) {
+					cam.pitch = sg * PITCH_MAX * easeInOut(between(s, 0, 0.3));
+					cam.pos.set(0, sg * RY * 1.1 * easeIn(between(s, 0.2, IN)), 0);
+				} else {
+					cam.pos.set(0, 0, -1.08 * easeIn(s / IN));
+					cam.pitch = 0;
+				}
+				cam.yaw = 0;
+				flash = Math.max(flash, between(s, IN - 0.15, IN) * 0.9);
+				return;
+			}
+			cam.room = false;
+			const u = between(s, IN, OUT_LEN);
+			drift += dt * 0.07;
+			const p = face.clone().lerp(far, easeOut(u));
+			p.sub(aim).applyAxisAngle(new THREE.Vector3(0, 1, 0), drift).add(aim);
+			cam.pos.copy(p);
+			const l = look(cam.pos, aim);
+			const w = easeInOut(between(s, IN, IN + 0.8));
+			cam.yaw = angLerp(startYaw, l.yaw, w);
+			cam.pitch = lerp(startPitch, l.pitch, w);
+		};
+	}
+	// the finale: from wherever it is to a wide orbit, quickening
+	function finaleShot() {
+		let s = 0;
+		if (cam.room) { cam.room = false; flash = 1; orbit.yaw = 0.3; orbit.dist = ORBIT_D + 1; orbit.height = ORBIT_H; orbitPos(cam.pos); pointAt(ORIGIN); }
+		orbit.yaw = Math.atan2(cam.pos.x, cam.pos.z);
+		orbit.dist = Math.max(4, Math.hypot(cam.pos.x, cam.pos.z));
+		orbit.height = cam.pos.y;
+		orbit.distT = ORBIT_D + 0.8; orbit.heightT = ORBIT_H + 0.4;
+		const y0 = cam.yaw, p0 = cam.pitch;
+		return (dt) => {
+			s += dt;
+			cam.room = false;
+			orbit.speed = 0.08 + 0.3 * between(s, 0.5, 4);
+			orbitStep(dt);
+			orbitPos(cam.pos);
+			const l = look(cam.pos, ORIGIN), k = easeInOut(between(s, 0, 1.2));
+			cam.yaw = angLerp(y0, l.yaw, k);
+			cam.pitch = lerp(p0, l.pitch, k);
+		};
+	}
+	function applyCam() {
+		rig.position.copy(cam.pos);
+		if (cam.room) rig.position.add(ROOM_O);
+		const sh = shake3 * 0.012;
+		rig.rotation.set(cam.pitch + (sh ? rand(-sh, sh) : 0), cam.yaw + (sh ? rand(-sh, sh) : 0), sh ? rand(-sh, sh) * 0.5 : 0, 'YXZ');
+		roomG.visible = cam.room;
+	}
+
+	/* ---------- the puzzles ---------- */
+
+	const PB = { x: W + W / 2, y: 568, s: 500 };   // the puzzle's square on the front wall: its centre and size
+	const RAINBOW = ['#e8283a', '#ff7a1a', '#ffd21a', '#16c060', '#1f9bff', '#1f4bff', '#9b3dff', '#ff3db4'];
+	const ECHO_COLS = [FACE.px, FACE.nx, FACE.ny, FACE.pz, FACE.nz, FACE.py];
+	const RINGS = [235, 165, 95];
+
+	function cellGeom(cols, rows) {
+		const cell = PB.s / Math.max(cols, rows);
+		return { cell, x0: PB.x - cols * cell / 2, y0: PB.y - rows * cell / 2 };
+	}
+	function gridHit(x, y, cols, rows) {
+		const { cell, x0, y0 } = cellGeom(cols, rows);
+		const c = Math.floor((x - x0) / cell), r = Math.floor((y - y0) / cell);
+		return c < 0 || r < 0 || c >= cols || r >= rows ? -1 : r * cols + c;
+	}
+	function eachCell(cols, rows, fn) {
+		const { cell, x0, y0 } = cellGeom(cols, rows);
+		for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) fn(r * cols + c, x0 + (c + 0.5) * cell, y0 + (r + 0.5) * cell, cell);
+	}
+	function flipCross(on, i, glow) {
+		const r = Math.floor(i / 4), c = i % 4;
+		for (const [dr, dc] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+			const nr = r + dr, nc = c + dc;
+			if (nr < 0 || nr > 3 || nc < 0 || nc > 3) continue;
+			on[nr * 4 + nc] = !on[nr * 4 + nc];
+			if (glow) glow[nr * 4 + nc] = 1;
+		}
+	}
+	const nb3 = (i) => { const r = Math.floor(i / 3), c = i % 3, out = []; if (r > 0) out.push(i - 3); if (r < 2) out.push(i + 3); if (c > 0) out.push(i - 1); if (c < 2) out.push(i + 1); return out; };
+	const slideDone = (t) => t.every((v, i) => v === (i === 8 ? 0 : i + 1));
+	const rotMask = (m) => ((m << 1) | (m >> 3)) & 15;
+	const BIT = { N: 1, E: 2, S: 4, W: 8 };
+	function pipeWalk(r, c, seen, path) {
+		path.push([r, c]); seen.add(r * 4 + c);
+		if (c === 3 && path.length >= 5) return true;
+		for (const [dr, dc] of shuffle([[0, 1], [1, 0], [-1, 0], [0, -1]])) {
+			const nr = r + dr, nc = c + dc;
+			if (nr < 0 || nr > 3 || nc < 0 || nc > 3 || seen.has(nr * 4 + nc)) continue;
+			if (pipeWalk(nr, nc, seen, path)) return true;
+		}
+		path.pop(); seen.delete(r * 4 + c);
+		return false;
+	}
+	const bitTo = (a, b) => (b[0] < a[0] ? BIT.N : b[0] > a[0] ? BIT.S : b[1] > a[1] ? BIT.E : BIT.W);
+	const OPP = { 1: 4, 4: 1, 2: 8, 8: 2 };
+	function pipeFlow(st) {
+		const lit = new Set();
+		const start = st.r0 * 4;
+		if (!(st.m[start] & BIT.W)) return lit;
+		const q = [start];
+		lit.add(start);
+		while (q.length) {
+			const i = q.shift(), r = Math.floor(i / 4), c = i % 4;
+			for (const b of [1, 2, 4, 8]) {
+				if (!(st.m[i] & b)) continue;
+				const nr = r + (b === 1 ? -1 : b === 4 ? 1 : 0), nc = c + (b === 2 ? 1 : b === 8 ? -1 : 0);
+				if (nr < 0 || nr > 3 || nc < 0 || nc > 3) continue;
+				const j = nr * 4 + nc;
+				if (lit.has(j) || !(st.m[j] & OPP[b])) continue;
+				lit.add(j); q.push(j);
+			}
+		}
+		return lit;
+	}
+	const shiftRow = (g, r) => { const a = g.slice(r * 3, r * 3 + 3); g[r * 3] = a[2]; g[r * 3 + 1] = a[0]; g[r * 3 + 2] = a[1]; };
+	const shiftCol = (g, c) => { const a = [g[c], g[3 + c], g[6 + c]]; g[c] = a[2]; g[3 + c] = a[0]; g[6 + c] = a[1]; };
+	const SHIFT = { cell: 132, cx: PB.x - 34, cy: PB.y + 6 };
+	const shiftArrows = () => {
+		const half = SHIFT.cell * 1.5, out = [];
+		for (let r = 0; r < 3; r++) out.push({ kind: 'row', n: r, x: SHIFT.cx + half + 62, y: SHIFT.cy - half + (r + 0.5) * SHIFT.cell });
+		for (let c = 0; c < 3; c++) out.push({ kind: 'col', n: c, x: SHIFT.cx - half + (c + 0.5) * SHIFT.cell, y: SHIFT.cy + half + 52 });
+		return out;
+	};
+	const trackedPlayers = () => latest.slice(0, count).map((p, i) => (p ? { p, i } : null)).filter(Boolean);
+	function newSpots() {
+		const need = clamp(count, 1, 4), out = [];
+		for (let tries = 0; out.length < need && tries < 500; tries++) {
+			const s = { x: rand(0.16, 0.84), z: rand(0.2, 0.84) };
+			if (out.every((o) => Math.hypot(o.x - s.x, o.z - s.z) > 0.3)) out.push(s);
+		}
+		return out;
+	}
+
+	const PUZ = {
+		lights: {
+			name: 'LIGHTS ON', caption: 'LIGHT UP EVERY STICKER. A TAP FLIPS A + SHAPE',
+			make() {
+				let on;
+				do { on = new Array(16).fill(true); for (const c of shuffle([...Array(16).keys()]).slice(0, 2 + (Math.random() < 0.4 ? 1 : 0))) flipCross(on, c); } while (on.every(Boolean));
+				return { on, glow: new Array(16).fill(0) };
+			},
+			tap(st, x, y, who) {
+				const c = gridHit(x, y, 4, 4);
+				if (c < 0) return;
+				flipCross(st.on, c, st.glow);
+				award(who, 3);
+				show.fx('tap', 0.7, 0.9 + Math.random() * 0.2);
+			},
+			update(st, dt) { for (let i = 0; i < 16; i++) st.glow[i] = Math.max(0, st.glow[i] - dt * 3); },
+			done: (st) => st.on.every(Boolean),
+			draw(ctx, st, col) { eachCell(4, 4, (i, x, y, s) => sticker2D(ctx, x, y, s, col, { glitch: !st.on[i], seed: i * 3.3, lit: st.glow[i] })); },
+		},
+		slide: {
+			name: 'SLIDER', caption: 'SLIDE THE STICKERS INTO ORDER, 1 TO 8',
+			make() {
+				let tiles;
+				do {
+					tiles = [1, 2, 3, 4, 5, 6, 7, 8, 0];
+					let gap = 8, prev = -1;
+					for (let k = 0; k < 9; k++) { const n = pick(nb3(gap).filter((q) => q !== prev)); tiles[gap] = tiles[n]; tiles[n] = 0; prev = gap; gap = n; }
+				} while (slideDone(tiles));
+				const disp = {};
+				tiles.forEach((v, i) => { if (v) disp[v] = { x: i % 3, y: Math.floor(i / 3) }; });
+				return { t: tiles, disp };
+			},
+			tap(st, x, y, who) {
+				const c = gridHit(x, y, 3, 3);
+				if (c < 0 || !st.t[c]) return;
+				const g = st.t.indexOf(0);
+				if (!nb3(g).includes(c)) { show.fx('wrong', 0.3); return; }
+				st.t[g] = st.t[c]; st.t[c] = 0;
+				award(who, 3);
+				show.fx('slide', 0.45, 1.5);
+			},
+			update(st, dt) {
+				st.t.forEach((v, i) => { if (!v) return; const d = st.disp[v], k = Math.min(1, dt * 14); d.x += (i % 3 - d.x) * k; d.y += (Math.floor(i / 3) - d.y) * k; });
+			},
+			done: (st) => slideDone(st.t),
+			draw(ctx, st) {
+				const { cell, x0, y0 } = cellGeom(3, 3);
+				for (let i = 0; i < 9; i++) { ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.beginPath(); ctx.roundRect(x0 + (i % 3) * cell + 8, y0 + Math.floor(i / 3) * cell + 8, cell - 16, cell - 16, 20); ctx.fill(); }
+				for (let v = 1; v <= 8; v++) {
+					const d = st.disp[v], x = x0 + (d.x + 0.5) * cell, y = y0 + (d.y + 0.5) * cell;
+					sticker2D(ctx, x, y, cell, RAINBOW[v - 1], { lit: st.t[v - 1] === v ? 0.35 : 0 });
+					label(ctx, String(v), x, y + 4, cell * 0.44, 'white');
+				}
+			},
+		},
+		echo: {
+			name: 'ECHO', caption: 'WATCH THE STICKERS LIGHT UP, THEN TAP THEM BACK IN ORDER',
+			make() { return { round: 0, seq: this.seq(3), mode: 'show', t: -0.9, shown: 0, idx: 0, lit: new Array(6).fill(0) }; },
+			seq(n) { const s = []; while (s.length < n) { const k = Math.floor(Math.random() * 6); if (k !== s[s.length - 1]) s.push(k); } return s; },
+			beep(k) { show.fx('climb', 0.55, [1, 1.12, 1.26, 1.33, 1.5, 1.68][k]); },
+			update(st, dt) {
+				for (let i = 0; i < 6; i++) st.lit[i] = Math.max(0, st.lit[i] - dt * 2.6);
+				st.t += dt;
+				if (st.mode !== 'show') return;
+				if (st.shown < st.seq.length && st.t >= st.shown * 0.68) { const k = st.seq[st.shown++]; st.lit[k] = 1; this.beep(k); }
+				else if (st.shown >= st.seq.length && st.t >= st.shown * 0.68 + 0.1) { st.mode = 'input'; st.idx = 0; }
+			},
+			tap(st, x, y, who) {
+				if (st.mode !== 'input') return;
+				const c = gridHit(x, y, 3, 2);
+				if (c < 0) return;
+				st.lit[c] = 1;
+				if (st.seq[st.idx] === c) {
+					this.beep(c);
+					award(who, 4);
+					if (++st.idx >= st.seq.length) {
+						st.round++;
+						show.fx('correct', 0.6);
+						if (st.round < 2) { st.seq = this.seq(3 + st.round); st.mode = 'show'; st.t = -1.1; st.shown = 0; }
+						else st.mode = 'done';
+					}
+				} else {
+					show.fx('wrong', 0.4);
+					st.mode = 'show'; st.t = -1.3; st.shown = 0;
+				}
+			},
+			done: (st) => st.round >= 2,
+			draw(ctx, st) {
+				const msg = st.mode === 'show' ? 'WATCH...' : st.mode === 'input' ? 'YOUR TURN  ' + st.idx + ' / ' + st.seq.length : 'DONE!';
+				label(ctx, 'ROUND ' + Math.min(2, st.round + 1) + ' OF 2', PB.x, PB.y - 200, 34, '#cfd6ff');
+				label(ctx, msg, PB.x, PB.y + 205, 40, st.mode === 'input' ? GOLD : 'white');
+				eachCell(3, 2, (i, x, y, s) => {
+					ctx.save(); ctx.globalAlpha *= 0.42 + 0.58 * st.lit[i];
+					sticker2D(ctx, x, y, s * 0.94, ECHO_COLS[i], { lit: st.lit[i] });
+					ctx.restore();
+				});
+			},
+		},
+		pipes: {
+			name: 'POWER LINE', caption: 'TAP TO TURN THE PIPES. JOIN THE SPARK TO THE CORE',
+			make() {
+				for (;;) {
+					const r0 = Math.floor(Math.random() * 4), path = [];
+					if (!pipeWalk(r0, 0, new Set(), path)) continue;
+					const sol = new Array(16).fill(0);
+					path.forEach((p, k) => {
+						let m = 0;
+						m |= k === 0 ? BIT.W : bitTo(p, path[k - 1]);
+						m |= k === path.length - 1 ? BIT.E : bitTo(p, path[k + 1]);
+						sol[p[0] * 4 + p[1]] = m;
+					});
+					for (let i = 0; i < 16; i++) if (!sol[i]) sol[i] = pick([5, 10, 3, 6, 12, 9, 7, 11, 13, 14]);
+					const st = { r0, r1: path[path.length - 1][0], m: sol.slice(), lag: new Array(16).fill(0) };
+					for (let i = 0; i < 16; i++) { const n = Math.floor(Math.random() * 4); for (let k = 0; k < n; k++) st.m[i] = rotMask(st.m[i]); }
+					if (!PUZ.pipes.done(st)) return st;
+				}
+			},
+			tap(st, x, y, who) {
+				const c = gridHit(x, y, 4, 4);
+				if (c < 0) return;
+				st.m[c] = rotMask(st.m[c]);
+				st.lag[c] -= Math.PI / 2;
+				award(who, 2);
+				show.fx('tap', 0.6, 1.2);
+			},
+			update(st, dt) { for (let i = 0; i < 16; i++) st.lag[i] *= Math.max(0, 1 - dt * 14); },
+			done(st) { const lit = pipeFlow(st), end = st.r1 * 4 + 3; return lit.has(end) && !!(st.m[end] & BIT.E); },
+			draw(ctx, st, col) {
+				const lit = pipeFlow(st), { cell, x0, y0 } = cellGeom(4, 4);
+				const end = st.r1 * 4 + 3, live = lit.has(end) && (st.m[end] & BIT.E);
+				eachCell(4, 4, (i, x, y, s) => {
+					ctx.fillStyle = 'rgba(255,255,255,0.06)';
+					ctx.beginPath(); ctx.roundRect(x - s / 2 + 6, y - s / 2 + 6, s - 12, s - 12, 16); ctx.fill();
+					ctx.save();
+					ctx.translate(x, y); ctx.rotate(st.lag[i]);
+					const on = lit.has(i);
+					ctx.strokeStyle = on ? col : '#4d5266';
+					ctx.lineWidth = s * 0.2; ctx.lineCap = 'round';
+					if (on) { ctx.shadowColor = col; ctx.shadowBlur = 24; }
+					ctx.beginPath();
+					for (const [b, dx, dy] of [[1, 0, -1], [2, 1, 0], [4, 0, 1], [8, -1, 0]]) if (st.m[i] & b) { ctx.moveTo(0, 0); ctx.lineTo(dx * s / 2, dy * s / 2); }
+					ctx.stroke();
+					ctx.fillStyle = on ? 'white' : '#6b7088';
+					ctx.beginPath(); ctx.arc(0, 0, s * 0.12, 0, Math.PI * 2); ctx.fill();
+					ctx.restore();
+				});
+				// the spark (in) and the core (out)
+				const sy = y0 + (st.r0 + 0.5) * cell, ey = y0 + (st.r1 + 0.5) * cell;
+				art.circle(ctx, x0 - 26, sy, 24, { fill: GOLD, shadow: { color: GOLD, blur: 30 } });
+				art.circle(ctx, x0 + 4 * cell + 26, ey, 28, { fill: live ? col : '#2a2d3a', stroke: 'white', lineWidth: 5, shadow: live ? { color: col, blur: 40 } : null });
+			},
+		},
+		shift: {
+			name: 'TWIST', caption: 'TURN THE ROWS AND COLUMNS TO MATCH THE PATTERN',
+			make() {
+				const cols = shuffle(Object.values(FACE)).slice(0, 3);
+				const target = [0, 0, 0, 1, 1, 1, 2, 2, 2];
+				let g;
+				do { g = target.slice(); for (let k = 0; k < 2; k++) { const n = Math.floor(Math.random() * 3); if (Math.random() < 0.5) shiftRow(g, n); else shiftCol(g, n); } } while (g.every((v, i) => v === target[i]));
+				return { g, target, cols, hot: null, hotT: 0 };
+			},
+			tap(st, x, y, who) {
+				const a = shiftArrows().find((q) => Math.hypot(q.x - x, q.y - y) < 54);
+				if (!a) return;
+				if (a.kind === 'row') shiftRow(st.g, a.n); else shiftCol(st.g, a.n);
+				st.hot = a; st.hotT = 1;
+				award(who, 3);
+				show.fx('slide', 0.45, 1.3);
+			},
+			update(st, dt) { st.hotT = Math.max(0, st.hotT - dt * 3); },
+			done: (st) => st.g.every((v, i) => v === st.target[i]),
+			draw(ctx, st) {
+				const s = SHIFT.cell, half = s * 1.5;
+				for (let i = 0; i < 9; i++) sticker2D(ctx, SHIFT.cx - half + (i % 3 + 0.5) * s, SHIFT.cy - half + (Math.floor(i / 3) + 0.5) * s, s, st.cols[st.g[i]]);
+				for (const a of shiftArrows()) {
+					const hot = st.hot && st.hot.kind === a.kind && st.hot.n === a.n ? st.hotT : 0;
+					art.circle(ctx, a.x, a.y, 40, { fill: hot ? 'white' : 'rgba(255,255,255,0.12)', stroke: 'white', lineWidth: 4 });
+					ctx.fillStyle = hot ? INK : 'white';
+					ctx.beginPath();
+					if (a.kind === 'row') { ctx.moveTo(a.x - 12, a.y - 18); ctx.lineTo(a.x + 18, a.y); ctx.lineTo(a.x - 12, a.y + 18); }
+					else { ctx.moveTo(a.x - 18, a.y - 12); ctx.lineTo(a.x, a.y + 18); ctx.lineTo(a.x + 18, a.y - 12); }
+					ctx.fill();
+				}
+				// the pattern to match
+				const mx = PB.x + 262, my = PB.y - 244, ms = 30;
+				label(ctx, 'MATCH', mx, my - 36, 22, '#cfd6ff');
+				for (let i = 0; i < 9; i++) sticker2D(ctx, mx + (i % 3 - 1) * ms, my + (Math.floor(i / 3) - 1) * ms + 20, ms, st.cols[st.target[i]]);
+			},
+		},
+		spots: {
+			name: 'STAND HERE', caption: 'STAND ON EVERY GLOWING SPOT, ALL AT ONCE', limit: 60, floor: true,
+			make() { return { round: 0, spots: newSpots(), hold: 0, on: [] }; },
+			update(st, dt) {
+				const who = trackedPlayers();
+				st.on = st.spots.map((s) => who.find((q) => Math.hypot(q.p.px - s.x, q.p.pz - s.z) < 0.11) || null);
+				if (st.on.length && st.on.every(Boolean)) {
+					st.hold += dt;
+					if (st.hold >= 1.0) {
+						for (const q of st.on) award(q.i, 10);
+						st.round++;
+						st.hold = 0;
+						show.fx('correct', 0.6);
+						if (st.round < 2) st.spots = newSpots();
+					}
+				} else st.hold = Math.max(0, st.hold - dt * 2);
+			},
+			done: (st) => st.round >= 2,
+			draw(ctx, st, col) {
+				const S = 440, x0 = PB.x - S / 2, y0 = PB.y - S / 2 + 10;
+				floorPlan(ctx, x0, y0, S);
+				label(ctx, 'ROUND ' + Math.min(2, st.round + 1) + ' OF 2', PB.x, PB.y - 248, 30, '#cfd6ff');
+				st.spots.forEach((s, k) => {
+					const x = x0 + s.x * S, y = y0 + (1 - s.z) * S, on = st.on[k];
+					const pulse = 0.5 + 0.5 * Math.sin(rt * 6 + k);
+					art.circle(ctx, x, y, 0.11 * S, { fill: on ? col : 'rgba(255,255,255,' + (0.08 + 0.1 * pulse) + ')', stroke: on ? 'white' : col, lineWidth: 6, shadow: { color: col, blur: on ? 40 : 18 } });
+					if (on && st.hold > 0) { ctx.strokeStyle = 'white'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(x, y, 0.11 * S + 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * st.hold); ctx.stroke(); }
+				});
+				planPlayers(ctx, x0, y0, S);
+			},
+		},
+		pairs: {
+			name: 'PAIRS', caption: 'TAP TWO STICKERS AT A TIME TO FIND EVERY MATCHING PAIR',
+			make() { const k = shuffle([0, 1, 2, 3, 4, 5]).slice(0, 4); return { cards: shuffle([...k, ...k]), up: [], got: new Array(8).fill(false), wait: 0, flip: new Array(8).fill(0) }; },
+			update(st, dt) {
+				for (let i = 0; i < 8; i++) { const k = st.got[i] || st.up.includes(i) ? 1 : 0; st.flip[i] += (k - st.flip[i]) * Math.min(1, dt * 12); }
+				if (st.wait > 0) { st.wait -= dt; if (st.wait <= 0) st.up = []; }
+			},
+			tap(st, x, y, who) {
+				const c = gridHit(x, y, 4, 2);
+				if (c < 0 || st.got[c] || st.up.includes(c)) return;
+				if (st.up.length >= 2) { st.up = []; st.wait = 0; }
+				st.up.push(c);
+				show.fx('pick', 0.5);
+				if (st.up.length === 2) {
+					const [a, b] = st.up;
+					if (st.cards[a] === st.cards[b]) { st.got[a] = st.got[b] = true; st.up = []; award(who, 10); show.fx('correct', 0.6); }
+					else { st.wait = 0.8; show.fx('wrong', 0.25); }
+				}
+			},
+			done: (st) => st.got.every(Boolean),
+			draw(ctx, st) {
+				eachCell(4, 2, (i, x, y, s) => {
+					const f = st.flip[i], sx = Math.abs(Math.cos(Math.PI * (1 - f)));
+					ctx.save(); ctx.translate(x, y); ctx.scale(Math.max(0.02, sx), 1);
+					if (f < 0.5) sticker2D(ctx, 0, 0, s * 0.92, '#222', { glitch: true, seed: i * 5.1 });
+					else { sticker2D(ctx, 0, 0, s * 0.92, '#f4f4f0', { lit: st.got[i] ? 0.4 : 0 }); symbol(ctx, st.cards[i], 0, 0, s * 0.26); }
+					ctx.restore();
+				});
+			},
+		},
+		dials: {
+			name: 'LOCK RINGS', caption: 'TAP A RING TO TURN IT (IT TURNS THE ONE INSIDE IT TOO). POINT EVERY ARROW UP',
+			make() { let p; do { p = [0, 1, 2].map(() => (Math.random() < 0.4 ? 0 : 1 + Math.floor(Math.random() * 3))); } while (p.every((v) => v === 0)); return { p, a: p.slice(), d: p.slice() }; },
+			tap(st, x, y, who) {
+				const r = Math.hypot(x - PB.x, y - PB.y), k = RINGS.findIndex((R) => Math.abs(r - R) < 36);
+				if (k < 0) return;
+				for (const j of k < 2 ? [k, k + 1] : [k]) { st.p[j] = (st.p[j] + 1) % 6; st.a[j]++; }
+				award(who, 3);
+				show.fx('clockTock', 0.8);
+				show.fx('slide', 0.3, 1.6);
+			},
+			update(st, dt) { for (let i = 0; i < 3; i++) st.d[i] += (st.a[i] - st.d[i]) * Math.min(1, dt * 10); },
+			done: (st) => st.p.every((v) => v === 0),
+			draw(ctx, st, col) {
+				// the gate at the top
+				ctx.fillStyle = 'rgba(255,255,255,0.12)';
+				ctx.fillRect(PB.x - 24, PB.y - RINGS[0] - 40, 48, RINGS[0] - RINGS[2] + 80);
+				RINGS.forEach((R, k) => {
+					const ok = st.p[k] === 0;
+					ctx.lineWidth = 58;
+					ctx.strokeStyle = ok ? col : '#262a3a';
+					if (ok) { ctx.shadowColor = col; ctx.shadowBlur = 26; }
+					ctx.beginPath(); ctx.arc(PB.x, PB.y, R, 0, Math.PI * 2); ctx.stroke();
+					ctx.shadowBlur = 0;
+					for (let j = 0; j < 6; j++) {
+						const a = j * Math.PI / 3 + st.d[k] * Math.PI / 3 - Math.PI / 2;
+						art.circle(ctx, PB.x + Math.cos(a) * R, PB.y + Math.sin(a) * R, 4, { fill: 'rgba(255,255,255,0.35)' });
+					}
+					const a = -Math.PI / 2 + st.d[k] * Math.PI / 3, ax = PB.x + Math.cos(a) * R, ay = PB.y + Math.sin(a) * R;
+					ctx.save(); ctx.translate(ax, ay); ctx.rotate(a + Math.PI / 2);
+					ctx.fillStyle = ok ? 'white' : GOLD;
+					ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(20, 14); ctx.lineTo(-20, 14); ctx.closePath(); ctx.fill();
+					ctx.restore();
+				});
+				art.circle(ctx, PB.x, PB.y, 52, { fill: '#0b0b14', stroke: col, lineWidth: 5 });
+				label(ctx, String(st.p.filter((v) => v === 0).length) + '/3', PB.x, PB.y + 2, 30, 'white');
+			},
+		},
+	};
+	const TYPES = Object.keys(PUZ);
+
+	/* ---------- the run: rooms, doors, the escape ---------- */
+
+	function initGame(n) {
+		count = n;
+		scores = new Array(n).fill(0);
+		show.go('sting');
+	}
+
+	function beginRun() {
+		ensureScrambled();
+		escaped = false;
+		finishedAt = 0;
+		unused = shuffle(TYPES.slice());
+		for (const k in rooms) Object.assign(rooms[k], { solved: false, type: null, p: null, visited: false, pane: 1 });
+		for (const c of cubies) c.glitchT = 1;
+		here = pick(Object.values(rooms).filter((r) => r.slot[2] !== 0));
+		t = 0;
+	}
+
+	function restartRun() {
+		scores = scores.map(() => 0);
+		heldLeft = null;
+		here = null;
+		beginRun();
+		if (cam.room) { cam.room = false; flash = 1; orbitPos(cam.pos); pointAt(ORIGIN); }
+		cubeG.quaternion.identity();
+		show.go('dive');
+	}
+
+	// into a room: 'sticker' (in through its sticker, from outside the cube) or the face of the door you came through
+	let arriveLen = ARRIVE_FRONT;
+	let lastType = null;
+	function enterRoom(room, from) {
+		here = room;
+		setupRoom(room);
+		if (!room.solved && !room.p) {
+			if (!room.type) {
+				if (!unused.length) unused = shuffle(TYPES.slice());
+				const i = unused.findIndex((ty) => ty !== lastType);
+				room.type = unused.splice(Math.max(0, i), 1)[0];
+			}
+			lastType = room.type;
+			room.p = PUZ[room.type].make();
+			room.left = PUZ[room.type].limit || ROOM_LIMIT;
+		}
+		room.visited = true;
+		vote = { dir: null, hold: 0 };
+		toState('arrive');
+		arriveLen = from === 'sticker' ? ARRIVE_FRONT : ARRIVE_SIDE;
+		setShot(from === 'sticker' ? arriveEntryShot(roomFrame(room.slot).entry) : arriveSideShot(from));
+	}
+
+	function toState(s) {
+		roomState = s;
+		rs = 0;
+		if (s === 'puzzle') {
+			const P = PUZ[here.type];
+			banner = { title: P.name, sub: 'PIECE ' + (solvedCount() + 1) + ' OF ' + ROOMS, t: 0 };
+			show.fx('roundStart', 0.6);
+		}
+		if (s === 'nav') { banner = null; show.fx('reveal', 0.5); }
+	}
+
+	const solvedCount = () => Object.values(rooms).filter((r) => r.solved).length;
+
+	function solveRoom() {
+		here.solved = true;
+		for (let i = 0; i < count; i++) award(i, 40 + Math.round(here.left));
+		show.fx('roundClear', 0.6);
+		show.burst(PB.x, PB.y, here.main);
+		flash = 0.25;
+		banner = null;
+		toState('solved');
+	}
+
+	function rebootRoom() {
+		here.p = PUZ[here.type].make();
+		here.left = PUZ[here.type].limit || ROOM_LIMIT;
+		glitchFx = 1; shake3 = 0.6;
+		show.fx('roundFail', 0.6);
+		show.fx('alarm', 0.3);
+		banner = { title: 'REBOOTED!', sub: 'TOO SLOW: A FRESH PUZZLE', t: 0, warn: true };
+	}
+
+	function pulsePiece(room) {
+		const c = room.cubie, P = slotPos(room.slot);
+		c.glitchT = 0;
+		c.glitch = Math.min(c.glitch, 0.5);
+		c.pulse = 1.2;
+		c.pop = 1;
+		shock(P, room.main, 5);
+		shock(P, '#ffffff', 8, 0.12);
+		burst(P, Object.values(room.colors), 50, 2.6);
+		flash = Math.max(flash, 0.35);
+		shake3 = 0.5;
+		show.fx('bossHit', 0.6);
+		show.fx('reveal', 0.6);
+	}
+
+	function tickRoom(dt) {
+		rs += dt;
+		// the clock holds while a piece is celebrated
+		if (roomState === 'solved' || roomState === 'out' || roomState === 'pulse' || roomState === 'in') {
+			if (heldLeft === null) heldLeft = show.timeLeft();
+			show.setTimeLeft(heldLeft);
+		} else heldLeft = null;
+		if (here) here.pane += ((here.solved ? 0 : 1) - here.pane) * Math.min(1, dt * 2.5);
+		switch (roomState) {
+			case 'arrive':
+				if (rs >= arriveLen - 0.05) toState(here.solved ? 'nav' : 'puzzle');
+				break;
+			case 'puzzle': {
+				const P = PUZ[here.type];
+				here.left -= dt;
+				if (P.update) P.update(here.p, dt);
+				if (P.done(here.p)) solveRoom();
+				else if (here.left <= 0) rebootRoom();
+				break;
+			}
+			case 'solved':
+				if (rs >= SOLVED_LEN) { toState('out'); setShot(outShot(here)); show.fx('whooshLong', 0.6); }
+				break;
+			case 'out':
+				if (rs >= OUT_LEN) { toState('pulse'); pulsePiece(here); }
+				break;
+			case 'pulse':
+				if (rs >= PULSE_LEN) {
+					if (solvedCount() >= ROOMS) { escaped = true; finishedAt = heldLeft !== null ? heldLeft : show.timeLeft(); show.go('finale'); return; }
+					toState('in');
+					setShot(flyInShot(here, IN_LEN, false));
+					show.fx('whoosh', 0.7, 0.8);
+				}
+				break;
+			case 'in':
+				if (rs >= IN_LEN) enterRoom(here, 'sticker');
+				break;
+			case 'nav':
+				stepVote(dt);
+				break;
+			case 'travel':
+				if (rs >= TRAVEL_LEN) {
+					const map = roomDirs(travel.to.slot), w = roomDirs(here.slot)[travel.dir];
+					// in through the face of the new room that looks back the way we came
+					const entry = Object.keys(map).find((n) => dot3(map[n], w) === -1);
+					enterRoom(travel.to, entry);
+				}
+				break;
+		}
+	}
+
+	// where to stand for each door (floor 0..1, pz 1 at the front wall)
+	const HATCH = { up: { x: 0.5, z: 0.64 }, down: { x: 0.5, z: 0.38 }, r: 0.12 };
+	function zoneOf(p) {
+		if (!p) return null;
+		if (p.px < 0.22) return 'left';
+		if (p.px > 0.78) return 'right';
+		if (p.pz < 0.2) return 'back';
+		if (p.pz > 0.82) return 'front';
+		if (Math.hypot(p.px - HATCH.up.x, p.pz - HATCH.up.z) < HATCH.r) return 'up';
+		if (Math.hypot(p.px - HATCH.down.x, p.pz - HATCH.down.z) < HATCH.r) return 'down';
+		return null;
+	}
+	const zoneFor = (dir) => dir;
+	function stepVote(dt) {
+		const exits = exitsOf(here), who = trackedPlayers();
+		const tally = {};
+		for (const q of who) { const z = zoneOf(q.p); if (z) tally[z] = (tally[z] || 0) + 1; }
+		const need = Math.max(1, Math.ceil(who.length / 2));
+		let best = null;
+		for (const e of exits) { const n = tally[zoneFor(e.dir)] || 0; if (n >= need && (!best || n > best.n)) best = { e, n }; }
+		if (best && vote.dir === best.e.dir) vote.hold += dt;
+		else if (best) { vote.dir = best.e.dir; vote.hold = dt; show.fx('lockIn', 0.4); }
+		else { vote.hold = Math.max(0, vote.hold - dt * 2); if (vote.hold <= 0) vote.dir = null; }
+		if (vote.dir && vote.hold >= VOTE_HOLD) {
+			const e = exits.find((q) => q.dir === vote.dir);
+			travel = { dir: e.dir, to: e.to };
+			toState('travel');
+			setShot(travelShot(e.dir));
+			show.fx('whoosh', 0.8, 1.1);
+		}
+	}
+
+	function award(i, n) { if (i >= 0 && i < count) scores[i] += n; }
+
+	/* the finale */
+
+	function startFinale() {
+		phase = 'off';
+		roomState = 'off';
+		banner = null;
+		finaleT = -1;
+		setShot(finaleShot());
+		cubeMode = 'still';
+		if (escaped) {
+			for (const c of cubies) { c.glitchT = 0; }
+			// the cube turns back the way it was scrambled, frantic first, then slower
+			moves = scrambleHistory.slice().reverse().map((m) => ({ axis: m.axis, layer: m.layer, dir: -m.dir, dur: m.dur * 1.05 }));
+			moves.forEach((m, i) => { if (i === 0) m.delay = 0.8; });
+		}
+	}
+	let finaleWait = 0;
+	function tickFinale(dt, bt) {
+		if (!escaped) {
+			cubeMode = 'spin'; cubeSpin = 0.6;
+			for (const c of cubies) if (!rooms[slotKeyOf(c)] || !rooms[slotKeyOf(c)].solved) c.glitchT = 1;
+			glitchFx = Math.max(glitchFx, 0.25 + 0.25 * Math.sin(bt * 9));
+			if (show.cue(0.4)) { show.fx('villainReveal', 0.8); shake3 = 0.8; }
+			return;
+		}
+		if (bt < 0.8) { finaleWait = 0; moves.length && stepMoves(0); }
+		if (finaleT < 0 && bt > 1.2 && !move && !moves.length) {
+			finaleT = 0;
+			for (const c of cubies) { c.pulse = 1.6; c.pop = 1; }
+			shock(ORIGIN, '#ffffff', 16); shock(ORIGIN, CYAN, 12, 0.15); shock(ORIGIN, MAGENTA, 20, 0.3);
+			burst(ORIGIN, Object.values(FACE), 200, 6);
+			flash = 0.9; shake3 = 1.2;
+			show.fx('fanfare', 0.7); show.fx('boom', 0.7); show.fx('party', 0.5);
+			show.confetti(260);
+		}
+		if (finaleT >= 0) finaleT += dt;
+	}
+	const slotKeyOf = (c) => slotKey([0, 1, 2].map((k) => Math.round(c.g.position.getComponent(k))));
+
+	/* ---------- every frame: the 3D catches up ---------- */
+
+	function update3D(dt) {
+		rt += dt;
+		skyU.uTime.value = rt;
+		if (show.beat === 'finale' && escaped && show.bt < 0.8) { /* (a breath before the turns) */ } else stepMoves(dt);
+		if (shot) shot(dt);
+		else idleShot()(dt);
+
+		// the cube spins on its own, except when we fly into it
+		spinBoost = Math.max(0, spinBoost - dt * 1.5);
+		if (cubeMode === 'spin') {
+			cubeYaw += dt * (cubeSpin + spinBoost);
+			cubeG.rotation.set(0.42 + Math.sin(rt * 0.37) * 0.12, cubeYaw, Math.sin(rt * 0.23) * 0.08);
+		}
+		keyLight.intensity = 2.6 * lightK;
+		rimLight.intensity = 2.2 * lightK;
+		rimLight2.intensity = 1.6 * lightK;
+		scene.environmentIntensity = 0.12 + 0.88 * lightK;
+
+		for (const c of cubies) {
+			c.glitch += (c.glitchT - c.glitch) * Math.min(1, dt * (c.glitchT < c.glitch ? 7 : 3));
+			c.pulse = Math.max(0, c.pulse - dt * 1.3);
+			c.pop = Math.max(0, c.pop - dt * 1.8);
+			const j = c.glitch > 0.3 && Math.random() < 0.1 * c.glitch ? 0.05 * c.glitch : 0;
+			c.inner.position.set(j ? rand(-j, j) : 0, j ? rand(-j, j) : 0, j ? rand(-j, j) : 0);
+			c.inner.scale.setScalar(1 + 0.22 * Math.sin(c.pop * Math.PI));
+			for (const s of c.stickers) {
+				const u = s.mat.uniforms;
+				u.uGlitch.value = c.glitch;
+				u.uPulse.value = c.pulse;
+				u.uTime.value = rt;
+				u.uDim.value = stickerDim;
+			}
+		}
+
+		for (const r of rings) {
+			r.t += dt;
+			const on = r.t >= 0 && r.t <= r.life;
+			r.m.visible = on;
+			if (!on) continue;
+			const u = r.t / r.life;
+			r.m.scale.setScalar(lerp(0.4, r.to, easeOut(u)));
+			r.m.material.opacity = Math.pow(1 - u, 1.5);
+			r.m.lookAt(rig.position);
+		}
+		let anyBit = false;
+		for (let i = 0; i < BITS; i++) {
+			const b = bits[i];
+			if (b.t > b.life) continue;
+			anyBit = true;
+			b.t += dt;
+			b.p.addScaledVector(b.v, dt);
+			b.v.multiplyScalar(Math.max(0, 1 - dt * 0.8));
+			b.r.x += b.spin.x * dt; b.r.y += b.spin.y * dt; b.r.z += b.spin.z * dt;
+			const k = b.t > b.life ? 0 : 1 - Math.pow(b.t / b.life, 2);
+			_q.setFromEuler(b.r);
+			_s.setScalar(k);
+			bitMesh.setMatrixAt(i, _mm.compose(b.p, _q, _s));
+		}
+		if (anyBit) bitMesh.instanceMatrix.needsUpdate = true;
+
+		// the room
+		if (cam.room && here) {
+			const exits = exitsOf(here);
+			for (const name in FACES) {
+				const u = FACES[name].mat.uniforms;
+				u.uTime.value = rt;
+				u.uFlash.value = 0;
+				if (u.uKind.value < 0.5) {
+					// the stickers glitch harder as a room's time runs out
+					const k = here.solved ? 0 : 0.35 + 0.65 * (1 - here.left / (PUZ[here.type].limit || ROOM_LIMIT));
+					u.uGlitch.value = here.pane * k;
+					if (name === 'front' && roomState === 'puzzle') u.uGlitch.value *= 0.6;
+				} else if (u.uKind.value < 1.5) {
+					const e = exits.find((q) => q.dir === name);
+					const open = roomState === 'nav' || (roomState === 'travel' && travel && travel.dir === name) ? 1 : 0;
+					u.uOpen.value += (open - u.uOpen.value) * Math.min(1, dt * 5);
+					u.uDoorGlitch.value = e && e.to.solved ? 0 : 1;
+					u.uHot.value = vote.dir === name ? vote.hold / VOTE_HOLD : 0;
+				}
+			}
+			for (let i = 0; i < MOTES; i++) {
+				const m = motes[i], ph = rt * m.sp + m.ph;
+				_s.set(m.p.x + Math.sin(ph) * 0.05, m.p.y + Math.sin(ph * 1.3) * 0.05, m.p.z + Math.cos(ph) * 0.05);
+				_q.setFromEuler(new THREE.Euler(ph, ph * 0.7, 0));
+				moteMesh.setMatrixAt(i, _mm.compose(_s, _q, new THREE.Vector3(1, 1, 1)));
+			}
+			moteMesh.instanceMatrix.needsUpdate = true;
+		}
+
+		shake3 = Math.max(0, shake3 - dt * 1.6);
+		applyCam();
+	}
+
+	/* ---------- drawing (every animation frame) ---------- */
+
+	let last;
+	self.draw = function (ctx, time) {
+		const now = (time || performance.now()) / 1000;
+		const dt = last === undefined ? 0 : Math.min(0.05, Math.max(0, now - last));
+		last = now;
+		const step = show.paused ? 0 : dt;
+		update3D(step);
+		flash = Math.max(0, flash - step * 2.2);
+		glitchFx = Math.max(0, glitchFx - step * 1.2);
+		if (escaped) show.setTimeLeft(finishedAt);   // (the clock stops when you escape)
+		const views = wallRig.views(renderer.domElement.width, renderer.domElement.height);
+		post.render(views);
+		show.frame(ctx, dt, drawWorld);
+	};
+
+	const label = (ctx, str, x, y, size, fill = 'white', o = {}) => art.text(ctx, str, x, y, Object.assign({ size, weight: 800, font: FONT, fill, outline: INK, outlineWidth: Math.max(4, size * 0.16) }, o));
+	function spaced(ctx, str, x, y, size, fill, gap) {
+		ctx.save();
+		ctx.font = `500 ${size}px ${FONT}`;
+		ctx.fillStyle = fill;
+		ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+		const widths = [...str].map((ch) => ctx.measureText(ch).width + gap);
+		let cx = x - (widths.reduce((a, b) => a + b, 0) - gap) / 2;
+		[...str].forEach((ch, i) => { ctx.fillText(ch, cx, y); cx += widths[i]; });
+		ctx.restore();
+	}
+	function fitLabel(ctx, str, x, y, size, fill, maxW) {
+		ctx.save(); ctx.font = `800 ${size}px ${FONT}`;
+		const w = ctx.measureText(str).width; ctx.restore();
+		label(ctx, str, x, y, w > maxW ? size * maxW / w : size, fill);
+	}
+
+	function glitchFill(ctx, x, y, w, h, seed) {
+		const fr = Math.floor(rt * 9 + seed * 7);
+		const cols = 4, rows = 3;
+		for (let j = 0; j < rows; j++) {
+			const sx = hash(fr + j * 3.1 + seed) > 0.7 ? (hash(j + fr * 3 + seed) - 0.5) * w * 0.3 : 0;
+			for (let i = 0; i < cols; i++) {
+				ctx.fillStyle = GLITCH[Math.floor(hash(i + j * 7 + fr * 13 + seed * 31) * GLITCH.length)];
+				ctx.fillRect(x + i * w / cols + sx, y + j * h / rows, w / cols + 1, h / rows + 1);
+			}
+		}
+	}
+	function sticker2D(ctx, x, y, s, fill, { glitch = false, seed = 0, lit = 0 } = {}) {
+		ctx.save();
+		ctx.fillStyle = '#05050a';
+		ctx.beginPath(); ctx.roundRect(x - s / 2, y - s / 2, s, s, s * 0.18); ctx.fill();
+		const w = s * 0.86;
+		ctx.beginPath(); ctx.roundRect(x - w / 2, y - w / 2, w, w, w * 0.16);
+		ctx.save();
+		ctx.clip();
+		if (glitch) glitchFill(ctx, x - w / 2, y - w / 2, w, w, seed);
+		else { ctx.fillStyle = fill; ctx.fillRect(x - w / 2, y - w / 2, w, w); }
+		ctx.fillStyle = 'rgba(255,255,255,0.18)';
+		ctx.beginPath(); ctx.ellipse(x - w * 0.16, y - w * 0.22, w * 0.42, w * 0.18, -0.45, 0, Math.PI * 2); ctx.fill();
+		ctx.restore();
+		if (lit > 0) {
+			ctx.globalAlpha *= lit;
+			ctx.shadowColor = glitch ? 'white' : fill; ctx.shadowBlur = 36;
+			ctx.strokeStyle = 'white'; ctx.lineWidth = 6;
+			ctx.beginPath(); ctx.roundRect(x - w / 2, y - w / 2, w, w, w * 0.16); ctx.stroke();
+		}
+		ctx.restore();
+	}
+	function symbol(ctx, k, x, y, r) {
+		const col = [FACE.px, FACE.nx, '#e0a800', FACE.pz, FACE.nz, '#9b3dff'][k];
+		ctx.save(); ctx.fillStyle = col; ctx.beginPath();
+		if (k === 0) ctx.arc(x, y, r, 0, Math.PI * 2);
+		else if (k === 1) { ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r * 0.8); ctx.lineTo(x - r, y + r * 0.8); }
+		else if (k === 2) ctx.rect(x - r * 0.85, y - r * 0.85, r * 1.7, r * 1.7);
+		else if (k === 3) for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r * 1.1; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+		else if (k === 4) { ctx.moveTo(x, y - r * 1.1); ctx.lineTo(x + r * 0.8, y); ctx.lineTo(x, y + r * 1.1); ctx.lineTo(x - r * 0.8, y); }
+		else { const q = r * 0.36; ctx.rect(x - q, y - r, q * 2, r * 2); ctx.rect(x - r, y - q, r * 2, q * 2); }
+		ctx.closePath(); ctx.fill(); ctx.restore();
+	}
+	function panel(ctx, x, y, w, h, edge) {
+		ctx.save();
+		ctx.fillStyle = 'rgba(4,3,16,0.86)';
+		ctx.beginPath(); ctx.roundRect(x, y, w, h, 30); ctx.fill();
+		ctx.shadowColor = edge; ctx.shadowBlur = 34;
+		ctx.strokeStyle = edge; ctx.lineWidth = 5; ctx.stroke();
+		ctx.restore();
+	}
+	// the room's floor seen from above: the front wall at the top
+	function floorPlan(ctx, x0, y0, S) {
+		ctx.save();
+		ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fillRect(x0, y0, S, S);
+		ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 2;
+		for (let i = 1; i < 8; i++) { ctx.beginPath(); ctx.moveTo(x0 + i * S / 8, y0); ctx.lineTo(x0 + i * S / 8, y0 + S); ctx.moveTo(x0, y0 + i * S / 8); ctx.lineTo(x0 + S, y0 + i * S / 8); ctx.stroke(); }
+		ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 8;
+		ctx.beginPath(); ctx.moveTo(x0, y0 + S); ctx.lineTo(x0, y0); ctx.lineTo(x0 + S, y0); ctx.lineTo(x0 + S, y0 + S); ctx.stroke();
+		ctx.restore();
+		label(ctx, 'THIS WALL', x0 + S / 2, y0 - 2, 18, '#9aa3c8', { outlineWidth: 4 });
+	}
+	function planPlayers(ctx, x0, y0, S) {
+		for (const q of trackedPlayers()) {
+			const x = x0 + clamp(q.p.px, 0, 1) * S, y = y0 + (1 - clamp(q.p.pz, 0, 1)) * S;
+			art.circle(ctx, x, y, 17, { fill: PLAYER_COLORS[q.i % PLAYER_COLORS.length], stroke: 'white', lineWidth: 4 });
+		}
+	}
+
+	// the little cube map: which pieces are fixed, and where you are
+	// the cube's three layers side by side (top, middle, bottom), a square a piece
+	function drawMini(ctx, cx, cy, k) {
+		const gap = k * 1.1, gw = k * 3, x0 = cx - (gw * 3 + gap * 2) / 2;
+		const fr = Math.floor(rt * 8);
+		[1, 0, -1].forEach((y, li) => {
+			const gx = x0 + li * (gw + gap);
+			label(ctx, ['TOP', 'MIDDLE', 'BOTTOM'][li], gx + gw / 2, cy - gw / 2 - 30, 24, '#9aa3c8');
+			for (let z = -1; z <= 1; z++) for (let x = -1; x <= 1; x++) {
+				const px = gx + (x + 1.5) * k, py = cy + z * k;
+				const room = rooms[slotKey([x, y, z])];
+				if (!room) { art.circle(ctx, px, py, k * 0.18, { fill: '#3a1240' }); continue; }   // (the core)
+				if (room.solved) sticker2D(ctx, px, py, k, room.main);
+				else {
+					ctx.save(); ctx.globalAlpha *= 0.75;
+					sticker2D(ctx, px, py, k, '#222', { glitch: true, seed: x * 5 + y * 7 + z * 11 });
+					ctx.restore();
+				}
+				if (room === here) {
+					ctx.save();
+					ctx.strokeStyle = 'white'; ctx.lineWidth = 6; ctx.shadowColor = 'white'; ctx.shadowBlur = 20;
+					ctx.globalAlpha *= 0.6 + 0.4 * Math.sin(rt * 8);
+					ctx.beginPath(); ctx.roundRect(px - k / 2 - 4, py - k / 2 - 4, k + 8, k + 8, k * 0.22); ctx.stroke();
+					ctx.restore();
+				}
+			}
+		});
+		label(ctx, solvedCount() + ' / ' + ROOMS + ' FIXED', cx, cy + gw / 2 + 50, 40, 'white');
+	}
+
+	function drawWorld(ctx) {
+		if (phase === 'play' && here && cam.room) drawRoom(ctx);
+		if (phase === 'play' && roomState === 'pulse') drawPulse(ctx);
+		if (glitchFx > 0.01) drawGlitchBars(ctx, glitchFx);
+		if (flash > 0.01) { ctx.save(); ctx.fillStyle = 'rgba(255,255,255,' + Math.min(1, flash) + ')'; ctx.fillRect(0, 0, WIDTH, H); ctx.restore(); }
+	}
+
+	function drawGlitchBars(ctx, k) {
+		ctx.save();
+		const n = Math.floor(4 + k * 18), fr = Math.floor(rt * 14);
+		for (let i = 0; i < n; i++) {
+			const h1 = hash(fr * 17 + i * 3.3), h2 = hash(fr * 5 + i * 9.1), h3 = hash(fr + i * 1.7);
+			ctx.globalAlpha = 0.25 + 0.45 * k * h3;
+			ctx.fillStyle = GLITCH[Math.floor(h2 * GLITCH.length)];
+			ctx.fillRect(h1 * WIDTH - 200, hash(fr * 3 + i) * H, 200 + h2 * 900, 4 + h3 * 40 * k);
+		}
+		ctx.restore();
+	}
+
+	function drawRoom(ctx) {
+		const a = roomState === 'arrive' ? between(rs, arriveLen * 0.5, arriveLen) : roomState === 'travel' || roomState === 'out' ? 1 - between(rs, 0, 0.25) : 1;
+		if (a <= 0) return;
+		ctx.save();
+		ctx.globalAlpha = a;
+		const showPuzzle = !here.solved || roomState === 'solved' || (roomState === 'arrive' && here.p && !here.solved);
+		if (roomState === 'nav' || (here.solved && roomState !== 'solved' && roomState !== 'out')) drawNav(ctx);
+		else if (showPuzzle && here.p) drawPuzzle(ctx);
+		// the right wall: the little cube; the left wall: the room's clock
+		drawMini(ctx, W * 2 + W / 2, 430, 56);
+		if (!here.solved && roomState === 'puzzle') {
+			const P = PUZ[here.type], left = here.left, lim = P.limit || ROOM_LIMIT;
+			const warn = left < 20;
+			label(ctx, 'PIECE ' + (solvedCount() + 1) + ' OF ' + ROOMS, W / 2, 250, 44, '#cfd6ff');
+			label(ctx, fmt(left), W / 2, 390, 150, warn ? (Math.sin(rt * 12) > 0 ? '#ff4060' : 'white') : 'white');
+			label(ctx, 'UNTIL IT REBOOTS', W / 2, 500, 32, '#9aa3c8');
+			ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(W / 2 - 300, 560, 600, 18);
+			ctx.fillStyle = warn ? '#ff4060' : CYAN; ctx.fillRect(W / 2 - 300, 560, 600 * clamp(left / lim, 0, 1), 18);
+		}
+		ctx.restore();
+	}
+
+	function drawPuzzle(ctx) {
+		const P = PUZ[here.type], col = here.main;
+		const solved = roomState === 'solved';
+		panel(ctx, PB.x - 330, PB.y - 310, 660, 620, solved ? 'white' : col);
+		label(ctx, P.name, PB.x, 168, 60, col, { font: TITLE_FONT, weight: 400 });
+		fitLabel(ctx, P.caption, PB.x, 222, 28, 'white', W - 260);
+		ctx.save();
+		if (solved) ctx.globalAlpha *= 1 - between(rs, 0.6, 1.2) * 0.6;
+		P.draw(ctx, here.p, col);
+		ctx.restore();
+		// the room's time, along the top of the panel
+		const lim = P.limit || ROOM_LIMIT, k = clamp(here.left / lim, 0, 1);
+		ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(PB.x - 300, PB.y - 296, 600, 10);
+		ctx.fillStyle = here.left < 20 ? '#ff4060' : col; ctx.fillRect(PB.x - 300, PB.y - 296, 600 * k, 10);
+		if (P.floor) label(ctx, 'NO TAPPING: WALK!', PB.x, PB.y + 272, 26, GOLD);
+		if (solved) {
+			const age = rs;
+			show.slam(ctx, 'SOLVED!', PB.x, PB.y, 130, age, { font: TITLE_FONT, exact: true, fill: 'white' });
+		}
+	}
+
+	function drawNav(ctx) {
+		const exits = exitsOf(here);
+		const has = (d) => exits.find((e) => e.dir === d);
+		label(ctx, 'PICK A DOOR', PB.x, 168, 60, CYAN, { font: TITLE_FONT, weight: 400 });
+		fitLabel(ctx, 'MORE THAN HALF OF YOU: STAND IN A DOOR\'S ZONE TOGETHER', PB.x, 222, 28, 'white', W - 260);
+		const S = 470, x0 = PB.x - S / 2, y0 = PB.y - S / 2 + 20;
+		panel(ctx, x0 - 40, y0 - 50, S + 80, S + 80, CYAN);
+		floorPlan(ctx, x0, y0, S);
+		const zone = (d, path, lx, ly, arrow) => {
+			const e = has(d);
+			ctx.save();
+			path();
+			if (e) {
+				ctx.clip();
+				if (e.to.solved) { ctx.fillStyle = e.to.main; ctx.globalAlpha *= 0.55; ctx.fillRect(x0, y0, S, S); }
+				else { ctx.globalAlpha *= 0.4; glitchFill(ctx, x0, y0, S, S, d.length * 3); }
+			} else { ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fill(); }
+			ctx.restore();
+			if (e && vote.dir === e.dir) { ctx.save(); path(); ctx.strokeStyle = 'white'; ctx.lineWidth = 8 + 6 * Math.sin(rt * 14); ctx.stroke(); ctx.restore(); }
+			if (!e && (d === 'up' || d === 'down')) return;   // (no hatch there: just floor)
+			const small = d === 'up' || d === 'down' || d === 'front' || d === 'back';
+			label(ctx, e ? arrow : 'NO DOOR', lx, ly - (e ? 11 : 0), e ? (small ? 24 : 28) : 18, e ? 'white' : '#6b7088');
+			if (e) label(ctx, e.to.solved ? 'FIXED' : 'BROKEN', lx, ly + 15, 17, e.to.solved ? 'white' : MAGENTA);
+		};
+		const L = 0.22, B = 0.2, Fz = 0.18;
+		zone('left', () => { ctx.beginPath(); ctx.rect(x0, y0, S * L, S); }, x0 + S * L / 2, y0 + S * 0.5, '◀ LEFT');
+		zone('right', () => { ctx.beginPath(); ctx.rect(x0 + S * (1 - L), y0, S * L, S); }, x0 + S * (1 - L / 2), y0 + S * 0.5, 'RIGHT ▶');
+		zone('back', () => { ctx.beginPath(); ctx.rect(x0 + S * L, y0 + S * (1 - B), S * (1 - 2 * L), S * B); }, x0 + S * 0.5, y0 + S * (1 - B / 2), '▼ BACK');
+		zone('front', () => { ctx.beginPath(); ctx.rect(x0 + S * L, y0, S * (1 - 2 * L), S * Fz); }, x0 + S * 0.5, y0 + S * Fz / 2, '▲ FRONT');
+		for (const d of ['up', 'down']) {
+			const h = HATCH[d], hx = x0 + h.x * S, hy = y0 + (1 - h.z) * S;
+			zone(d, () => { ctx.beginPath(); ctx.arc(hx, hy, HATCH.r * S, 0, Math.PI * 2); }, hx, hy, d === 'up' ? '⇧ UP' : '⇩ DOWN');
+		}
+		planPlayers(ctx, x0, y0, S);
+		if (vote.dir) {
+			const k = clamp(vote.hold / VOTE_HOLD, 0, 1);
+			ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(x0, y0 + S + 18, S, 12);
+			ctx.fillStyle = GOLD; ctx.fillRect(x0, y0 + S + 18, S * k, 12);
+		}
+		// the side walls: the doors on them
+		const side = (w, d) => {
+			const e = has(d), cx = w * W + W / 2;
+			if (e) {
+				label(ctx, d === 'left' ? '◀ GO LEFT' : 'GO RIGHT ▶', cx, 230, 64, 'white', { font: TITLE_FONT, weight: 400 });
+				label(ctx, 'STAND BY THIS WALL', cx, 300, 30, '#cfd6ff');
+				label(ctx, e.to.solved ? 'THAT PIECE IS FIXED' : 'THAT PIECE IS BROKEN', cx, 820, 34, e.to.solved ? 'white' : MAGENTA);
+			}
+		};
+		side(0, 'left');
+		side(2, 'right');
+		// the door behind you: shown at the back edge of each side wall
+		if (has('back')) {
+			const e = has('back');
+			label(ctx, '◀ BACK', 170, 900, 38, e.to.solved ? 'white' : MAGENTA);
+			label(ctx, 'BACK ▶', W * 3 - 170, 900, 38, e.to.solved ? 'white' : MAGENTA);
+		}
+	}
+
+	function drawPulse(ctx) {
+		const n = solvedCount();
+		show.onWalls(ctx, function (c, w) {
+			if (w !== 1) return;
+			show.slam(c, 'PIECE FIXED!', W / 2, 230, 96, rs - 0.2, { font: TITLE_FONT, exact: true, fill: here.main });
+			show.slam(c, n + ' OF ' + ROOMS, W / 2, 330, 60, rs - 0.6, { font: TITLE_FONT, exact: true, fill: 'white' });
+		});
+	}
+
+	function drawBanner(ctx) {
+		if (!banner) return;
+		banner.t += 1 / 60;
+		const age = banner.t;
+		if (age > 2.6) { banner = null; return; }
+		if (!banner.warn) return;   // (puzzle names show in the room itself)
+		const a = 1 - between(age, 2.1, 2.6);
+		show.slam(ctx, banner.title, PB.x, PB.y - 40, 110, age, { font: TITLE_FONT, exact: true, fill: '#ff4060', alpha: a });
+		show.slam(ctx, banner.sub, PB.x, PB.y + 60, 40, age - 0.3, { exact: true, fill: 'white', alpha: a });
+	}
+
+	function drawFinale(ctx, bt) {
+		show.onWalls(ctx, function (c, w) {
+			if (escaped) {
+				if (finaleT < 0) {
+					if (w === 1) spaced(c, 'RESTORING THE CUBE', W / 2, 820, 36, 'rgba(220,235,255,' + (0.5 + 0.5 * Math.sin(bt * 6)) + ')', 12);
+					return;
+				}
+				show.slam(c, 'CUBE SOLVED!', W / 2, 250, 120, finaleT - 0.3, { font: TITLE_FONT, exact: true, fill: GOLD });
+				show.slam(c, 'YOU ESCAPED', W / 2, 370, 70, finaleT - 1.0, { font: TITLE_FONT, exact: true, fill: CYAN });
+				show.slam(c, 'WITH ' + fmt(finishedAt) + ' TO SPARE', W / 2, 455, 44, finaleT - 1.6, { exact: true, fill: 'white' });
+			} else {
+				show.slam(c, 'THE CUBE WINS', W / 2, 280, 116, bt - 0.4, { font: TITLE_FONT, exact: true, fill: MAGENTA });
+				show.slam(c, solvedCount() + ' OF ' + ROOMS + ' PIECES FIXED', W / 2, 400, 54, bt - 1.2, { exact: true, fill: 'white' });
+			}
+		});
+	}
+
+	/* ---------- input ---------- */
+
+	self.setPlayers = function (players) {
+		latest = players;
+	};
+
+	// taps: only on the front wall, and only from someone standing within reach
+	function reachable(x) {
+		const u = (x - W) / W, who = trackedPlayers();
+		if (!who.length) return { ok: true, i: -1 };
+		let best = null;
+		for (const q of who) {
+			const d = Math.abs(q.p.px - u) + Math.max(0, 0.75 - q.p.pz);
+			if (!best || d < best.d) best = { d, i: q.i, near: Math.abs(q.p.px - u) < 0.3 && q.p.pz > 0.55 };
+		}
+		return { ok: best.near, i: best.i };
+	}
+	function tap(at) {
+		if (!at || at.x < W || at.x > 2 * W) return;
+		if (show.paused) return;
+		const r = reachable(at.x);
+		if (!r.ok) return;
+		if (show.beat === 'controls' || phase === 'tutorial') {
+			tut.taps++;
+			spinBoost = Math.min(6, spinBoost + 2.5);
+			show.fx('pop', 0.5, 0.8 + Math.random() * 0.5);
+			glitchFx = Math.max(glitchFx, 0.3);
+			return;
+		}
+		if (phase !== 'play' || roomState !== 'puzzle' || !here || here.solved) return;
+		const P = PUZ[here.type];
+		if (P.tap) P.tap(here.p, at.x, at.y, r.i);
+	}
+	stage.$el.on('pointerdown.rubiks-escape', (e) => tap(IGB.toWorld(e)));
+
+	/* ---------- debug ---------- */
+
+	if (show.menu && show.menu.drow) {
+		const $row = show.menu.drow('CUBE');
+		show.menu.dbutton('SOLVE ROOM', function () {
+			if (show.beat !== 'play' || roomState !== 'puzzle') return;
+			solveRoom();
+		}, CYAN).appendTo($row);
+		show.menu.dbutton('LAST ROOM', function () {
+			if (show.beat !== 'play') return;
+			for (const k in rooms) if (rooms[k] !== here) rooms[k].solved = true;
+			for (const c of cubies) if (c !== here.cubie) c.glitchT = 0;
+		}, MAGENTA).appendTo($row);
+	}
+
+	self.state = () => Object.assign(show.state(), {
+		scores: scores.slice(),
+		phase,
+		roomState,
+		room: here ? { slot: here.slot, type: here.type, solved: here.solved, left: here.left } : null,
+		fixed: solvedCount(),
+		escaped,
+	});
+
+	self.test = {
+		skipTo(id) { show.go(id); },
+		jump(id) { show.go(id); },
+		solve() { if (roomState === 'puzzle') solveRoom(); },
+	};
+
+	self.fini = function () {
+		stage.$el.off('.rubiks-escape');
+		unlisten();
+		show.fini();
+		post.dispose();
+		envTex.dispose();
+		renderer.dispose();
+		renderer.forceContextLoss();
+	};
+
+	show.go('squad');
+	if (playersMeta) stage.timeout(() => initGame(playersMeta.length));
+	else show.pickPlayers(initGame);
+});
