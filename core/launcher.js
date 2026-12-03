@@ -53,8 +53,8 @@ $(function () {
 	const findFolder = (key) => IGB.manifest.find((f) => slug(f.folder) === key);
 	const folderOf = (entry) => entry && IGB.manifest.find((f) => f.folder === entry.folder);
 
-	// Pages of their own (the old platform's games, the 2024 sketches) live
-	// on GitHub Pages, not in the hub artifact: anywhere else, they load from there.
+	// Pages of their own (manifest `page:`) live on GitHub Pages, not in the hub
+	// artifact: anywhere else, they load from there.
 	const PAGES = 'https://electricplaybox.github.io/igb/';
 	const onPages = location.host === 'electricplaybox.github.io';
 	const remote = (path) => (/^(https?:)?\/\//.test(path) ? path : (onPages ? '' : PAGES) + encodeURI(path));

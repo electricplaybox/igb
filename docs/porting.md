@@ -1,12 +1,13 @@
 # Porting a prototype from the old platform
 
-**Status (9 Oct 2026): done.** Every game in the old menu is ported, each
-by one agent and then checked by a second, adversarial one against the
-original (the workflow and its specs are in the git history). What
-stays in the old platform: Tiny Tennis,
-Adventure (all playable from the hub's folders through `legacy.html`), the
-unlisted experiments, all in `proto/js/`. This guide is how to bring any of them
-across.
+**Status (3 Dec 2026): done.** Every game in the old menu was ported in
+October 2026, and the last ones (the Batman games, Adventure, Tiny Tennis)
+and the two 2024 sketch pages kept on the hub (I Don't Know Much, Maze
+Scroller) in December. The old platform's launcher (`legacy.html`) and code
+(`proto/`) are gone from the repo; the unlisted old experiments are in its
+git history (before commit "Remove the old platform"), and the original
+platform is still at `~/Documents/igb/igb-proto`. This guide is how any of
+them comes across.
 
 The old platform (`~/Documents/igb/igb-proto`) built every game out of DOM
 elements styled by CSS strings injected from JavaScript, and loaded every game

@@ -392,7 +392,7 @@ instance.
 | `box` | the game's mystery box in Box Party: `{ color, bg, note, name }` |
 | `title` | the title drop's lines (Showtime games) |
 | `hidden` | `true` to leave it off the hub; it still runs by `#<id>` (the template, the Studio's example scene) |
-| `page` | instead of a game file, a page of its own that the hub opens (the old platform's unported games in `legacy.html`, the 2024 sketches); it and its icon load from GitHub Pages |
+| `page` | instead of a game file, a page of its own that the hub opens; it and its icon load from GitHub Pages (none use it now) |
 
 A folder is `{ folder, color, note, games }`: its name, its tile's tint, a
 line under its name when open. A `{ section: 'Name' }` in its games starts a
@@ -400,11 +400,9 @@ labelled group (Box Party: the party, the minigames, candidates and rejects).
 Tapping a folder grows it, as on a phone, into a panel filling the front
 wall; a tap outside closes it.
 
-The old platform's launcher is kept as `legacy.html` (with its code and art
-in `proto/`) for the games never ported: Adventure and Tiny Tennis
-(`legacy.html?Adventure`). Two 2024 sketches from before the platform stay at
-the repo root, `quiz IGB/` (I Don't Know Much) and `los/maze-nav.html` (Maze
-Scroller); the hub's 2024 Sketches folder links to them.
+Every game on the hub runs on this platform. The old platform's launcher and
+code, and the 2024 sketch pages, were ported and removed in December 2026
+(they're in the git history).
 
 ## Tools
 
