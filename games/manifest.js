@@ -157,18 +157,10 @@ IGB.manifest = [
 		{ id: 'bowling-bonanza', name: 'Bowling Bonanza', icon: 'assets/icons/bowling-bonanza.png',
 			box: { color: 'white', bg: 'gray' } },
 		{ id: 'cupping-balls', name: 'Cupping Balls', icon: 'assets/icons/cupping-balls.png' },
-		// (the old platform's, never ported: they open in legacy.html)
-		{ id: 'vertigo', name: 'Vertigo', page: 'legacy.html?Vertigo', icon: 'proto/img/party/icon-maze.png' },
-		{ id: 'goalie', name: 'Goalie', page: 'legacy.html?Goalie' },   // (the first go at Goal Patrol)
 		{ id: 'ball-spin', name: 'Ball Spin' },
-		{ id: 'dance-mat', name: 'Dance Mat' },
-		{ id: 'soft-serve', name: 'Soft Serve', icon: 'assets/icons/soft-serve.jpg' },
-		{ id: 'platform', name: 'Platform', icon: 'assets/icons/platform.jpg' },
 		{ id: 'pump-pop', name: 'Pump Pop', icon: 'assets/icons/pump-pop.png' },
 		{ id: 'boom-chain', name: 'Boom Chain' },
 		{ id: 'roulette-runner', name: 'Roulette Runner', icon: 'assets/icons/roulette-runner.png' },
-		{ id: 'claw-chaos-2d', name: 'Claw Chaos', page: 'legacy.html?Claw Chaos', icon: 'proto/img/party/icon-claw-chaos.png' },
-		{ id: 'claw-game', name: 'Claw Game', page: 'legacy.html?Claw Game', icon: 'proto/img/party/icon-claw.png' },
 	] },
 
 	{ folder: 'Experiments', color: '#9be15d', games: [
