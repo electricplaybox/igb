@@ -90,11 +90,10 @@ IGB.manifest = [
 		{ id: 'riddler-says', name: 'Riddler Says', icon: 'assets/icons/riddler-says.png', file: 'games/riddler-says.js',
 			title: { lines: [{ text: 'RIDDLER', fill: '#39ff14', glow: '#39ff14', font: 'VCRFONT' }, { text: 'SAYS', fill: '#ffffff', glow: '#39ff14', font: 'VCRFONT' }], font: 'VCRFONT' }, box: { color: '#39ff14', bg: '#0b1a07', note: 'PUZZLE' } },
 		{ id: 'riddler', name: 'Riddler', icon: 'assets/icons/riddler.png', file: 'games/riddler.js' },
-		// (the old platform's, never ported: they open in legacy.html)
-		{ id: 'grappler', name: 'Grappler', page: 'legacy.html?Grappler', icon: 'proto/img/icon-grapple.png' },
-		{ id: 'batman-driving', name: 'Driving', page: 'legacy.html?Driving', icon: 'proto/img/icon-driving.png' },
-		{ id: 'batarang', name: 'Batarang', page: 'legacy.html?Batarang', icon: 'proto/img/icon-bat-vines.png' },
-		{ id: 'batman-score', name: 'Batman Score', page: 'proto/score-final.html' },
+		// (ported from the old platform, Dec 2026)
+		{ id: 'grappler', name: 'Grappler', icon: 'assets/icons/grappler.png' },
+		{ id: 'batman-driving', name: 'Driving', icon: 'assets/icons/batman-driving.png' },
+		{ id: 'batarang', name: 'Batarang', icon: 'assets/icons/batarang.png' },
 	] },
 
 

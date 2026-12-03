@@ -3,7 +3,7 @@
 **Status (9 Oct 2026): done.** Every game in the old menu is ported, each
 by one agent and then checked by a second, adversarial one against the
 original (the workflow and its specs are in the git history). What
-stays in the old platform: the Batman prototypes, Tiny Tennis,
+stays in the old platform: Tiny Tennis,
 Adventure (all playable from the hub's folders through `legacy.html`), the
 unlisted experiments, all in `proto/js/`. This guide is how to bring any of them
 across.

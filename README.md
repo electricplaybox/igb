@@ -400,10 +400,10 @@ Tapping a folder grows it, as on a phone, into a panel filling the front
 wall; a tap outside closes it.
 
 The old platform's launcher is kept as `legacy.html` (with its code and art
-in `proto/`) for the games never ported: Grappler, Driving, Batarang,
-Adventure and Tiny Tennis (`legacy.html?Grappler`). The folders at the
-repo root (`sth/`, `bmc/`, `los/`, `quiz IGB/`, ...) are the 2024 sketches
-from before the platform; the hub's 2024 Sketches folder links to them.
+in `proto/`) for the games never ported: Adventure and Tiny Tennis
+(`legacy.html?Adventure`). Two 2024 sketches from before the platform stay at
+the repo root, `quiz IGB/` (I Don't Know Much) and `los/maze-nav.html` (Maze
+Scroller); the hub's 2024 Sketches folder links to them.
 
 ## Tools
 
