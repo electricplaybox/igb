@@ -1490,30 +1490,39 @@ window.Showtime = function (stage, opts) {
 	const $debugWall = wallPanel(2).css({ paddingRight: '240px' }).hide();   // (well clear of the right-hand panel on the wall's edge)
 	menu($debugWall, true);
 
-	// Off the box, on a desk, the debug options go below the walls instead, in the page's
-	// empty strip between the walls and the gamebox simulator, so nothing of the game is
-	// covered (the walls keep the pause menu). Only when there's room; else on the right wall.
+	// Off the box, on a desk, the debug options go below the walls instead, so nothing of
+	// the game is covered (the walls keep the pause menu): in the launcher's column under
+	// the walls (igb-desk), straight under the gamebox simulator; on a page without one, in
+	// the strip under the walls. Only when there's room; else on the right wall.
+	const desk = document.querySelector('igb-desk');
 	const $debugPage = $('<showtime-debug>').css({
-		display: 'none', position: 'fixed', left: 0, right: 0, margin: '0 auto', width: 'fit-content', maxWidth: 'calc(100vw - 32px)',
+		display: 'none', flex: 'none', width: 'fit-content', maxWidth: 'calc(100vw - 32px)',
 		boxSizing: 'border-box', padding: '10px 14px', overflowY: 'auto', zIndex: 1001, zoom: 0.72,
 		background: 'rgba(8, 6, 18, 0.94)', border: '2px solid rgba(159, 182, 216, 0.35)', borderRadius: '22px', boxShadow: '0 8px 0 rgba(0,0,0,0.4)',
-	}).on('click', (e) => e.stopPropagation()).appendTo('body');
+	}).css(desk ? {} : { position: 'fixed', left: 0, right: 0, margin: '0 auto' })
+		.on('click', (e) => e.stopPropagation()).appendTo(desk || 'body');
 	stage.own(() => $debugPage.remove());
-	// (where it would go: under the walls, over the simulator; null if it doesn't fit)
+	// (how tall it can be, and where it goes without the column; null if it doesn't fit)
 	function debugRoom() {
 		if (live) return null;
-		const igb = document.querySelector('igb');
-		if (!igb) return null;
-		const z = 0.72, top = igb.getBoundingClientRect().bottom + 12;
-		const sim = document.querySelector('igb-simulator');
-		const sr = sim && getComputedStyle(sim).display !== 'none' ? sim.getBoundingClientRect() : null;
-		const bottom = (sr && sr.height ? sr.top : window.innerHeight) - 12;
+		const z = 0.72;
+		let top;
+		if (desk) {
+			const sim = document.querySelector('igb-simulator');
+			const shown = sim && getComputedStyle(sim).display !== 'none';
+			top = shown ? sim.getBoundingClientRect().bottom + 12 : desk.getBoundingClientRect().top;
+		} else {
+			const igb = document.querySelector('igb');
+			if (!igb) return null;
+			top = igb.getBoundingClientRect().bottom + 12;
+		}
+		const bottom = window.innerHeight - 12;
 		return bottom - top >= 120 ? { top: top / z, max: (bottom - top) / z } : null;
 	}
 	function placeDebug() {
 		const r = debugRoom();
 		if (!r) return false;
-		$debugPage.css({ top: r.top + 'px', maxHeight: r.max + 'px' });
+		$debugPage.css(desk ? { maxHeight: r.max + 'px' } : { top: r.top + 'px', maxHeight: r.max + 'px' });
 		return true;
 	}
 	$(window).on('resize.showtime-debug', () => { if ($debugPage.is(':visible') && !placeDebug()) setPaused(true, 'debug'); });

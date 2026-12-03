@@ -27,16 +27,17 @@ body {
 	font-weight: 600;
 }
 
-/* The three walls, side by side, filling the window's width. */
+/* The three walls, side by side, filling the window's width, along its top
+   (at a desk, the simulator and the debug options go in the column below:
+   igb-desk). */
 igb {
 	display: block;
 	position: fixed;
 	left: 0;
 	right: 0;
 	top: 0;
-	bottom: 0;
 	width: 100vw;
-	margin: auto;
+	margin: 0 auto;
 	overflow: hidden;
 	background: #222;
 }
@@ -481,18 +482,36 @@ igb-ripple {
 
 /* ---------- gamebox simulator ---------- */
 
-/* The little box under the stage (drawn on a canvas by core/players.js), centred,
-   with a card of the controls beside it. */
-igb-simulator {
-	display: block;
+/* The column under the walls (1000/4800 of the window's width tall): the
+   gamebox simulator, then Showtime's debug options when
+   they're open (shared/showtime.js), each centred, the one under the other. */
+igb-desk {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 12px;
 	position: absolute;
 	left: 0;
 	right: 0;
-	bottom: 16px;
-	margin: auto;
+	top: calc(100vw * 1000 / 4800 + 16px);
+	bottom: 0;
+	overflow: hidden;
+	pointer-events: none;   /* (only its contents catch taps) */
+	z-index: 1000;
+}
+
+igb-desk > * {
+	pointer-events: auto;
+}
+
+/* The little box (drawn on a canvas by core/players.js), with a card of the
+   controls beside it. */
+igb-simulator {
+	display: block;
+	position: relative;
+	flex: none;
 	width: 300px;
 	height: 210px;
-	z-index: 1000;
 	font-family: Rubik, sans-serif;
 }
 
