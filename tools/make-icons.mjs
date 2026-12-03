@@ -110,44 +110,6 @@ const icons = await page.evaluate(() => {
 		ctx.fillText('3', 128, 32);
 	});
 
-	// Roll Call: meeps lined up on their colour pads under the stars.
-	make('roll-call', function (ctx) {
-		ctx.fillStyle = grad(ctx, 0, S, '#2a1060', '#5a2a9a');
-		ctx.fillRect(0, 0, S, S);
-		for (let i = 0; i < 40; i++) circle(ctx, (i * 97) % S, (i * 53) % 150, 1 + (i % 3) * 0.6, 'rgba(255,255,255,0.7)');
-		ctx.fillStyle = '#4a1f8a';
-		ctx.beginPath();
-		ctx.moveTo(0, 190);
-		ctx.lineTo(70, 150);
-		ctx.lineTo(140, 178);
-		ctx.lineTo(210, 140);
-		ctx.lineTo(S, 170);
-		ctx.lineTo(S, S);
-		ctx.lineTo(0, S);
-		ctx.fill();
-		const colours = ['#ff2a2a', '#2a5cff', '#32cd32'];
-		colours.forEach(function (c, i) {
-			const x = 58 + i * 70;
-			ellipse(ctx, x, 214, 30, 9, c);
-			rrect(ctx, x - 4, 168, 8, 44, 4, 'white');              // legs and body, meep-thin
-			rrect(ctx, x - 22, 92, 44, 80, 22, 'white');           // the head
-			rrect(ctx, x - 22, 104, 44, 10, 3, c);                 // headband
-			circle(ctx, x - 8, 136, 4, '#222');
-			circle(ctx, x + 8, 136, 4, '#222');
-			ctx.beginPath();
-			ctx.arc(x, 146, 7, 0.15 * Math.PI, 0.85 * Math.PI);
-			ctx.strokeStyle = '#222';
-			ctx.lineWidth = 3;
-			ctx.stroke();
-		});
-		rrect(ctx, 96, 18, 64, 44, 12, 'white');
-		ctx.fillStyle = '#5a2a9a';
-		ctx.font = 'bold 34px sans-serif';
-		ctx.textAlign = 'center';
-		ctx.textBaseline = 'middle';
-		ctx.fillText('?', 128, 41);
-		poly(ctx, [[120, 60], [136, 60], [128, 72]], 'white');
-	});
 
 	// Backrooms: yellow wallpaper, a buzzing panel, a dark doorway.
 	make('backrooms', function (ctx) {

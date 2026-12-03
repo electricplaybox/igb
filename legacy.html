@@ -7,7 +7,7 @@
 	<!--
 		The old platform's launcher, as it was before the new hub (index.html)
 		replaced it in October 2026, kept for its games that were never ported:
-		legacy.html?Grappler, ?Driving, ?Batarang, ?Adventure, ?Pong, ?Tiny%20Tennis.
+		legacy.html?Grappler, ?Driving, ?Batarang, ?Adventure, ?Tiny%20Tennis.
 		The hub's folders link here; its home button goes back to the hub.
 	-->
 	
@@ -28,13 +28,9 @@
 	<script type="text/javascript" src="./proto/js/shared/audio-player.js"></script>
 
 	<!-- MUSIC -->
-	<script type="text/javascript" src="./proto/js/music/pixelpaddle.js"></script>
 
 	<!-- EXPERIMENTS -->
 	<script type="text/javascript" src="./proto/js/experiments/adventure.js"></script>
-	<script type="text/javascript" src="./proto/js/experiments/life-meep.js"></script>
-	<script type="text/javascript" src="./proto/js/experiments/life.js"></script>
-	<script type="text/javascript" src="./proto/js/experiments/minecraft.js"></script>
 
 	<!-- SPORT -->
 	<script type="text/javascript" src="./proto/js/sport/tennis.js"></script>
@@ -96,7 +92,6 @@
 				
 				'Classics':{
 					'Adventure':window.Adventure,
-					'Pong':window.PixelPaddle,
 					'Tiny Tennis':window.TinyFootball,
 				},
 				'Batman':{
@@ -107,8 +102,6 @@
 				},
 
 				'Experiments':{
-					'Minecraft':window.MinecraftGame,
-					'Life':window.LifeGame,
 					'Ball Spin':window.BallSpinGame,
 				},
 
@@ -183,7 +176,6 @@
 			const ICONS = {
 
 				//'SEQUENCER':'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRv98I4I2dS0_MpTEslbm0s9EYzedPtcvDLKg&s',
-				'Pong':'./proto/img/icon-pong.png',
 				'Tiny Tennis':'./proto/img/icon-tennis.png',
 				'Riddler':'./proto/img/icon-riddler.png',
 				'Batarang':'./proto/img/icon-bat-vines.png',
@@ -348,7 +340,7 @@
 			$('[btn=home]').click(function() {
 				// (back to the new hub, at the folder the game is in)
 				const id = decodeURIComponent(window.location.search.substr(1).split('&')[0]);
-				const folder = { Adventure: 'experiments', Pong: 'experiments', 'Tiny Tennis': 'experiments', Grappler: 'batman', Driving: 'batman', Batarang: 'batman' }[id];
+				const folder = { Adventure: 'experiments', 'Tiny Tennis': 'experiments', Grappler: 'batman', Driving: 'batman', Batarang: 'batman' }[id];
 				window.location.assign('index.html' + (folder ? '#folder=' + folder : ''));
 			})
 

@@ -85,18 +85,6 @@ IGB.manifest = [
 			box: { color: '#ffcf3f', bg: '#ff4fa8', note: 'RHYTHM' } },
 	] },
 
-	{ folder: 'Warm-Ups', color: '#3ad1ff', games: [
-		{ id: 'roll-call', name: 'Roll Call', icon: 'assets/icons/roll-call.png',
-			title: { lines: [{ text: 'ROLL CALL', fill: '#a77bff', glow: '#7538D4' }] }, box: { color: '#7538D4', bg: '#f2f0ff', note: 'ICEBREAKER' } },
-		{ id: 'tether-net', name: 'Tether Net',
-			box: { color: '#ff6a2b', bg: '#2b2f4a', note: 'TEAMWORK' } },
-		{ id: 'floor-is-lava', name: 'Floor Is Lava',
-			box: { color: '#ff4a1c', bg: '#3a1408', note: 'SURVIVAL' } },
-		{ id: 'lava-couch', name: 'Lava Couch',
-			box: { color: '#ff4a1c', bg: '#5a2a7a', note: 'TEAMWORK' } },
-		{ id: 'echo', name: 'Echo',
-			box: { color: '#3ad1ff', bg: '#0b1630', note: 'DODGE' } },
-	] },
 
 	{ folder: 'Batman', color: '#ffe14a', games: [
 		{ id: 'riddler-says', name: 'Riddler Says', icon: 'assets/icons/riddler-says.png', file: 'games/riddler-says.js',
@@ -164,11 +152,8 @@ IGB.manifest = [
 	] },
 
 	{ folder: 'Experiments', color: '#9be15d', games: [
-		{ id: 'minecraft', name: 'Minecraft' },
-		{ id: 'life', name: 'Life' },
 		// (the old platform's, never ported: they open in legacy.html)
 		{ id: 'adventure', name: 'Adventure', page: 'legacy.html?Adventure', icon: 'proto/img/icon-adventure.png' },
-		{ id: 'pong', name: 'Pong', page: 'legacy.html?Pong', icon: 'proto/img/icon-pong.png' },
 		{ id: 'tiny-tennis', name: 'Tiny Tennis', page: 'legacy.html?Tiny Tennis', icon: 'proto/img/icon-tennis.png' },
 	] },
 

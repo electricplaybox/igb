@@ -19,7 +19,7 @@ const ffdir = fs.readdirSync(cache).find((d) => d.startsWith('ffmpeg'));
 const FFMPEG = path.join(cache, ffdir, fs.readdirSync(path.join(cache, ffdir)).find((f) => f.startsWith('ffmpeg')));
 
 const CLIP = 5;        // seconds of play in each clip
-const WARM = { 'red-light-green-light': 9, mingle: 8, backrooms: 8, 'gwi-ma-showdown': 7, 'roll-call': 6, 'loop-island': 6, 'quill-relay': 7, 'iron-stride': 8, 'twin-tail-tower': 7, 'tails-escape': 7, 'knuckles-quest': 7 };   // seconds to let each play first
+const WARM = { 'red-light-green-light': 9, mingle: 8, backrooms: 8, 'gwi-ma-showdown': 7, 'loop-island': 6, 'quill-relay': 7, 'iron-stride': 8, 'twin-tail-tower': 7, 'tails-escape': 7, 'knuckles-quest': 7 };   // seconds to let each play first
 
 const server = await serve(PROJECT);
 const b = await browser();
