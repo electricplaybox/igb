@@ -172,6 +172,8 @@ $(function () {
 	function showMenu(folder) {
 		stopGame();
 		starting++;
+		clearTimeout(loadingTimer);
+		$loading.hide();
 		document.title = (folder ? folder.folder + ' · ' : '') + 'IGB Prototypes';
 		$igb.addClass('home');
 		$menu.show();
@@ -194,6 +196,20 @@ $(function () {
 
 	/* ---------- running a game ---------- */
 
+	// While a game loads: the walls black, a wheel turning in the middle of each.
+	const $loading = $('<igb-loading>').hide().appendTo($world);
+	for (let wall = 0; wall < 3; wall++) $('<igb-wheel>').css({ left: (wall + 0.5) * IGB.W + 'px' }).appendTo($loading);
+	let loadingTimer = 0;
+	function loading(on) {
+		clearTimeout(loadingTimer);
+		if (on) { $loading.removeClass('done').show().appendTo($world); return; }   // (last, over the stage the game is about to add)
+		// (fades once the game has drawn its first frame; on timers, so it goes even where frames are held back)
+		loadingTimer = setTimeout(() => {
+			$loading.addClass('done');
+			loadingTimer = setTimeout(() => $loading.hide(), 300);
+		}, 80);
+	}
+
 	function stopGame() {
 		if (game) IGB.stop(game);
 		game = undefined;
@@ -214,6 +230,7 @@ $(function () {
 		$menu.hide();
 		$igb.removeClass('home');
 		document.title = entry.name + ' · IGB';
+		loading(true);
 		try {
 			const started = await IGB.start(entry.id, $world, squad());
 			if (token !== starting) { IGB.stop(started); return; }   // switched away while it loaded
@@ -225,6 +242,7 @@ $(function () {
 			console.error(err);
 			log('Could not start ' + entry.name + ': ' + err.message);
 		}
+		if (token === starting) loading(false);
 	}
 
 	IGB.players.onUpdate(function (players) {

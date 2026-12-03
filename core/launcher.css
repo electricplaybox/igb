@@ -379,6 +379,41 @@ igb-folder.many igb-icon {
 	line-height: 104px;
 }
 
+/* ---------- loading (core/launcher.js) ---------- */
+
+/* Over the walls while a game loads: black, a wheel in the middle of each wall. */
+igb-loading {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 4800px;
+	height: 1000px;
+	background: black;
+	z-index: 900;
+	transition: opacity 0.25s;
+}
+
+igb-loading.done {
+	opacity: 0;
+}
+
+igb-wheel {
+	position: absolute;
+	top: 500px;
+	width: 120px;
+	height: 120px;
+	margin: -60px 0 0 -60px;
+	box-sizing: border-box;
+	border-radius: 50%;
+	border: 12px solid rgba(255, 255, 255, 0.15);
+	border-top-color: white;
+	animation: igb-spin 0.9s linear infinite;
+}
+
+@keyframes igb-spin {
+	to { transform: rotate(360deg); }
+}
+
 /* ---------- controls and log ---------- */
 
 /* Home and restart: a panel on the right wall's edge, halfway down, the
