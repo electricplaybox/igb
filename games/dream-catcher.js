@@ -641,11 +641,12 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 				d.x = d.hx; d.z = d.hz;
 				d.y = 0.5 + Math.sin(t * 2 + d.seed) * 0.07;
 			} else if (d.state === 'bank') {
-				// poured into the hourglass's top
+				// swirled down into the void
 				const k = easeInOut(Math.max(0, d.t) / 0.6);
-				d.x = lerp(d.sx, d.to.x, k);
-				d.z = lerp(d.sz, d.to.z, k);
-				d.y = lerp(d.sy, 2.0, k) + Math.sin(k * Math.PI) * 0.6;
+				const ox = d.sx - d.to.x, oz = d.sz - d.to.z, sp = k * Math.PI * 1.6, rad = 1 - k;
+				d.x = d.to.x + (ox * Math.cos(sp) - oz * Math.sin(sp)) * rad;
+				d.z = d.to.z + (ox * Math.sin(sp) + oz * Math.cos(sp)) * rad;
+				d.y = lerp(d.sy, 0.0, k) + Math.sin(k * Math.PI) * 0.35;
 				if (d.t > 0.6) d.dead = true;
 			} else if (d.state === 'pop') {
 				d.y += dt * 1.2;
@@ -722,9 +723,14 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 	moon.shadow.bias = -0.0006;
 	scene.add(moon);
 	scene.add(moon.target);
-	const NIGHT_LIGHT = { hemiSky: new THREE.Color(0x6f86d6), hemiGround: new THREE.Color(0x1a1a30), hemi: 0.9, sun: new THREE.Color(0xbcd0ff), sunI: 1.15, pos: new THREE.Vector3(0, 16, -7), env: 0.35, exp: 1.0 };
+	const NIGHT_LIGHT = { hemiSky: new THREE.Color(0x5a6cb8), hemiGround: new THREE.Color(0x10101e), hemi: 0.6, sun: new THREE.Color(0xa8bcff), sunI: 0.85, pos: new THREE.Vector3(0, 16, -7), env: 0.35, exp: 1.0 };
 	const DAY_LIGHT = { hemiSky: new THREE.Color(0xcfe6ff), hemiGround: new THREE.Color(0x6a8a4a), hemi: 1.35, sun: new THREE.Color(0xffd9a8), sunI: 2.6, pos: new THREE.Vector3(0, 9, 14), env: 0.85, exp: 1.08 };
 	const DAWN_LIGHT = { hemiSky: new THREE.Color(0xa58ad0), hemiGround: new THREE.Color(0x40304a), hemi: 1.0, sun: new THREE.Color(0xff9a6a), sunI: 1.6, pos: new THREE.Vector3(0, 5, 15), env: 0.5, exp: 1.02 };
+
+	// the floors take a night tint (deep moonlit blue) that lifts as the sun comes up
+	const NIGHT_FLOOR = new THREE.Color(0x3a4270), _white = new THREE.Color(1, 1, 1);
+	const floors = [];
+	const nightFloor = (mat) => { floors.push(mat); mat.color.copy(NIGHT_FLOOR); return mat; };
 
 	/* textures, painted */
 
@@ -929,13 +935,6 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 				}
 				c.restore();
 			}
-			// the hourglass plazas: a carved ring across their four stones
-			for (const h of m.hgCells) {
-				const x = (h.c + 1) * s, y = (h.r + 1) * s;
-				c.strokeStyle = 'rgba(150,120,80,0.35)';
-				c.lineWidth = 5;
-				c.beginPath(); c.arc(x, y, s * 0.8, 0, Math.PI * 2); c.stroke();
-			}
 			// the page it's printed on: paper fibres over everything
 			for (let i = 0; i < 60000; i++) {
 				c.fillStyle = rnd() < 0.5 ? 'rgba(255,250,235,0.07)' : 'rgba(70,50,20,0.05)';
@@ -953,7 +952,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 	}
 
 	const MAT = {
-		bank: new THREE.MeshStandardMaterial({ map: TEX.grassSide, roughness: 0.95 }),
+		bank: nightFloor(new THREE.MeshStandardMaterial({ map: TEX.grassSide, roughness: 0.95 })),
 		planks: new THREE.MeshStandardMaterial({ map: TEX.planks, roughness: 0.8 }),
 		wood: new THREE.MeshStandardMaterial({ color: 0x6a4424, roughness: 0.75 }),
 		darkWood: new THREE.MeshStandardMaterial({ color: 0x3a2414, roughness: 0.75 }),
@@ -1392,7 +1391,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 	function buildVillage(m) {
 		const g = m.group;
 		// the island
-		const groundMat = new THREE.MeshStandardMaterial({ map: groundTexture(m), roughness: 0.9 });
+		const groundMat = nightFloor(new THREE.MeshStandardMaterial({ map: groundTexture(m), roughness: 0.9 }));
 		groundMat.map.anisotropy = 8;
 		const deep = HALF - ZF + 0.6;
 		const isl = new THREE.Mesh(new THREE.BoxGeometry(SIZE + 0.6, 1.0, deep), [MAT.bank, MAT.bank, groundMat, MAT.bank, MAT.bank, MAT.bank]);
@@ -1526,61 +1525,71 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		m.cottages.push({ c, r, x, z, mesh: st.face, mat, glow, near, villager, spots: [], next: rand(0, DREAM_EVERY), zzz: Math.random() * 3, snore: Math.random() < 0.22, top: HOUSE.heights[hi] + HOUSE.rise, outAt: 99, wakeAt: 99 });
 	}
 
-	// an hourglass: two glass bulbs in a brass-and-wood frame. The night's sand
-	// drains from the top as the clock runs; banked dreams fill the bottom in
-	// layers of their catchers' colours.
+	// a dream void: a hole torn in the page, with the night swirling down it. Spiral arms
+	// turn in toward a black heart, in the colours of the dreams banked in it; it spins
+	// faster as a tail pours in. At dawn it closes, and the banked dreams burst out.
+	const VOID_R = 1.0;
+	const VOID_VS = `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+	const VOID_FS = `
+		varying vec2 vUv;
+		uniform float uTime, uSpin, uOpen, uFill, uSeed;
+		uniform vec3 uCols[4];
+		uniform int uN;
+		const float TAU = 6.28318530718;
+		void main() {
+			vec2 p = vUv * 2.0 - 1.0;
+			float r = length(p) / max(uOpen, 0.001);
+			float a = atan(p.y, p.x);
+			// the torn paper: a ragged hole, in a ragged white lip
+			float hole = 0.8 + 0.045 * sin(a * 7.0 + uSeed) + 0.03 * sin(a * 13.0 + uSeed * 2.3) + 0.018 * sin(a * 29.0 + uSeed * 4.1);
+			float lip = hole + 0.1 + 0.02 * sin(a * 11.0 + uSeed * 3.7) + 0.012 * sin(a * 23.0);
+			if (r > lip) discard;
+			if (r > hole) {
+				float k = (r - hole) / (lip - hole);
+				gl_FragColor = vec4(vec3(0.9, 0.87, 0.82) * (0.5 + 0.35 * k), 1.0);
+				return;
+			}
+			float rr = r / hole;
+			// the swirl: three arms winding in, turning
+			float u = a / TAU * 3.0 + pow(rr, 0.6) * 2.4 - uSpin;
+			float s = fract(u);
+			int arm = int(mod(floor(u), 3.0));
+			vec3 armCol = vec3(0.62, 0.5, 1.0);
+			if (uN > 0) {
+				int ci = arm - (arm / uN) * uN;
+				for (int i = 0; i < 4; i++) if (i == ci) armCol = uCols[i];
+			}
+			float band = smoothstep(0.0, 0.03, s) * (1.0 - smoothstep(0.42, 0.45, s));
+			float thin = smoothstep(0.6, 0.62, s) * (1.0 - smoothstep(0.66, 0.68, s));
+			vec3 deep = mix(vec3(0.0, 0.0, 0.01), vec3(0.08, 0.05, 0.2), smoothstep(0.1, 1.0, rr));
+			float lit = smoothstep(0.08, 0.75, rr) * (0.45 + 0.55 * uFill);
+			vec3 c = deep + armCol * band * lit * 0.85 + vec3(0.75, 0.7, 1.0) * thin * lit * 0.35;
+			// a shadowed rim just inside the tear
+			c *= 0.35 + 0.65 * smoothstep(1.0, 0.86, rr);
+			// a few specks falling in
+			float ring = floor(rr * 9.0);
+			float ang = fract(a / TAU + uSpin * (0.3 + ring * 0.05) + ring * 0.37);
+			float speck = step(0.985, fract(sin(ring * 12.9 + floor(ang * 18.0) * 78.2) * 43758.5)) * step(abs(fract(rr * 9.0) - 0.5), 0.12) * step(abs(fract(ang * 18.0) - 0.5), 0.1);
+			c += vec3(1.0, 0.95, 0.8) * speck * smoothstep(0.15, 0.5, rr);
+			gl_FragColor = vec4(c, 1.0);
+		}`;
 	function buildHourglass(m, c, r) {
 		const x = cellX(c) + CS / 2, z = cellZ(r) + CS / 2;
 		const outer = new THREE.Group();
 		outer.position.set(x, 0, z);
-		const g = new THREE.Group();   // (this is what flips: about its middle)
-		const mid = HG.y0 + HG.bulb;
-		g.position.y = mid;
-		outer.add(g);
-		const base = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.6, 0.14, 24), MAT.darkWood);
-		base.position.y = -HG.bulb - 0.09;
-		const top = base.clone();
-		top.position.y = HG.bulb + 0.09;
-		g.add(base, top);
-		for (let k = 0; k < 3; k++) {
-			const a = k / 3 * Math.PI * 2;
-			const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, HG.bulb * 2 + 0.1, 8), MAT.brass);
-			post.position.set(Math.cos(a) * 0.5, 0, Math.sin(a) * 0.5);
-			g.add(post);
-		}
-		const pts = [];
-		for (let k = 0; k <= 16; k++) { const u = k / 16; pts.push(new THREE.Vector2(bulbR(u), -HG.bulb + u * HG.bulb)); }
-		for (let k = 1; k <= 16; k++) { const u = k / 16; pts.push(new THREE.Vector2(bulbR(1 - u), u * HG.bulb)); }
-		const glass = new THREE.Mesh(new THREE.LatheGeometry(pts, 28), MAT.glass);
-		glass.renderOrder = 3;
-		g.add(glass);
-		g.traverse((k) => { if (k.isMesh && k !== glass) k.castShadow = true; });
-		// the night's sand, in the top bulb
-		const nightSand = new THREE.Mesh(new THREE.BufferGeometry(), MAT.nightSand);
-		g.add(nightSand);
-		// the trickle through the neck
-		const stream = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 1.2, 2.0), transparent: true, opacity: 0.6 }));
-		g.add(stream);
-		const layers = new THREE.Group();
-		g.add(layers);
-		// the bank ring on the ground
-		const ring = new THREE.Mesh(new THREE.PlaneGeometry(BANK_R * 2, BANK_R * 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: TEX.ring, color: new THREE.Color(1.6, 1.4, 2.4), transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }));
-		ring.position.y = 0.03;
-		outer.add(ring);
-		const glow = new THREE.Mesh(GEO.glow, MAT.glow.clone());
-		glow.material.color.setRGB(0.5, 0.4, 0.9);
-		glow.scale.setScalar(3.0);
-		glow.position.y = 0.02;
-		outer.add(glow);
-		const sh = new THREE.Mesh(GEO.shadow, MAT.shadow);
-		sh.scale.setScalar(1.6);
-		sh.position.y = 0.015;
-		outer.add(sh);
+		const uni = {
+			uTime: { value: 0 }, uSpin: { value: 0 }, uOpen: { value: 1 }, uFill: { value: 0 }, uSeed: { value: Math.random() * 6 },
+			uCols: { value: [0, 1, 2, 3].map(() => new THREE.Color()) }, uN: { value: 0 },
+		};
+		const disc = new THREE.Mesh(new THREE.PlaneGeometry(VOID_R * 2, VOID_R * 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: uni, vertexShader: VOID_VS, fragmentShader: VOID_FS }));
+		disc.position.y = 0.025;
+		disc.renderOrder = 1;
+		outer.add(disc);
 		m.group.add(outer);
 		const h = {
-			maze: m.idx, x, z, outer, g, layers, nightSand, stream, ring, glow, deposits: [], total: 0, pour: 0, flipAt: -1, flip: 0, burst: null, sandS: -1,
+			maze: m.idx, x, z, outer, disc, uni, deposits: [], total: 0, pour: 0, flipAt: -1, flip: 0, burst: null, spin: 0, sandS: 1,
 			reset() {
-				this.deposits = []; this.total = 0; this.flip = 0; this.flipAt = -1; this.g.rotation.z = 0; this.rebuild();
+				this.deposits = []; this.total = 0; this.flip = 0; this.flipAt = -1; this.rebuild();
 				if (this.burst) { this.burst.pts.parent.remove(this.burst.pts); this.burst = null; }
 			},
 			add(i, value) {
@@ -1590,41 +1599,23 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 				this.pour = 1;
 				this.rebuild();
 			},
-			// the dream-glow, in layers, as high as the total says (it never quite fills)
+			// the arms take the colours of whoever has banked most here (up to four)
 			rebuild() {
-				for (const k of [...this.layers.children]) { k.geometry.dispose(); k.material.dispose(); this.layers.remove(k); }
-				const fill = 0.92 * (1 - Math.exp(-this.total / 1800));
-				let at = 0;
-				for (const d of this.deposits) {
-					const hgt = fill * d.v / Math.max(1, this.total);
-					if (hgt < 0.002) { at += hgt; continue; }
-					const u0 = at, u1 = at + hgt;
-					const col = new THREE.Color(colour(d.i));
-					const mesh = new THREE.Mesh(new THREE.CylinderGeometry(bulbR(u1) * 0.9, bulbR(u0) * 0.9, hgt * HG.bulb, 20), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.9, roughness: 0.5 }));
-					mesh.position.y = -HG.bulb + (u0 + u1) / 2 * HG.bulb;
-					this.layers.add(mesh);
-					at = u1;
-				}
-				this.fillTop = at;
+				const by = {};
+				for (const d of this.deposits) by[d.i] = (by[d.i] || 0) + d.v;
+				const top = Object.keys(by).sort((p, q) => by[q] - by[p]).slice(0, 4);
+				top.forEach((i, k) => this.uni.uCols.value[k].set(colour(+i)));
+				this.uni.uN.value = top.length;
+				this.uni.uFill.value = 1 - Math.exp(-this.total / 1800);
 			},
-			// the night's sand, a cone in the top bulb, s (0..1) of the way up
-			setNight(s) {
-				s = Math.round(s * 100) / 100;
-				if (s === this.sandS) return;
-				this.sandS = s;
-				this.nightSand.geometry.dispose();
-				const hh = Math.max(0.001, s * 0.85);
-				this.nightSand.geometry = new THREE.CylinderGeometry(bulbR(1 - hh) * 0.9, HG.neck * 0.9, hh * HG.bulb, 20);
-				this.nightSand.position.y = hh * HG.bulb / 2;
-				this.nightSand.visible = s > 0.01;
-			},
+			setNight(s) { this.sandS = s; },
 			step(dt) {
 				this.pour = Math.max(0, this.pour - dt * 1.5);
+				this.spin += dt * (0.25 + this.pour * 1.4);
 				if (this.flipAt >= 0 && dawnT >= this.flipAt) this.flip = Math.min(1, (dawnT - this.flipAt) / 1.4);
 			},
 		};
 		h.rebuild();
-		h.setNight(1);
 		m.hourglasses.push(h);
 		return h;
 	}
@@ -1769,10 +1760,10 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 	});
 	TEX.forest.wrapS = TEX.forest.wrapT = THREE.RepeatWrapping;
 	const forestMat = new THREE.MeshStandardMaterial({ map: TEX.forest, roughness: 0.95 });
-	const pathMat = paperMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }), 'kraft', 1, 6);
+	const pathMat = nightFloor(paperMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }), 'kraft', 1, 6));
 	const forestPaths = [];
 	function forestBox(x0, x1, z0, z1) {
-		const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 1, z1 - z0), forestMat.clone());
+		const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 1, z1 - z0), nightFloor(forestMat.clone()));
 		m.material.map = TEX.forest.clone();
 		m.material.map.repeat.set((x1 - x0) / 6, (z1 - z0) / 6);
 		m.material.map.needsUpdate = true;
@@ -1926,6 +1917,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		moon.position.copy(a.pos).lerp(b.pos, u);
 		scene.environmentIntensity = lerp(a.env, b.env, u);
 		renderer.toneMappingExposure = lerp(a.exp, b.exp, u);
+		for (const f of floors) f.color.copy(NIGHT_FLOOR).lerp(_white, easeInOut(k));
 	}
 	const dawnK = () => (dawnT < 0 ? 0 : easeInOut(between(dawnT, 1.4, 7.5)));
 
@@ -1985,21 +1977,14 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 			});
 			pa.needsUpdate = true;
 			ca.needsUpdate = true;
-			// the hourglasses
+			// the dream voids
 			for (const h of m.hourglasses) {
-				h.setNight(dawnT >= 0 ? 0 : (phase === 'play' ? show.timeLeft() / SECONDS : 1));
-				const flip = easeInOut(h.flip);
-				h.g.rotation.z = flip * Math.PI;
-				h.outer.position.y = Math.sin(flip * Math.PI) * 0.5;
-				const top = -HG.bulb + (h.fillTop || 0) * HG.bulb;
-				h.stream.visible = flip < 0.05 && (h.sandS > 0.01 || h.pour > 0);
-				h.stream.scale.y = Math.max(0.01, -top);
-				h.stream.position.y = top / 2;
-				h.stream.material.opacity = 0.35 + h.pour * 0.6;
-				h.ring.material.opacity = dawnT >= 0 ? 0.6 * (1 - between(dawnT, 1, 2)) : 0.45 + Math.sin(rt * 3) * 0.15 + h.pour * 0.4;
-				h.ring.rotation.y = rt * 0.3;
-				h.glow.material.opacity = 0.7 + h.pour + (dawnT >= 0 ? between(dawnT, 2.8, 3.2) * (1 - between(dawnT, 3.4, 6)) * 2 : 0);
-				// a burst of the banked dreams set free, as it lands upside down
+				h.uni.uSpin.value = h.spin;
+				h.uni.uTime.value = rt;
+				const close = easeInOut(h.flip);
+				h.uni.uOpen.value = Math.max(0.001, 1 - close);
+				h.disc.visible = close < 0.999;
+				// the banked dreams burst out as it closes
 				if (h.flip >= 1 && !h.burst && h.total > 0) h.burst = makeBurst(h);
 				if (h.burst) stepBurst(h.burst, dt);
 			}
@@ -2090,7 +2075,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 		const cols = h.deposits.length ? h.deposits.map((d) => new THREE.Color(colour(d.i))) : [new THREE.Color(LILAC)];
 		for (let k = 0; k < n; k++) {
 			const c = pick(cols);
-			parts.push({ x: 0, y: 1.4, z: 0, vx: rand(-1, 1), vy: rand(1.5, 3.5), vz: rand(-1, 1), c });
+			parts.push({ x: rand(-0.3, 0.3), y: 0.05, z: rand(-0.3, 0.3), vx: rand(-1, 1), vy: rand(2.2, 4.2), vz: rand(-1, 1), c });
 		}
 		pts.position.set(h.x, 0, h.z);
 		mazes[h.maze].group.add(pts);
@@ -2187,7 +2172,7 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 				}
 				// the hourglasses
 				for (const h of m.hourglasses) {
-					const p = proj(w, h.x, 1.9, h.z);
+					const p = proj(w, h.x, 0.9, h.z);
 					label(ctx, 'BANK HERE', p.x, p.y, 24, MOON, 0.85 + Math.sin(rt * 3) * 0.15);
 				}
 			}
