@@ -33,7 +33,7 @@ IGB.manifest = [
 			title: { lines: [{ text: 'FISSION', fill: '#c8ff5a', glow: '#3cff7a', font: 'Monoton' }, { text: 'CHIPS', fill: '#FC1992', glow: '#9E00FF', font: 'Rubik Wet Paint' }] }, box: { color: '#9dff3a', bg: '#200033', note: 'CO-OP' } },
 		{ id: 'temple-of-coins', name: 'Temple of Coins', icon: 'assets/icons/temple-of-coins.png', file: 'games/temple-of-coins.js', module: true,
 			title: { lines: [{ text: 'TEMPLE', fill: '#ffd34d', glow: '#ff9a1f', font: 'Bungee', scale: 1.25 }, { text: 'OF COINS', fill: '#ffd34d', glow: '#ff9a1f', font: 'Bungee', scale: 0.94, gap: 0.78 }], font: 'Bungee' }, box: { color: '#ffd34d', bg: '#2a1708', note: 'TREASURE' } },
-		{ id: 'dream-catcher', name: 'Dream Catcher', file: 'games/dream-catcher.js', module: true,
+		{ id: 'dream-catcher', name: 'Dream Catcher', icon: 'assets/icons/dream-catcher.png', file: 'games/dream-catcher.js', module: true,
 			title: { lines: [{ text: 'DREAM', fill: '#d6b8ff', glow: '#9a6bff', font: 'Knewave', scale: 1.2 }, { text: 'CATCHER', fill: '#ffe9a8', glow: '#ff9ad6', font: 'Knewave' }], font: 'Knewave' }, box: { color: '#d6b8ff', bg: '#0c1238', note: 'NIGHT' } },
 		{ id: 'boogie-woods', name: 'GrooveWood', icon: 'assets/icons/boogie-woods.png', file: 'games/boogie-woods/index.js', module: true,
 			// (one word, kept together: GROOVE in hot pink, WOOD in leaf green)
