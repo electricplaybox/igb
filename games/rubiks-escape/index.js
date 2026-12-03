@@ -359,34 +359,23 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 
 	/* the cube */
 
+	// The scrambled look: a hypercolour gradient, slowly flowing through space and
+	// time (a function of world position, so it runs on across surfaces).
 	const GLITCH_GLSL = `
-		float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-		vec3 pal(float h) {
-			if (h < 0.14) return vec3(1.0, 0.05, 0.85);
-			if (h < 0.28) return vec3(0.1, 0.95, 1.0);
-			if (h < 0.40) return vec3(0.8, 0.03, 0.05);
-			if (h < 0.52) return vec3(1.0, 0.65, 0.0);
-			if (h < 0.64) return vec3(0.0, 0.55, 0.12);
-			if (h < 0.76) return vec3(0.02, 0.15, 1.0);
-			if (h < 0.88) return vec3(1.0);
-			return vec3(0.02);
-		}
-		vec3 glitch(vec2 uv, float t, float seed) {
-			float frame = floor(t * 9.0 + seed * 13.0);
-			float row = floor(uv.y * 14.0);
-			float shift = (h21(vec2(row, frame)) - 0.5) * step(0.6, h21(vec2(row + 3.1, frame))) * 0.5;
-			vec2 q = uv + vec2(shift, 0.0);
-			vec2 cell = floor(q * vec2(4.0 + floor(h21(vec2(frame, seed)) * 6.0), 3.0 + floor(h21(vec2(seed, frame)) * 5.0)));
-			vec3 c = pal(h21(cell + frame * 0.37 + seed));
-			c *= 0.75 + 0.25 * sin(uv.y * 160.0 + t * 30.0);
-			float band = step(0.92, h21(vec2(floor(uv.y * 40.0), frame)));
-			return mix(c, vec3(c.r, 1.0 - c.g, c.b), band);
+		vec3 hyper(vec3 p, float t) {
+			float a = sin(p.x * 1.1 + t * 0.23)
+				+ sin(p.y * 1.6 - t * 0.17 + sin(p.z * 0.9 + t * 0.13) * 1.5)
+				+ sin((p.x - p.z) * 0.8 + t * 0.19)
+				+ 0.6 * sin(length(p.xz) * 2.2 - t * 0.29);
+			float h = a * 0.18 + t * 0.03;
+			vec3 c = 0.5 + 0.5 * cos(6.2831853 * (h + vec3(0.0, 0.33, 0.67)));
+			return pow(c, vec3(1.4)) * 1.1;
 		}
 	`;
-	const STICKER_VS = 'varying vec2 vUv; varying vec3 vN; void main() { vUv = uv; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+	const STICKER_VS = 'varying vec2 vUv; varying vec3 vN; varying vec3 vW; void main() { vUv = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
 	const STICKER_FS = `
 		uniform vec3 uColor; uniform float uGlitch, uTime, uSeed, uPulse, uDim;
-		varying vec2 vUv; varying vec3 vN;
+		varying vec2 vUv; varying vec3 vN; varying vec3 vW;
 		${GLITCH_GLSL}
 		float sdRound(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 		void main() {
@@ -395,7 +384,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			float light = 0.7 + 0.4 * max(0.0, dot(normalize(vN), normalize(vec3(0.45, 0.8, 0.55))));
 			vec3 base = uColor * light;
 			base += vec3(0.16) * smoothstep(0.32, 0.0, length((p - vec2(-0.16, 0.2)) * vec2(1.0, 2.2)));
-			vec3 c = mix(base, glitch(vUv, uTime, uSeed) * 1.35, uGlitch);
+			vec3 c = mix(base, hyper(vW * 1.3 + vec3(uSeed * 0.07, uSeed * 0.05, -uSeed * 0.06), uTime) * 1.15 * light, uGlitch);
 			c *= (1.0 + uPulse * 2.6) * uDim;
 			gl_FragColor = vec4(c, 1.0);
 		}
@@ -552,63 +541,66 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 
 	/* the rooms: the inside of a piece */
 
+	// Every wall of a room is a deep, lit alcove (the opening fills that wall's view
+	// exactly, so the alcove recedes into the wall in perspective): its sides shaded,
+	// its back a glowing pane. Fixed, they're the piece's own colours (its stickers
+	// where it has them, its main colour elsewhere); broken, the hypercolour.
 	const ROOM_GLSL = `
-		uniform float uKind, uGlitch, uTime, uSeed, uOpen, uFlash, uAspect, uDoorGlitch, uHot;
-		uniform vec3 uColor, uDoorColor;
-		varying vec2 vUv;
+		uniform float uKind, uGlitch, uTime, uOpen, uFlash, uAspect, uDoorGlitch, uHot, uBack, uDim, uDepth;
+		uniform vec3 uColor, uDoorColor, uRoomO;
+		varying vec2 vUv; varying vec3 vW; varying vec3 vN;
 		${GLITCH_GLSL}
 		void main() {
-			vec2 uv = vUv;
-			vec2 p = (uv - 0.5) * vec2(uAspect, 1.0);
-			vec2 e = min(uv, 1.0 - uv) * vec2(uAspect, 1.0);
-			float edge = min(e.x, e.y);
-			vec3 plastic = vec3(0.016, 0.016, 0.024) + vec3(0.05, 0.05, 0.07) * smoothstep(0.05, 0.0, edge);
-			vec2 gp = fract(p * 6.0);
-			float grid = smoothstep(0.025, 0.0, min(min(gp.x, 1.0 - gp.x), min(gp.y, 1.0 - gp.y)));
+			vec3 lp = vW - uRoomO;
+			vec3 base = mix(uColor, hyper(lp * 1.4, uTime), uGlitch);
+			vec2 e = min(vUv, 1.0 - vUv);
+			float edge = min(e.x * uAspect, e.y);
+			vec3 n = normalize(vN);
+			float shade = 0.5 + 0.35 * max(0.0, dot(n, normalize(vec3(0.3, -0.9, 0.4)) * -1.0)) + 0.2 * max(0.0, dot(n, normalize(vec3(-0.5, -0.2, 0.6))));
 			vec3 c;
-			if (uKind < 0.5) {
-				// the piece's sticker, seen from inside: a coloured pane in a black frame
-				float frame = 0.06;
-				float inside = step(frame, edge);
-				vec3 pane = uColor * (0.5 + 0.12 * (1.0 - length(p)));
-				pane *= 0.88 + 0.12 * sin(uv.y * 420.0 + uTime * 3.0);
-				pane = mix(pane, glitch(uv, uTime, uSeed) * 0.75, uGlitch);
-				c = mix(plastic, pane, inside);
-				c += uColor * smoothstep(frame + 0.025, frame, edge) * inside * 0.8 * (1.0 - uGlitch * 0.6);
-			} else if (uKind > 1.5) {
-				// the core: sealed, humming
-				float r = length(p);
-				c = plastic + vec3(0.02, 0.03, 0.05) * grid;
-				c += vec3(0.5, 0.08, 0.45) * smoothstep(0.02, 0.0, abs(fract(r * 6.0 - uTime * 0.3) - 0.5) - 0.46) * smoothstep(0.42, 0.1, r) * 0.6;
-				c += vec3(0.6, 0.1, 0.5) * smoothstep(0.08, 0.0, r) * (0.6 + 0.4 * sin(uTime * 3.0));
+			if (uBack < 0.5) {
+				// a side of the alcove, brighter toward the glowing back
+				float d = clamp((max(abs(lp.x), abs(lp.z)) - 1.0) / uDepth, 0.0, 1.0);
+				c = base * shade * (0.3 + 0.7 * d) * uDim;
+				c *= 0.92 + 0.08 * step(0.5, fract(d * 5.0));
+				c *= 0.55 + 0.45 * smoothstep(0.0, 0.03, edge);
 			} else {
-				c = plastic + vec3(0.025, 0.045, 0.07) * grid;
-				float r = length(p);
-				float R = 0.3;
-				vec3 doorCol = mix(uDoorColor, glitch(uv * 0.7, uTime, uSeed + 3.0), uDoorGlitch);
-				float ang = atan(p.y, p.x);
-				float blades = fract(ang / 6.2831853 * 6.0 + r * 1.6);
-				float open = uOpen * R * 0.94;
-				float hole = smoothstep(open + 0.004, open - 0.004, r);
-				vec3 iris = vec3(0.03, 0.035, 0.05) + vec3(0.04) * step(0.94, blades);
-				vec3 inner = doorCol * (0.75 + 0.35 * sin(r * 40.0 - uTime * 6.0)) * (1.0 + uHot * 1.8);
-				c = mix(c, mix(iris, inner, hole), step(r, R));
-				float ring = smoothstep(0.014, 0.0, abs(r - R));
-				c += mix(vec3(0.16, 0.18, 0.26), doorCol * 2.4, uOpen) * ring;
-				c += doorCol * uOpen * 0.35 * smoothstep(R + 0.14, R, r) * step(R, r);
+				// the back: a lit pane in a dark frame
+				vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
+				c = base * (1.05 - 0.3 * length(p)) * uDim;
+				c = mix(c * 0.25, c, smoothstep(0.015, 0.05, edge));
+				if (uKind > 1.5) {
+					// the core: sealed, humming
+					float r = length(p);
+					c *= 0.35;
+					c += vec3(0.5, 0.08, 0.45) * smoothstep(0.02, 0.0, abs(fract(r * 6.0 - uTime * 0.3) - 0.5) - 0.46) * smoothstep(0.42, 0.1, r) * 0.6;
+					c += vec3(0.6, 0.1, 0.5) * smoothstep(0.08, 0.0, r) * (0.6 + 0.4 * sin(uTime * 3.0));
+				} else if (uKind > 0.5) {
+					// a door: an iris, opening onto the next piece
+					float r = length(p), R = 0.3;
+					vec3 doorCol = mix(uDoorColor, hyper(lp * 1.4 + 3.0, uTime), uDoorGlitch);
+					float blades = fract(atan(p.y, p.x) / 6.2831853 * 6.0 + r * 1.6);
+					float hole = smoothstep(uOpen * R * 0.94 + 0.004, uOpen * R * 0.94 - 0.004, r);
+					vec3 iris = vec3(0.03, 0.035, 0.05) + vec3(0.05) * step(0.94, blades);
+					vec3 inner = doorCol * (0.75 + 0.35 * sin(r * 40.0 - uTime * 6.0)) * (1.0 + uHot * 1.8);
+					c = mix(c, mix(iris, inner, hole), step(r, R));
+					c += mix(vec3(0.16, 0.18, 0.26), doorCol * 2.4, uOpen) * smoothstep(0.014, 0.0, abs(r - R));
+				}
 			}
 			c += vec3(uFlash);
 			gl_FragColor = vec4(c, 1.0);
 		}
 	`;
-	const RY = 0.625;   // the room's half height (a wall's camera sees exactly one face)
+	const ROOM_VS = 'varying vec2 vUv; varying vec3 vW; varying vec3 vN; void main() { vUv = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
+	const RY = 0.625;   // the room's half height (each wall's camera sees exactly one opening)
+	const DEPTH = 0.9;  // how deep the alcoves go
 	const FACES = {
-		front: { v: [0, 0, -1], size: [2, RY * 2], pos: [0, 0, -1], rot: [0, 0, 0] },
-		back: { v: [0, 0, 1], size: [2, RY * 2], pos: [0, 0, 1], rot: [0, Math.PI, 0] },
-		left: { v: [-1, 0, 0], size: [2, RY * 2], pos: [-1, 0, 0], rot: [0, Math.PI / 2, 0] },
-		right: { v: [1, 0, 0], size: [2, RY * 2], pos: [1, 0, 0], rot: [0, -Math.PI / 2, 0] },
-		up: { v: [0, 1, 0], size: [2, 2], pos: [0, RY, 0], rot: [Math.PI / 2, 0, 0] },
-		down: { v: [0, -1, 0], size: [2, 2], pos: [0, -RY, 0], rot: [-Math.PI / 2, 0, 0] },
+		front: { v: [0, 0, -1], rot: [0, 0, 0] },
+		back: { v: [0, 0, 1], rot: [0, Math.PI, 0] },
+		left: { v: [-1, 0, 0], rot: [0, Math.PI / 2, 0] },
+		right: { v: [1, 0, 0], rot: [0, -Math.PI / 2, 0] },
+		up: { v: [0, 1, 0], flat: [Math.PI / 2, 0, 0] },
+		down: { v: [0, -1, 0], flat: [-Math.PI / 2, 0, 0] },
 	};
 	const roomG = new THREE.Group();
 	roomG.position.copy(ROOM_O);
@@ -616,18 +608,33 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	scene.add(roomG);
 	for (const name in FACES) {
 		const f = FACES[name];
-		f.mat = new THREE.ShaderMaterial({
-			uniforms: {
-				uKind: { value: 0 }, uColor: { value: new THREE.Color('#ffffff') }, uGlitch: { value: 1 }, uTime: { value: 0 }, uSeed: { value: Math.random() * 50 },
-				uOpen: { value: 0 }, uFlash: { value: 0 }, uAspect: { value: f.size[0] / f.size[1] }, uDoorColor: { value: new THREE.Color('#ffffff') }, uDoorGlitch: { value: 1 }, uHot: { value: 0 },
-			},
-			vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-			fragmentShader: ROOM_GLSL,
-		});
-		const m = new THREE.Mesh(new THREE.PlaneGeometry(f.size[0], f.size[1]), f.mat);
-		m.position.set(...f.pos);
-		m.rotation.set(...f.rot);
-		roomG.add(m);
+		const U = {
+			uKind: { value: 0 }, uColor: { value: new THREE.Color('#ffffff') }, uGlitch: { value: 1 }, uTime: { value: 0 }, uDim: { value: 1 }, uDepth: { value: DEPTH },
+			uOpen: { value: 0 }, uFlash: { value: 0 }, uDoorColor: { value: new THREE.Color('#ffffff') }, uDoorGlitch: { value: 1 }, uHot: { value: 0 }, uRoomO: { value: ROOM_O },
+		};
+		const mat = (back, aspect) => new THREE.ShaderMaterial({ uniforms: Object.assign({}, U, { uBack: { value: back }, uAspect: { value: aspect } }), vertexShader: ROOM_VS, fragmentShader: ROOM_GLSL });
+		const g = new THREE.Group();
+		if (f.flat) {
+			// the ceiling and floor (seen only on the way through a hatch)
+			f.mat = mat(1, 1);
+			const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), f.mat);
+			m.position.set(0, f.v[1] * RY, 0);
+			m.rotation.set(...f.flat);
+			g.add(m);
+		} else {
+			f.mat = mat(1, 2 / (RY * 2));
+			const back = new THREE.Mesh(new THREE.PlaneGeometry(2, RY * 2), f.mat);
+			back.position.set(0, 0, -(1 + DEPTH));
+			g.add(back);
+			const side = mat(0, DEPTH / (RY * 2)), lid = mat(0, 2 / DEPTH);
+			const zc = -(1 + DEPTH / 2);
+			const l = new THREE.Mesh(new THREE.PlaneGeometry(DEPTH, RY * 2), side); l.position.set(-1, 0, zc); l.rotation.y = Math.PI / 2; g.add(l);
+			const r = new THREE.Mesh(new THREE.PlaneGeometry(DEPTH, RY * 2), side); r.position.set(1, 0, zc); r.rotation.y = -Math.PI / 2; g.add(r);
+			const t = new THREE.Mesh(new THREE.PlaneGeometry(2, DEPTH), lid); t.position.set(0, RY, zc); t.rotation.x = Math.PI / 2; g.add(t);
+			const b = new THREE.Mesh(new THREE.PlaneGeometry(2, DEPTH), lid); b.position.set(0, -RY, zc); b.rotation.x = -Math.PI / 2; g.add(b);
+			g.rotation.set(...f.rot);
+		}
+		roomG.add(g);
 	}
 	// little broken bits floating in the room (they give it depth as you turn and move)
 	const MOTES = 26;
@@ -690,12 +697,14 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const map = roomDirs(room.slot);
 		for (const name in FACES) {
 			const u = FACES[name].mat.uniforms, w = map[name];
-			u.uSeed.value = Math.random() * 50;
 			u.uOpen.value = 0;
 			if (dot3(room.slot, w) > 0) {
 				u.uKind.value = 0;
 				u.uColor.value.set(room.colors[dirKey(w)]);
+				u.uDim.value = 1;
 			} else {
+				u.uColor.value.set(room.main);
+				u.uDim.value = 0.6;
 				const nb = neighbourOf(room.slot, w);
 				u.uKind.value = nb ? 1 : 2;   // (2: the sealed core)
 				if (nb) u.uDoorColor.value.set(nb.main);
@@ -1537,8 +1546,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			c.glitch += (c.glitchT - c.glitch) * Math.min(1, dt * (c.glitchT < c.glitch ? 7 : 3));
 			c.pulse = Math.max(0, c.pulse - dt * 1.3);
 			c.pop = Math.max(0, c.pop - dt * 1.8);
-			const j = c.glitch > 0.3 && Math.random() < 0.1 * c.glitch ? 0.05 * c.glitch : 0;
-			c.inner.position.set(j ? rand(-j, j) : 0, j ? rand(-j, j) : 0, j ? rand(-j, j) : 0);
+						c.inner.position.set(0, 0, 0);
 			c.inner.scale.setScalar(1 + 0.22 * Math.sin(c.pop * Math.PI));
 			for (const s of c.stickers) {
 				const u = s.mat.uniforms;
@@ -1582,12 +1590,9 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				const u = FACES[name].mat.uniforms;
 				u.uTime.value = rt;
 				u.uFlash.value = 0;
-				if (u.uKind.value < 0.5) {
-					// the stickers glitch harder as a room's time runs out
-					const k = here.solved ? 0 : 0.35 + 0.65 * (1 - here.left / here.limit);
-					u.uGlitch.value = here.pane * k;
-					if (roomState === 'puzzle') u.uGlitch.value *= 0.6;
-				} else if (u.uKind.value < 1.5) {
+				// broken: every wall flows with the hypercolour; fixed, it settles into the piece's colours
+				u.uGlitch.value = here.pane;
+				if (u.uKind.value > 0.5 && u.uKind.value < 1.5) {
 					const e = exits.find((q) => q.dir === name);
 					const open = roomState === 'nav' || (roomState === 'travel' && travel && travel.dir === name) ? 1 : 0;
 					u.uOpen.value += (open - u.uOpen.value) * Math.min(1, dt * 5);
@@ -1643,15 +1648,14 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	}
 
 	function glitchFill(ctx, x, y, w, h, seed) {
-		const fr = Math.floor(rt * 9 + seed * 7);
-		const cols = 4, rows = 3;
-		for (let j = 0; j < rows; j++) {
-			const sx = hash(fr + j * 3.1 + seed) > 0.7 ? (hash(j + fr * 3 + seed) - 0.5) * w * 0.3 : 0;
-			for (let i = 0; i < cols; i++) {
-				ctx.fillStyle = GLITCH[Math.floor(hash(i + j * 7 + fr * 13 + seed * 31) * GLITCH.length)];
-				ctx.fillRect(x + i * w / cols + sx, y + j * h / rows, w / cols + 1, h / rows + 1);
-			}
+		const t = rt * 0.035 + seed * 0.137;
+		const g = ctx.createLinearGradient(x, y, x + w, y + h);
+		for (let k = 0; k <= 3; k++) {
+			const hue = (((t + k * 0.12 + 0.06 * Math.sin(rt * 0.4 + seed + k * 1.7)) % 1) + 1) % 1 * 360;
+			g.addColorStop(k / 3, 'hsl(' + hue.toFixed(1) + ', 95%, 56%)');
 		}
+		ctx.fillStyle = g;
+		ctx.fillRect(x, y, w, h);
 	}
 	function sticker2D(ctx, x, y, s, fill, { glitch = false, seed = 0, lit = 0 } = {}) {
 		ctx.save();
@@ -1748,15 +1752,11 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		if (flash > 0.01) { ctx.save(); ctx.fillStyle = 'rgba(255,255,255,' + Math.min(1, flash) + ')'; ctx.fillRect(0, 0, WIDTH, H); ctx.restore(); }
 	}
 
+	// a hypercolour wash over every wall (the scramble taking hold, a reboot)
 	function drawGlitchBars(ctx, k) {
 		ctx.save();
-		const n = Math.floor(4 + k * 18), fr = Math.floor(rt * 14);
-		for (let i = 0; i < n; i++) {
-			const h1 = hash(fr * 17 + i * 3.3), h2 = hash(fr * 5 + i * 9.1), h3 = hash(fr + i * 1.7);
-			ctx.globalAlpha = 0.25 + 0.45 * k * h3;
-			ctx.fillStyle = GLITCH[Math.floor(h2 * GLITCH.length)];
-			ctx.fillRect(h1 * WIDTH - 200, hash(fr * 3 + i) * H, 200 + h2 * 900, 4 + h3 * 40 * k);
-		}
+		ctx.globalAlpha = Math.min(0.55, k * 0.55);
+		for (let w = 0; w < 3; w++) glitchFill(ctx, w * W, 0, W, H, w * 2.3);
 		ctx.restore();
 	}
 
