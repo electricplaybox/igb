@@ -104,6 +104,9 @@
  * its sounds come from stage.audio().
  */
 window.Showtime = function (stage, opts) {
+	// (the launcher's black loading screen stays up until the show's first screen is:
+	// the squad pick faded in, the sting playing, or any other first beat)
+	const releaseLoading = (window.IGB && IGB.holdLoading) ? IGB.holdLoading() : function () {};
 
 	const self = this;
 	const { W, H, WIDTH } = IGB;
@@ -902,6 +905,7 @@ window.Showtime = function (stage, opts) {
 		self.blackout = 0;   // each beat brings its own darkness (in enter or update), none carries over
 		seen.push(id);
 		if (beat.enter) beat.enter();
+		if (id !== 'squad' && id !== 'sting') releaseLoading();   // (the squad pick and the sting let it go once they're showing)
 	};
 
 	self.next = function () {
@@ -1922,6 +1926,7 @@ window.Showtime = function (stage, opts) {
 			$row.children().css({ transform: 'scale(1)' });
 			$quick.css({ transform: 'scale(1)' });
 		}, 30);
+		stage.timeout(releaseLoading, 560);   // (faded in: the launcher's black can go)
 		return $pick;
 	};
 
@@ -2131,7 +2136,8 @@ window.Showtime = function (stage, opts) {
 	// the plain sting.mp4, its black keyed out all through by a screen blend.
 	const STING = { src: 'assets/shared/sting.webm', fallback: 'assets/shared/sting.mp4', walls: 4, aspect: 6, most: 6, lead: 1.0 };   // the video, made for four walls, its width to its height; on regardless after this long (if it can't play); how long before its end the title starts under it (it plays on to its end, no fade)
 	beatsLib.sting = function (extra) {
-		let $video = null, ended = false;
+		let $video = null, ended = false, $cover = null;
+		const uncover = () => { if ($cover) { $cover.remove(); $cover = null; } releaseLoading(); };
 		// (the title starts under it for its last second: it's let go of, plays
 		// out to its end, no fade, and goes)
 		const letGo = function () {
@@ -2160,18 +2166,24 @@ window.Showtime = function (stage, opts) {
 					position: 'absolute', left: 0, top: 0, width: 3 * W + 'px', height: H + 'px', overflow: 'hidden', zIndex: 25, pointerEvents: 'none', opacity: 1,
 					mixBlendMode: alpha ? 'normal' : 'screen',   // (the mp4: its black keyed out all through, the game's scene, dimmed, showing through)
 				}).appendTo(stage.$ui);
+				// (black over the walls until the video's first frame is showing: till then the
+				// video draws nothing, and the game's scene would flash through)
+				if ($cover) $cover.remove();
+				$cover = $('<div>').css({ position: 'absolute', left: 0, top: 0, width: 3 * W + 'px', height: H + 'px', background: '#000', zIndex: 25, pointerEvents: 'none' }).appendTo(stage.$ui);
+				stage.timeout(uncover, STING.most * 1000);   // (if it never plays)
 				const vh = STING.walls * W / STING.aspect;
 				const $v = $('<video playsinline preload="auto">').attr('src', alpha ? STING.src : STING.fallback).css({
 					position: 'absolute', left: 0, top: (H - vh) / 2 + 'px', width: STING.walls * W + 'px', height: vh + 'px',
-				}).appendTo($video).on('ended error', () => { ended = true; });
-				$v[0].play().catch(() => { ended = true; });
+				}).appendTo($video).on('ended error', () => { ended = true; uncover(); });
+				$v.one('playing', () => (window.requestAnimationFrame || setTimeout)(() => uncover()));   // (a frame after it starts: the first picture is up)
+				$v[0].play().catch(() => { ended = true; uncover(); });
 			},
 			update() {
 				self.blackout = INTRO_DIM;
 				const v = $video && $video.find('video')[0];
 				if (v && v.duration && v.currentTime >= v.duration - STING.lead) ended = true;   // (on to the title while it fades)
 			},
-			exit: letGo,
+			exit() { uncover(); letGo(); },   // (skipped before it played: no black left behind)
 		}, extra);
 	};
 

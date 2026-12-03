@@ -199,10 +199,27 @@ $(function () {
 	// While a game loads: the walls black, a wheel turning in the middle of each.
 	const $loading = $('<igb-loading>').hide().appendTo($world);
 	for (let wall = 0; wall < 3; wall++) $('<igb-wheel>').css({ left: (wall + 0.5) * IGB.W + 'px' }).appendTo($loading);
-	let loadingTimer = 0;
+	let loadingTimer = 0, holds = 0, held = null;
+	// A game that puts up a first screen of its own (Showtime: the squad pick or the
+	// sting) holds the black until that's showing: IGB.holdLoading() gives the
+	// function to call then. (Six seconds at most.)
+	IGB.holdLoading = function () {
+		holds++;
+		let done = false;
+		return function () {
+			if (done) return;
+			done = true;
+			if (--holds <= 0 && held) { const go = held; held = null; go(); }
+		};
+	};
 	function loading(on) {
 		clearTimeout(loadingTimer);
-		if (on) { $loading.removeClass('done').show().appendTo($world); return; }   // (last, over the stage the game is about to add)
+		if (on) { holds = 0; held = null; $loading.removeClass('done').show().appendTo($world); return; }   // (last, over the stage the game is about to add)
+		if (holds > 0) {   // (the game's first screen isn't up yet: wait for it)
+			held = () => loading(false);
+			loadingTimer = setTimeout(() => { holds = 0; const go = held; held = null; if (go) go(); }, 6000);
+			return;
+		}
 		// (fades once the game has drawn its first frame; on timers, so it goes even where frames are held back)
 		loadingTimer = setTimeout(() => {
 			$loading.addClass('done');
