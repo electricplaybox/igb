@@ -25,7 +25,7 @@ IGB.register('batman-driving', function DrivingGame(stage, playersMeta) {
 
 	const self = this;
 	const art = IGB.art;
-	const A = 'assets/batman-driving/';
+	const A = IGB.assetBase + 'assets/batman-driving/';   // (from GitHub Pages inside the hub artifact, which can't hold them: core/igb.js)
 
 	/* ---------- the game, as it was ---------- */
 

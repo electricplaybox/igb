@@ -23,7 +23,7 @@ IGB.register('batarang', function BatarangGame(stage, playersMeta) {
 
 	const self = this;
 	const art = IGB.art;
-	const A = 'assets/batarang/';
+	const A = IGB.assetBase + 'assets/batarang/';   // (from GitHub Pages inside the hub artifact, which can't hold them: core/igb.js)
 
 	const BatVines = {};
 	BatVines.FPS = 50;

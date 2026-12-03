@@ -55,6 +55,15 @@ window.IGB = (function () {
 		return IGB.entries().find((e) => e.id === k || e.name.toLowerCase() === k);
 	};
 
+	/* ---------- where big asset folders load from ---------- */
+
+	// '' where the whole repo is served (GitHub Pages, a local server, the box,
+	// which loads Pages); elsewhere (the hub artifact, which can't hold every
+	// game's art) GitHub Pages. Games whose art isn't in the artifact prefix their
+	// asset paths with it.
+	IGB.assetBase = /^(localhost|127\.0\.0\.1|\[::1\]|electricplaybox\.github\.io)(:|$)/.test(location.host) || location.protocol === 'file:'
+		? '' : 'https://electricplaybox.github.io/igb/';
+
 	/* ---------- versions ---------- */
 
 	// The version of the hub (the latest commit on the repo's main branch, which

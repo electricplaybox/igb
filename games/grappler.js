@@ -19,7 +19,7 @@ IGB.register('grappler', function GrapplerGame(stage, playersMeta) {
 
 	const self = this;
 	const art = IGB.art;
-	const A = 'assets/grappler/';
+	const A = IGB.assetBase + 'assets/grappler/';   // (from GitHub Pages inside the hub artifact, which can't hold them: core/igb.js)
 
 	/* ---------- the old layout ---------- */
 
