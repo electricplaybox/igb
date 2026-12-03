@@ -309,11 +309,16 @@ $(function () {
 	window.addEventListener('vuplexready', inBox);
 
 
+	// The right-hand column, on the right wall's edge: the controls, the
+	// readouts under them, and (Showtime's) debug options under those, each
+	// stacked under the one before.
+	const $side = $('<igb-side>').appendTo($igb).append($('igb-controls'));
+
 	// The readouts panel, under the controls on the right: the frame rate and
 	// resolution (the page's size in device pixels, and the biggest canvas a
 	// game is drawing into), then the log.
 	(function readouts() {
-		const $panel = $('<igb-readout>').appendTo($igb);
+		const $panel = $('<igb-readout>').appendTo($side);
 		const $s = $('<igb-stats>').text('-- fps').appendTo($panel);
 		$log.appendTo($panel);
 		let frames = 0, since = performance.now();

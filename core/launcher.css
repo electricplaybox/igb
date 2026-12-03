@@ -386,6 +386,23 @@ igb-folder.many igb-icon {
    a green band along it, its buttons the standard round ones, the same size:
    dark glass, a green ring and symbol). Sized in world units: the walls are 4800 across 100vw,
    so a world pixel is 100vw / 4800. */
+/* The right-hand column (core/launcher.js): the controls, the readouts,
+   then Showtime's debug options when they're open, one under the other,
+   right up against the wall's edge, the whole column centred top to bottom. */
+igb-side {
+	--u: calc(100vw / 4800);
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: calc(16 * var(--u));
+	position: absolute;
+	right: 0;
+	top: calc(500 * var(--u));
+	transform: translateY(-50%);
+	z-index: 1000;
+	pointer-events: none;   /* (only its panels catch taps) */
+}
+
 igb-controls {
 	--u: calc(100vw / 4800);
 	--panel: #2fd36b;
@@ -393,10 +410,8 @@ igb-controls {
 	flex-direction: column;
 	align-items: center;
 	gap: calc(16 * var(--u));
-	position: absolute;
-	right: 0;
-	top: calc(500 * var(--u));
-	transform: translateY(-50%);
+	position: relative;
+	pointer-events: auto;
 	width: calc(130 * var(--u));
 	box-sizing: border-box;
 	padding: calc(20 * var(--u)) calc(7 * var(--u)) calc(20 * var(--u)) 0;
@@ -437,17 +452,14 @@ igb-controls button svg {
 }
 
 /* The readouts, under the controls and in their style: the frame rate and
-   resolution, then the log (core/launcher.js). (The controls' column ends
-   174 units below the middle: this starts just under it.) */
+   resolution, then the log (core/launcher.js). */
 igb-readout {
 	--u: calc(100vw / 4800);
 	--panel: #2fd36b;
 	display: flex;
 	flex-direction: column;
 	gap: calc(8 * var(--u));
-	position: absolute;
-	right: 0;
-	top: calc(690 * var(--u));
+	position: relative;
 	width: calc(312 * var(--u));
 	max-height: calc(290 * var(--u));
 	overflow: hidden;

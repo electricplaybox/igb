@@ -1494,16 +1494,24 @@ window.Showtime = function (stage, opts) {
 	// the game is covered (the walls keep the pause menu): in the launcher's column under
 	// the walls (igb-desk), straight under the gamebox simulator; on a page without one, in
 	// the strip under the walls. Only when there's room; else on the right wall.
-	const desk = document.querySelector('igb-desk');
-	const $debugPage = $('<showtime-debug>').css({
+	// In the launcher, they go in its right-hand column instead (igb-side), under the
+	// controls and readouts, in their style, at the walls' scale: there everywhere,
+	// in the box too.
+	const side = document.querySelector('igb-side');
+	const desk = !side && document.querySelector('igb-desk');
+	const $debugPage = $('<showtime-debug>').css(side ? {
+		display: 'none', flex: 'none', position: 'relative', boxSizing: 'border-box', padding: '22px 34px 22px 28px', overflowY: 'auto', pointerEvents: 'auto',
+		maxWidth: '1500px', background: 'rgba(0, 0, 0, 0.72)', borderRadius: '40px 0 0 40px', boxShadow: 'inset -7px 0 0 0 #2fd36b',
+	} : {
 		display: 'none', flex: 'none', width: 'fit-content', maxWidth: 'calc(100vw - 32px)',
 		boxSizing: 'border-box', padding: '10px 14px', overflowY: 'auto', zIndex: 1001, zoom: 0.72,
 		background: 'rgba(8, 6, 18, 0.94)', border: '2px solid rgba(159, 182, 216, 0.35)', borderRadius: '22px', boxShadow: '0 8px 0 rgba(0,0,0,0.4)',
-	}).css(desk ? {} : { position: 'fixed', left: 0, right: 0, margin: '0 auto' })
-		.on('click', (e) => e.stopPropagation()).appendTo(desk || 'body');
+	}).css(side || desk ? {} : { position: 'fixed', left: 0, right: 0, margin: '0 auto' })
+		.on('click', (e) => e.stopPropagation()).appendTo(side || desk || 'body');
 	stage.own(() => $debugPage.remove());
 	// (how tall it can be, and where it goes without the column; null if it doesn't fit)
 	function debugRoom() {
+		if (side) return {};
 		if (live) return null;
 		const z = 0.72;
 		let top;
@@ -1522,7 +1530,8 @@ window.Showtime = function (stage, opts) {
 	function placeDebug() {
 		const r = debugRoom();
 		if (!r) return false;
-		$debugPage.css(desk ? { maxHeight: r.max + 'px' } : { top: r.top + 'px', maxHeight: r.max + 'px' });
+		if (side) $debugPage.css({ zoom: IGB.scale, maxHeight: '520px' });   // (world units, scaled as the walls are)
+		else $debugPage.css(desk ? { maxHeight: r.max + 'px' } : { top: r.top + 'px', maxHeight: r.max + 'px' });
 		return true;
 	}
 	$(window).on('resize.showtime-debug', () => { if ($debugPage.is(':visible') && !placeDebug()) setPaused(true, 'debug'); });
@@ -1536,8 +1545,11 @@ window.Showtime = function (stage, opts) {
 		if (below) $debug.css({ maxHeight: 'none' }).appendTo($debugPage);
 		else $debug.css({ maxHeight: '62%' }).appendTo($debugWall);
 		$debugPage.toggle(!!below);
-		$right.toggle(!(debugging && !below));
-		$debugWall.toggle(debugging && !below);
+		// (the right wall: its menu, or just PAUSED and the time while the debug options are
+		// on it, or beside it in the launcher's right-hand column)
+		const wallFree = debugging && (!below || !!side);
+		$right.toggle(!wallFree);
+		$debugWall.toggle(wallFree);
 		if (on === paused) return;
 		paused = on;
 		IGB.pauseAudio(on);
