@@ -13,7 +13,7 @@ game.
   folder; `IGB.menu` at the bottom is the featured list the end screens
   suggest). Use lower-case-with-dashes ids.
 - Leave `legacy.html`, `proto/` and the 2024 sketch folders at the repo root
-  (`sth/`, `bmc/`, `los/`, ...) as they are: the hub links to them.
+  (`quiz IGB/`, `los/`) as they are: the hub links to them.
 - 3D games are ES modules (`module: true`) using `lib/three/`; copy the shape
   of `games/loop-island/` or `games/red-light-green-light/` (a camera per
   wall, `lib/three/walls.js` for the bloom).

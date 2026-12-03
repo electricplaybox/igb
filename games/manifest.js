@@ -159,28 +159,7 @@ IGB.manifest = [
 
 	{ folder: '2024 Sketches', color: '#c9b8a6', games: [
 		{ id: 'sketch-quiz', name: 'I Don\'t Know Much', page: 'quiz IGB/index.html' },
-		{ id: 'sketch-floor-is-lava', name: 'Floor Is Lava', page: 'fil/index.html' },
-		{ id: 'sketch-jump', name: 'Jump', page: 'fil/jump.html' },
-		{ id: 'sketch-racer', name: 'Racer', page: 'javascript-racer-master/igb.html' },
-		{ id: 'sketch-stranger-things', name: 'Stranger Things', page: 'sth/index.html' },
-		{ id: 'sketch-cart-mania', name: 'Cart Mania', page: 'sth/cart-mania.html' },
-		{ id: 'sketch-code-breaker', name: 'Code Breaker', page: 'sth/codes.html' },
-		{ id: 'sketch-hot-switching', name: 'Hot Switching', page: 'sth/hot-switching.html' },
-		{ id: 'sketch-divernauts', name: 'Divernauts', page: 'los/divernaut.html' },
-		{ id: 'sketch-sub-race', name: 'Sub Race', page: 'los/sub-race.html' },
 		{ id: 'sketch-maze-scroller', name: 'Maze Scroller', page: 'los/maze-nav.html' },
-		{ id: 'sketch-tetris', name: 'Tetris Choreography', page: 'tet/tetris-choreography.html' },
-		{ id: 'sketch-bridge', name: 'Bridge', page: 'tet/bridge.html' },
-		{ id: 'sketch-tangle', name: 'Tangle', page: 'bmc/tangle.html' },
-		{ id: 'sketch-pegs', name: 'Peg Levels', page: 'bmc/peg-levels.html' },
-		{ id: 'sketch-black-mirror-score', name: 'Black Mirror Score', page: 'bmc/black-mirror-score.html' },
-		{ id: 'sketch-finder', name: 'Finder', page: 'ain/finder.html' },
-		{ id: 'sketch-ain-levels', name: 'AIN Level Design', page: 'ain/level-design.html' },
-		{ id: 'sketch-climbing', name: 'Climbing', page: 'bat/climbing.html' },
-		{ id: 'sketch-human-journey', name: 'Human Journey', page: 'journey/index.html' },
-		{ id: 'sketch-ghostbusters', name: 'Ghostbusters Detector', page: 'gbu/index.html' },
-		{ id: 'sketch-glider', name: 'Glider', page: 'mega/glider.html' },
-		{ id: 'sketch-playbook', name: 'Playbook', page: 'playbook/index.html' },
 	] },
 
 	{ folder: 'Tools & Demos', color: '#b8c2cc', games: [
