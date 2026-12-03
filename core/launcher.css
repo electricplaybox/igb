@@ -151,12 +151,14 @@ igb-folder {
 	width: 100%;
 }
 
+/* (each app leaves room under its icon for a name of two lines: the label's
+   gap, plus two of its lines) */
 igb-folder .app {
 	display: inline-block;
 	position: relative;
 	vertical-align: top;
 	width: 124px;
-	margin: 12px 14px 48px;
+	margin: 12px 14px 70px;
 	color: white;
 	text-align: center;
 	text-decoration: none;
@@ -176,12 +178,16 @@ igb-icon {
 }
 
 igb-label {
-	display: block;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;   /* (two lines at most) */
+	overflow: hidden;
 	position: absolute;
 	left: -12px;
 	right: -12px;
 	margin-top: 14px;
 	font-weight: 600;
+	line-height: 1.15;
 	white-space: normal;
 	text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
 }
@@ -204,7 +210,7 @@ igb-folder .app.page:after {
 /* A folder: a tinted glass tile with its first nine games' icons in a grid. */
 igb-folder .app.folder {
 	width: 172px;
-	margin: 16px 22px 64px;
+	margin: 16px 22px 78px;
 	font-size: 23px;
 }
 
@@ -361,7 +367,7 @@ igb-section {
 /* (a big folder: smaller icons, so twenty-odd fit) */
 igb-folder.many .app {
 	width: 104px;
-	margin: 4px 12px 42px;
+	margin: 4px 12px 62px;
 	font-size: 17px;
 }
 
@@ -690,7 +696,7 @@ igb-panel igb-folder {
 /* (a folder too tall for the wall at the usual size, like Box Party: smaller icons) */
 igb-panel igb-folder.huge .app {
 	width: 88px;
-	margin: 2px 10px 36px;
+	margin: 2px 10px 54px;
 	font-size: 15px;
 }
 

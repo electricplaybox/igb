@@ -114,7 +114,7 @@ IGB.manifest = [
 	{ folder: 'Box Party', color: '#40B0ED', games: [
 		{ id: 'box-party', name: 'Box Party', icon: 'assets/icons/box-party.png', css: true },
 		{ id: 'name-entry', name: 'Name Entry', icon: 'assets/icons/name-entry.png', css: true },
-		{ id: 'minigame-score', name: 'Minigame Score' },
+		{ id: 'minigame-score', name: 'Minigame Score', icon: 'assets/icons/minigame-score.png' },
 		{ id: 'final-frenzy', name: 'Final Frenzy', icon: 'assets/icons/final-frenzy.gif',
 			box: { name: '', color: 'white', bg: 'url(assets/shared/bg-cosmos.gif) center / cover' } },
 		{ id: 'finale-sequence', name: 'Finale Sequence', icon: 'assets/icons/finale-sequence.png',
@@ -157,9 +157,9 @@ IGB.manifest = [
 		{ id: 'bowling-bonanza', name: 'Bowling Bonanza', icon: 'assets/icons/bowling-bonanza.png',
 			box: { color: 'white', bg: 'gray' } },
 		{ id: 'cupping-balls', name: 'Cupping Balls', icon: 'assets/icons/cupping-balls.png' },
-		{ id: 'ball-spin', name: 'Ball Spin' },
+		{ id: 'ball-spin', name: 'Ball Spin', icon: 'assets/icons/ball-spin.png' },
 		{ id: 'pump-pop', name: 'Pump Pop', icon: 'assets/icons/pump-pop.png' },
-		{ id: 'boom-chain', name: 'Boom Chain' },
+		{ id: 'boom-chain', name: 'Boom Chain', icon: 'assets/icons/boom-chain.png' },
 		{ id: 'roulette-runner', name: 'Roulette Runner', icon: 'assets/icons/roulette-runner.png' },
 	] },
 
