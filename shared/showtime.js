@@ -98,6 +98,7 @@
  *                      menu'); opts.menu { restart(), tutorial() }; show.paused,
  *                      show.pause(on); off the box, show.menu.drow/dbutton
  *                      add debug buttons
+ *   opts.hideHud()     optional: true hides the score capsules and the clock for now
  *   show.fini()        closes the show's AudioContext (also done when the stage stops)
  *
  * It runs entirely off the frames it is given, so it stops with the game;
@@ -969,12 +970,14 @@ window.Showtime = function (stage, opts) {
 		if (self.blackout > 0) art.rect(ctx, -60, -60, WIDTH + 120, H + 120, { fill: '#030008', alpha: Math.min(1, self.blackout) });
 		drawBursts(ctx);
 		if (beat && beat.draw) beat.draw(ctx, bt);
-		if (scoreHudShown() && opts.scoreHud !== false) drawScoreHud(ctx);
+		// (opts.hideHud(): true while the game wants its walls clear of the score capsules and the clock)
+		const hudHidden = !!(opts.hideHud && opts.hideHud());
+		if (!hudHidden && scoreHudShown() && opts.scoreHud !== false) drawScoreHud(ctx);
 		else hudFirst = -1;   // (hidden: next time, they come up one by one again)
 		drawWatch(ctx);
 		// the clock, from the clock intro until TIME! (not over the results after it)
 		const timeup = beats.findIndex((b) => b.id === 'timeup');
-		if (clock.shown && !(timeup >= 0 && beats.indexOf(beat) > timeup)) drawClock(ctx);
+		if (!hudHidden && clock.shown && !(timeup >= 0 && beats.indexOf(beat) > timeup)) drawClock(ctx);
 		drawConfetti(ctx);
 		if (self.flash > 0) art.rect(ctx, -60, -60, WIDTH + 120, H + 120, { fill: 'white', alpha: Math.min(1, self.flash) * 0.8 });
 		ctx.restore();

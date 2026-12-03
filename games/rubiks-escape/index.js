@@ -130,6 +130,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		theme: { accent: CYAN, accent2: MAGENTA, gold: GOLD, sky: ['#04021a', '#1b0d3a'], glow: 'rgba(95,244,255,0.3)' },
 		rivals: ['THE SPEEDCUBERS', 'CORNER CUTTERS', 'MIDDLE LAYER', 'THE TWISTERS', 'SIX SIDES', 'SCRAMBLED EGGS', 'GOD\'S NUMBER', 'THE ALGORITHMS'],
 		menu: { restart: () => restartRun(), canRestart: () => show.beat === 'play' },
+		hideHud: () => phase === 'play' && cam.room,   // (inside the cube: no score capsules, no clock)
 	});
 
 	const enough = (arr) => arr.filter(Boolean).length >= Math.min(count, 2);
@@ -213,7 +214,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				ensureScrambled();
 				ensureLit();
 				if (!here) beginRun();
-				setShot(diveShot(here));
+				setShot(flyInShot(here, DIVE_LEN, true));
 				show.fx('whooshLong', 0.6);
 			},
 			update(dt, bt) {
