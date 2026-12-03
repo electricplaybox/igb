@@ -138,9 +138,6 @@ IGB.manifest = [
 		// (ported from the old platform, Dec 2026)
 		{ id: 'adventure', name: 'Adventure', icon: 'assets/icons/adventure.png' },
 		{ id: 'tiny-tennis', name: 'Tiny Tennis', icon: 'assets/icons/tiny-tennis.png' },
-	] },
-
-	{ folder: '2024 Sketches', color: '#c9b8a6', games: [
 		{ id: 'i-dont-know-much', name: 'I Don\'t Know Much', icon: 'assets/icons/i-dont-know-much.png' },
 		{ id: 'maze-scroller', name: 'Maze Scroller', icon: 'assets/icons/maze-scroller.png' },
 	] },
