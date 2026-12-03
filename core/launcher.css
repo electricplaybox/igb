@@ -27,17 +27,18 @@ body {
 	font-weight: 600;
 }
 
-/* The three walls, side by side, filling the window's width, along its top
-   (at a desk, the simulator and the debug options go in the column below:
-   igb-desk). */
+/* The three walls, side by side, filling the window's width, centred
+   top to bottom (at a desk, the simulator and the debug options go in the
+   column below: igb-desk). */
 igb {
 	display: block;
 	position: fixed;
 	left: 0;
 	right: 0;
 	top: 0;
+	bottom: 0;
 	width: 100vw;
-	margin: 0 auto;
+	margin: auto;
 	overflow: hidden;
 	background: #222;
 }
@@ -482,8 +483,8 @@ igb-ripple {
 
 /* ---------- gamebox simulator ---------- */
 
-/* The column under the walls (1000/4800 of the window's width tall): the
-   gamebox simulator, then Showtime's debug options when
+/* The column under the walls (centred, 1000/4800 of the window's width
+   tall): the gamebox simulator, then Showtime's debug options when
    they're open (shared/showtime.js), each centred, the one under the other. */
 igb-desk {
 	display: flex;
@@ -493,7 +494,7 @@ igb-desk {
 	position: absolute;
 	left: 0;
 	right: 0;
-	top: calc(100vw * 1000 / 4800 + 16px);
+	top: calc(50vh + 100vw * 500 / 4800 + 16px);
 	bottom: 0;
 	overflow: hidden;
 	pointer-events: none;   /* (only its contents catch taps) */
