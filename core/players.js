@@ -447,6 +447,24 @@ IGB.players = (function () {
 		host.appendChild(renderer.domElement);
 		const P = (X, y, Z) => new THREE.Vector3(X, y, -Z);
 		const scene = new THREE.Scene();
+		// The gaze marker: a white eye (an almond outline, an iris with its pupil
+		// cut out) drawn once on a canvas, tinted per player.
+		let eyeTex = null;
+		const eyeTexture = () => {
+			if (eyeTex) return eyeTex;
+			const c = document.createElement('canvas');
+			c.width = 128; c.height = 80;
+			const x = c.getContext('2d');
+			x.strokeStyle = x.fillStyle = 'white';
+			x.lineWidth = 9;
+			x.beginPath(); x.moveTo(8, 40); x.quadraticCurveTo(64, -14, 120, 40); x.quadraticCurveTo(64, 94, 8, 40); x.closePath(); x.stroke();
+			x.beginPath(); x.arc(64, 40, 21, 0, Math.PI * 2); x.fill();
+			x.globalCompositeOperation = 'destination-out';
+			x.beginPath(); x.arc(64, 40, 8, 0, Math.PI * 2); x.fill();
+			eyeTex = new THREE.CanvasTexture(c);
+			eyeTex.colorSpace = THREE.SRGBColorSpace;
+			return eyeTex;
+		};
 		const camera = new THREE.PerspectiveCamera(30, W / H, 0.1, 60);
 		camera.position.copy(P(...SIM.eye));
 		camera.lookAt(P(...SIM.at));
@@ -524,9 +542,9 @@ IGB.players = (function () {
 			ring.rotation.x = -Math.PI / 2; ring.position.y = 0.004; g.add(ring);
 			// where they look: a target on the wall, and dots from the head to it
 			const tgt = new THREE.Group(); scene.add(tgt);
-			const tMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-			tgt.add(new THREE.Mesh(new THREE.RingGeometry(0.036, 0.05, 32), tMat));
-			for (const r of [0, Math.PI / 2]) { const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.008), tMat); bar.rotation.z = r; tgt.add(bar); }
+			// (an eye, in their colour: a white drawing, tinted)
+			const tMat = new THREE.MeshBasicMaterial({ map: eyeTexture(), color: col, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+			tgt.add(new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.08), tMat));
 			const glowMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, depthWrite: false, side: THREE.DoubleSide });
 			const glow = new THREE.Mesh(new THREE.CircleGeometry(0.075, 32), glowMat); glow.position.z = -0.001; tgt.add(glow);   // (a soft disc behind it while the gaze moves)
 			// the dots from the head to it: little balls, so they read at any size
@@ -601,14 +619,14 @@ IGB.players = (function () {
 				tk.tgt.scale.setScalar(1 + fade * 0.7);
 				tk.tMat.opacity = Math.min(1, base * (0.3 + 0.7 * fade) + fade * 0.3);
 				tk.glowMat.opacity = fade * (me ? 0.35 : 0.2);
-				tk.lineMat.opacity = Math.min(1, base * fade * 1.1);
+				tk.lineMat.opacity = base * fade * 0.4;   // (faint: the eye is what to look at)
 				tk.ln.visible = fade > 0;
 				if (tk.ln.visible) {
 					const len = headW.distanceTo(T), n = Math.min(40, Math.floor(len / 0.055));
 					for (let k = 0; k < 40; k++) {
 						if (k >= n) { _m.makeScale(0, 0, 0); tk.ln.setMatrixAt(k, _m); continue; }
 						_v.copy(headW).lerp(T, (k + 0.6) / n);
-						_m.makeScale(0.011, 0.011, 0.011).setPosition(_v);
+						_m.makeScale(0.008, 0.008, 0.008).setPosition(_v);
 						tk.ln.setMatrixAt(k, _m);
 					}
 					tk.ln.instanceMatrix.needsUpdate = true;
@@ -704,12 +722,15 @@ IGB.players = (function () {
 				gz.x = tx; gz.y = ty;
 				// (the dots only while it moves; the target always, faint when still)
 				const base = h.me ? 0.95 : 0.5, fade = Math.max(0, Math.min(1, 1 - (now - gz.t - 1) / 0.5));
-				ctx.globalAlpha = base * fade;
+				ctx.globalAlpha = base * fade * 0.4;   // (faint: the eye is what to look at)
 				ctx.beginPath(); ctx.moveTo(h.hx + ux * h.R, h.hyS + uy * h.R); ctx.lineTo(tx, ty);
-				ctx.setLineDash([1.5, 3]); ctx.strokeStyle = h.col; ctx.lineWidth = h.me ? 1.5 : 1; ctx.stroke(); ctx.setLineDash([]);
+				ctx.setLineDash([1.5, 3]); ctx.strokeStyle = h.col; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]);
 				ctx.globalAlpha = base * (0.3 + 0.7 * fade);
-				ctx.beginPath(); ctx.arc(tx, ty, h.me ? 4.5 : 3.5, 0, Math.PI * 2); ctx.stroke();
-				ctx.beginPath(); ctx.moveTo(tx - 2, ty); ctx.lineTo(tx + 2, ty); ctx.moveTo(tx, ty - 2); ctx.lineTo(tx, ty + 2); ctx.stroke();
+				// (an eye: an almond outline, a filled iris)
+				const ew = h.me ? 6 : 5, eh = ew * 0.55;
+				ctx.beginPath(); ctx.moveTo(tx - ew, ty); ctx.quadraticCurveTo(tx, ty - eh * 2, tx + ew, ty); ctx.quadraticCurveTo(tx, ty + eh * 2, tx - ew, ty);
+				ctx.strokeStyle = h.col; ctx.lineWidth = 1.2; ctx.stroke();
+				ctx.beginPath(); ctx.arc(tx, ty, eh * 0.85, 0, Math.PI * 2); ctx.fillStyle = h.col; ctx.fill();
 				ctx.globalAlpha = 1;
 				ctx.beginPath(); ctx.moveTo(h.hx, h.hyS); ctx.lineTo(h.hx + ux * h.R * 0.95, h.hyS + uy * h.R * 0.95);
 				ctx.strokeStyle = 'rgba(10, 10, 25, 0.85)'; ctx.lineWidth = 1.2; ctx.stroke();
