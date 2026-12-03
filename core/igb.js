@@ -55,6 +55,44 @@ window.IGB = (function () {
 		return IGB.entries().find((e) => e.id === k || e.name.toLowerCase() === k);
 	};
 
+	/* ---------- versions ---------- */
+
+	// The version of the hub (the latest commit on the repo's main branch, which
+	// GitHub Pages serves) and of a game (the last commit that changed its file,
+	// or its folder), from GitHub, as a short commit id and the day: "a1b2c3d · 3 Dec 2026".
+	// Resolves to null when GitHub can't be reached (offline, rate-limited).
+	const VERSION_API = 'https://api.github.com/repos/electricplaybox/igb/commits?sha=main&per_page=1';
+	const versions = {};
+	IGB.version = function (id) {
+		let path = '';
+		if (id) {
+			const entry = IGB.find(id);
+			if (!entry || entry.page) return Promise.resolve(null);
+			const file = entry.file || 'games/' + entry.id + '.js';
+			path = /\/index\.js$/.test(file) ? file.replace(/\/index\.js$/, '') : file;   // (a game in a folder: the folder)
+		}
+		const key = 'igb-version:' + (path || 'hub');
+		if (!versions[key]) {
+			versions[key] = (async function () {
+				try {
+					const hit = JSON.parse(sessionStorage.getItem(key) || 'null');
+					if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.text;   // (ten minutes: GitHub allows 60 asks an hour)
+				} catch (e) { /* (no storage) */ }
+				try {
+					const res = await fetch(VERSION_API + (path ? '&path=' + encodeURIComponent(path) : ''));
+					if (!res.ok) return null;
+					const [c] = await res.json();
+					if (!c) return null;
+					const day = new Date(c.commit.committer.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+					const text = c.sha.slice(0, 7) + ' \u00b7 ' + day;
+					try { sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), text })); } catch (e) { /* (no storage) */ }
+					return text;
+				} catch (e) { return null; }
+			})();
+		}
+		return versions[key];
+	};
+
 	IGB.loadScript = function (src) {
 		if (!scripts[src]) {
 			scripts[src] = new Promise((resolve, reject) => {

@@ -238,6 +238,7 @@ $(function () {
 			gameKey = entry.id;
 			IGB.current = game;   // for poking at from the console
 			log(entry.name);
+			IGB.version(entry.id).then((v) => { if (v && gameKey === entry.id) log(entry.name + ' ' + v); });   // (its version, from GitHub)
 		} catch (err) {
 			console.error(err);
 			log('Could not start ' + entry.name + ': ' + err.message);
@@ -316,6 +317,7 @@ $(function () {
 
 	IGB.players.start($('igb-simulator'));
 	log('Vuplex is ' + (window.vuplex ? 'ready' : 'not ready'));
+	IGB.version().then((v) => { if (v) log('Hub ' + v); });   // (the hub's version, from GitHub)
 
 	// The seams between the walls, over every game; gone in the real gamebox.
 	for (const x of [IGB.W, 2 * IGB.W]) $('<igb-seam>').css({ left: x + 'px' }).appendTo($world);

@@ -1611,6 +1611,13 @@ window.Showtime = function (stage, opts) {
 		return $('<div>').css({ flex: 1, minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center' }).appendTo($row);
 	};
 
+	// (the versions of the hub and this game, from GitHub: core/igb.js IGB.version)
+	const $version = drow('VERSION');
+	const $vtext = $('<div>').css({ color: '#cfe0f5', fontFamily: '"Share Tech Mono", monospace', fontSize: '22px', padding: '12px 4px', whiteSpace: 'nowrap' }).text('HUB \u2026   GAME \u2026').appendTo($version);
+	if (IGB.version) Promise.all([IGB.version(), IGB.version(opts.id)]).then(([hub, game]) => {
+		$vtext.text('HUB ' + (hub || 'unknown') + '   GAME ' + (game || 'unknown'));
+	});
+
 	Object.defineProperty(self, 'paused', { get: () => paused });
 	self.pause = setPaused;
 	// the debug panel's own first row (filled once the running order is set:
