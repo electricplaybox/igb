@@ -20,9 +20,8 @@
  *   box    how the game's mystery box looks in Box Party:
  *          { color, bg (a CSS background), note, name (to override the label) }
  *   hidden true to leave it off the hub (it still runs by #id, and the Studio sees it)
- *   page   instead of a game file: a page of its own that the hub opens
- *          (the old platform's games and the 2024 sketches); it and its icon
- *          load from GitHub Pages, where they live, wherever the hub runs
+ *   page   instead of a game file: a page of its own that the hub opens;
+ *          it and its icon load from GitHub Pages wherever the hub runs
  *
  * To add a prototype: copy games/_template.js to games/<id>.js and add an
  * entry to the folder it belongs in (new games: 10-Minute Games).
@@ -140,14 +139,14 @@ IGB.manifest = [
 	] },
 
 	{ folder: 'Experiments', color: '#9be15d', games: [
-		// (the old platform's, never ported: they open in legacy.html)
-		{ id: 'adventure', name: 'Adventure', page: 'legacy.html?Adventure', icon: 'proto/img/icon-adventure.png' },
-		{ id: 'tiny-tennis', name: 'Tiny Tennis', page: 'legacy.html?Tiny Tennis', icon: 'proto/img/icon-tennis.png' },
+		// (ported from the old platform, Dec 2026)
+		{ id: 'adventure', name: 'Adventure', icon: 'assets/icons/adventure.png' },
+		{ id: 'tiny-tennis', name: 'Tiny Tennis', icon: 'assets/icons/tiny-tennis.png' },
 	] },
 
 	{ folder: '2024 Sketches', color: '#c9b8a6', games: [
-		{ id: 'sketch-quiz', name: 'I Don\'t Know Much', page: 'quiz IGB/index.html' },
-		{ id: 'sketch-maze-scroller', name: 'Maze Scroller', page: 'los/maze-nav.html' },
+		{ id: 'i-dont-know-much', name: 'I Don\'t Know Much', icon: 'assets/icons/i-dont-know-much.png' },
+		{ id: 'maze-scroller', name: 'Maze Scroller', icon: 'assets/icons/maze-scroller.png' },
 	] },
 
 	{ folder: 'Tools & Demos', color: '#b8c2cc', games: [
