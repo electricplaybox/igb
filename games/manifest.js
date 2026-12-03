@@ -48,6 +48,8 @@ IGB.manifest = [
 		{ id: 'red-light-green-light', name: 'Red Light Green Light', icon: 'assets/icons/red-light-green-light.png',
 			file: 'games/red-light-green-light/index.js', module: true,
 			title: { lines: [{ text: 'RED LIGHT', fill: '#ff3640', glow: '#ff3640' }, { text: 'GREEN LIGHT', fill: '#27d96b', glow: '#27d96b' }] }, box: { color: '#e5287a', bg: '#1d7a63', note: 'SURVIVAL' } },
+		{ id: 'gwi-ma-showdown', name: 'Gwi-Ma Showdown', icon: 'assets/icons/gwi-ma-showdown.png',
+			title: { lines: [{ text: 'GWI-MA', fill: '#ff4fd8', glow: '#ff3d7a' }, { text: 'SHOWDOWN', fill: '#ffe14d', glow: '#ff7a3d' }] }, box: { color: '#ff3df0', bg: '#12051f', note: 'BOSS' } },
 	] },
 
 	{ folder: 'Sonic', color: '#2f7cf0', games: [
@@ -67,12 +69,6 @@ IGB.manifest = [
 			title: { lines: [{ text: 'SUPER SONIC', fill: '#ffc21a', glow: '#ffe14a', font: 'Nise Sega Sonic' }, { text: 'BATTLE', fill: '#ff3d3d', glow: '#ff7a3d', font: 'Nise Sega Sonic' }], font: 'Nise Sega Sonic' }, box: { color: '#ffc21a', bg: '#1a2a8a', note: 'BOSS' } },
 		{ id: 'sonic-characters', name: 'Sonic Characters', icon: 'assets/icons/sonic-characters.png', file: 'games/sonic-characters/index.js', module: true,
 			box: { color: '#5ad1ff', bg: '#1a1f2e', note: 'SANDBOX' } },
-	] },
-
-
-	{ folder: 'Demon Hunters', color: '#ff4fd8', games: [
-		{ id: 'gwi-ma-showdown', name: 'Gwi-Ma Showdown', icon: 'assets/icons/gwi-ma-showdown.png',
-			title: { lines: [{ text: 'GWI-MA', fill: '#ff4fd8', glow: '#ff3d7a' }, { text: 'SHOWDOWN', fill: '#ffe14d', glow: '#ff7a3d' }] }, box: { color: '#ff3df0', bg: '#12051f', note: 'BOSS' } },
 	] },
 
 
