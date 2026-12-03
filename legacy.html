@@ -7,8 +7,7 @@
 	<!--
 		The old platform's launcher, as it was before the new hub (index.html)
 		replaced it in October 2026, kept for its games that were never ported:
-		legacy.html?Grappler, ?Driving, ?Batarang, ?Adventure, ?Pong, ?Tiny%20Tennis,
-		?Vertigo, ?Goalie, ?Claw%20Chaos, ?Claw%20Game.
+		legacy.html?Grappler, ?Driving, ?Batarang, ?Adventure, ?Pong, ?Tiny%20Tennis.
 		The hub's folders link here; its home button goes back to the hub.
 	-->
 	
@@ -58,16 +57,13 @@
 	<script type="text/javascript" src="./proto/js/party/box-party.js"></script>
 	<script type="text/javascript" src="./proto/js/party/milk.js"></script>
 	<script type="text/javascript" src="./proto/js/party/headers.js"></script>
-	<script type="text/javascript" src="./proto/js/party/soft-serve.js"></script>
 	<script type="text/javascript" src="./proto/js/party/final-frenzy.js"></script>
-	<script type="text/javascript" src="./proto/js/party/platform.js"></script>
 	<script type="text/javascript" src="./proto/js/party/cookie-cutter.js"></script>
 	<script type="text/javascript" src="./proto/js/party/follicle-frenzy.js"></script>
 	<script type="text/javascript" src="./proto/js/party/name-entry.js"></script>
 	<script type="text/javascript" src="./proto/js/party/goal-patrol.js"></script>
 	<script type="text/javascript" src="./proto/js/party/pump-pop.js"></script>
 	<script type="text/javascript" src="./proto/js/party/claw-chaos-3d.js"></script>
-	<script type="text/javascript" src="./proto/js/party/claw-chaos.js"></script>
 	<script type="text/javascript" src="./proto/js/party/coin-chaos.js"></script>
 	<script type="text/javascript" src="./proto/js/party/find-my-meep.js"></script>
 	<script type="text/javascript" src="./proto/js/party/bongo-bounce.js"></script>
@@ -80,9 +76,6 @@
 	<script type="text/javascript" src="./proto/js/party/melody-match.js"></script>
 	<script type="text/javascript" src="./proto/js/party/roulette-runner.js"></script>
 	<script type="text/javascript" src="./proto/js/party/mystery-maze.js"></script>
-	<script type="text/javascript" src="./proto/js/party/maze.js"></script>
-	<script type="text/javascript" src="./proto/js/party/goalie.js"></script>
-	<script type="text/javascript" src="./proto/js/party/claw-game.js"></script>
 	<script type="text/javascript" src="./proto/js/party/bowling.js"></script>
 	<script type="text/javascript" src="./proto/js/party/cupping-balls.js"></script>
 	<script type="text/javascript" src="./proto/js/party/painter-panic.js"></script>
@@ -90,7 +83,6 @@
 	<script type="text/javascript" src="./proto/js/party/minigame-score-sequence.js"></script>
 	<script type="text/javascript" src="./proto/js/party/finale-sequence.js"></script>
 	<script type="text/javascript" src="./proto/js/party/ball-spin.js"></script>
-	<script type="text/javascript" src="./proto/js/party/dance-mat.js"></script>
 
 	<script type="text/javascript" src="./proto/js/party/pathways.js"></script>
 	<script type="text/javascript" src="./proto/js/party/game-library.js"></script>
@@ -107,12 +99,6 @@
 					'Pong':window.PixelPaddle,
 					'Tiny Tennis':window.TinyFootball,
 				},
-				'Box Party extras':{
-					'Vertigo':window.MazeGame,
-					'Goalie':window.GoalieGame,
-					'Claw Chaos':window.ClawChaosGame,
-					'Claw Game':window.ClawGame,
-				},
 				'Batman':{
 					'Riddler':window.Riddler,
 					'Grappler':window.BatClimbing,
@@ -124,7 +110,6 @@
 					'Minecraft':window.MinecraftGame,
 					'Life':window.LifeGame,
 					'Ball Spin':window.BallSpinGame,
-					'Dance Mat':window.DanceMatGame,
 				},
 
 				'Box Party Metagame':{
@@ -187,8 +172,6 @@
 					'Finale Sequence':window.FinaleSequence,
 				},
 				'Rejects':{
-					'Soft Serve':window.SoftServeGame,
-					'Platform':window.PlatformGame,
 					'Pump Pop':window.PumpPopGame,
 					'Boom Chain':window.BoomChainGame,
 					'Cupping Balls':window.CuppingBallsGame,
@@ -207,9 +190,6 @@
 				'Driving':'./proto/img/icon-driving.png',
 				'Grappler':'./proto/img/icon-grapple.png',
 				'Adventure':'./proto/img/icon-adventure.png',
-				'Vertigo':'./proto/img/party/icon-maze.png',
-				'Claw Chaos':'./proto/img/party/icon-claw-chaos.png',
-				'Claw Game':'./proto/img/party/icon-claw.png',
 
 
 				'Box Party':'./proto/img/icon-box-party.png',
@@ -217,9 +197,6 @@
 				'Goal Patrol':'./proto/img/party/icon-goal-patrol.png',
 				'Headers':'./proto/img/party/icon-headers-lite.png',
 				'Milkers':'./proto/img/icon-milk.png',
-				'Soft Serve':'./proto/img/party/icon-soft-serve.jpg',
-				'Vertigo':'./proto/img/party/icon-maze.png',
-				'Platform':'./proto/img/party/icon-platform.jpeg',
 				'Cookie Cutter':'./proto/img/party/icon-cookie-cutter.jpg',
 				'Stubble Trouble':'./proto/img/party/icon-follicle.png',
 				'Name Entry':'./proto/img/party/icon-name-entry.png',
@@ -371,7 +348,7 @@
 			$('[btn=home]').click(function() {
 				// (back to the new hub, at the folder the game is in)
 				const id = decodeURIComponent(window.location.search.substr(1).split('&')[0]);
-				const folder = { Vertigo: 'box-party', Goalie: 'box-party', 'Claw Chaos': 'box-party', 'Claw Game': 'box-party', Adventure: 'experiments', Pong: 'experiments', 'Tiny Tennis': 'experiments', Grappler: 'batman', Driving: 'batman', Batarang: 'batman' }[id];
+				const folder = { Adventure: 'experiments', Pong: 'experiments', 'Tiny Tennis': 'experiments', Grappler: 'batman', Driving: 'batman', Batarang: 'batman' }[id];
 				window.location.assign('index.html' + (folder ? '#folder=' + folder : ''));
 			})
 

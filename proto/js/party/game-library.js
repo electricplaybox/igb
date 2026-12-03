@@ -113,7 +113,7 @@ window.GAMES = {
 
 	'Goal Patrol':{
 		name:'Goal Patrol',
-		game:window.GoalieGame,
+		game:window.GoalPatrolGame,
 		color:'white',
 		bg:'gray',
 	},

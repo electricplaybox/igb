@@ -401,8 +401,7 @@ wall; a tap outside closes it.
 
 The old platform's launcher is kept as `legacy.html` (with its code and art
 in `proto/`) for the games never ported: Grappler, Driving, Batarang,
-Adventure, Pong and Tiny Tennis (`legacy.html?Grappler`); it also still runs
-Vertigo, Goalie, Claw Chaos and Claw Game, which aren't on the hub. The folders at the
+Adventure, Pong and Tiny Tennis (`legacy.html?Grappler`). The folders at the
 repo root (`sth/`, `bmc/`, `los/`, `quiz IGB/`, ...) are the 2024 sketches
 from before the platform; the hub's 2024 Sketches folder links to them.
 

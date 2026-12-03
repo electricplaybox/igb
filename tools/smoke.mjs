@@ -1,7 +1,7 @@
 // Run prototypes headlessly and report problems.
 //
 //   node smoke.mjs coconut-climbers            one game
-//   node smoke.mjs coconut-climbers dance-mat  several
+//   node smoke.mjs coconut-climbers milkers   several
 //   node smoke.mjs all                         every game in the manifest
 //
 // Options:
