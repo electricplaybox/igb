@@ -277,11 +277,22 @@ igb-open {
 	position: absolute;
 	inset: 0;
 	z-index: 5;
+}
+
+/* (the darkening, across all three walls: the menu sits on the front wall,
+   so it reaches a wall's width out each side; a tap on it closes the folder) */
+igb-open:before {
+	content: "";
+	position: absolute;
+	left: -1600px;
+	top: 0;
+	width: 4800px;
+	height: 1000px;
 	background: rgba(0, 8, 24, 0);
 	transition: background 0.38s;
 }
 
-igb-open.shown {
+igb-open.shown:before {
 	background: rgba(0, 8, 24, 0.35);
 }
 
