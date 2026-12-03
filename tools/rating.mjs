@@ -65,12 +65,12 @@ s = await state(page);
 check('the first tap is the rating', s.feedback.rating === 5, JSON.stringify(s.feedback));
 check('a high rating offers another game', await part(page) === 'again', await part(page));
 const offered = await page.evaluate(() => [...document.querySelectorAll('showtime-rating > div:nth-child(2) button[game]')].map((x) => x.getAttribute('game')));
-check('the menu\'s games, this one first', offered[0] === 'gwi-ma-showdown' && offered.includes('mingle') && !offered.includes('show-debug'), offered.join(','));
+check('the menu\'s games, this one first', offered[0] === 'gwi-ma-showdown' && offered.includes('temple-of-coins') && !offered.includes('show-debug'), offered.join(','));
 await shot(page, '4-again');
-await page.click(front('button[game="mingle"]'));
+await page.click(front('button[game="temple-of-coins"]'));
 await sleep(2500);
 const now = await page.evaluate(() => ({ hash: location.hash, title: document.title }));
-check('picking a game starts it', now.hash === '#mingle', JSON.stringify(now));
+check('picking a game starts it', now.hash === '#temple-of-coins', JSON.stringify(now));
 await page.close();
 
 const errors = allProblems.flat().filter((p) => !/favicon|Failed to load resource/.test(p.text));

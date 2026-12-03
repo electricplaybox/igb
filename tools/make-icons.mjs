@@ -69,46 +69,6 @@ const icons = await page.evaluate(() => {
 		circle(ctx, 222, 34, 26, 'rgba(255,54,64,0.25)');
 	});
 
-	// Mingle: three numbered doors and the number called.
-	make('mingle', function (ctx) {
-		ctx.fillStyle = grad(ctx, 0, S, '#f6c9df', '#c7a6ef');
-		ctx.fillRect(0, 0, S, S);
-		const doors = [['#9fe0c9', '01'], ['#f7d774', '02'], ['#9fd0f5', '03']];
-		doors.forEach(function ([colour, n], i) {
-			const x = 22 + i * 76;
-			rrect(ctx, x - 6, 66, 72, 118, 6, 'white');
-			rrect(ctx, x, 72, 60, 112, 4, colour);
-			circle(ctx, x + 30, 100, 15, 'white');
-			ctx.fillStyle = '#2a1f3d';
-			ctx.font = 'bold 15px sans-serif';
-			ctx.textAlign = 'center';
-			ctx.textBaseline = 'middle';
-			ctx.fillText(n, x + 30, 101);
-			circle(ctx, x + 30, 56, 6, i === 1 ? '#e0283c' : '#3ddc84');
-		});
-		// the carousel's edge along the bottom
-		ctx.save();
-		ctx.beginPath();
-		ctx.ellipse(128, 262, 160, 66, 0, 0, Math.PI * 2);
-		ctx.clip();
-		for (let i = 0; i < 16; i++) {
-			ctx.beginPath();
-			ctx.moveTo(128, 262);
-			ctx.arc(128, 262, 170, (i / 16) * Math.PI * 2, ((i + 1) / 16) * Math.PI * 2);
-			ctx.closePath();
-			ctx.fillStyle = ['#f4a7c3', '#9fe0c9', '#f7d774', '#b9a5ee'][i % 4];
-			ctx.fill();
-		}
-		ctx.restore();
-		// the number called
-		circle(ctx, 128, 30, 26, 'white');
-		circle(ctx, 128, 30, 22, '#e5287a');
-		ctx.fillStyle = 'white';
-		ctx.font = 'bold 30px sans-serif';
-		ctx.textAlign = 'center';
-		ctx.textBaseline = 'middle';
-		ctx.fillText('3', 128, 32);
-	});
 
 
 	// Backrooms: yellow wallpaper, a buzzing panel, a dark doorway.

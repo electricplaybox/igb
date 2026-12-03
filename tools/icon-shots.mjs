@@ -25,7 +25,7 @@ const CROPS = {
 };
 // the beat to shoot in (default play) and how long after jumping to it (seconds), when it isn't play
 const BEAT = { backrooms: ['entity', 4], 'riddler-says': ['intro', 2], 'grub-o-tron': ['play', 6], 'melody-canvas': ['play', 6], 'temple-of-coins': ['play', 7, 'lair'] };
-const WARM = { 'red-light-green-light': 9, mingle: 8, backrooms: 8, 'gwi-ma-showdown': 7, 'loop-island': 6, 'quill-relay': 7 };
+const WARM = { 'red-light-green-light': 9, backrooms: 8, 'gwi-ma-showdown': 7, 'loop-island': 6, 'quill-relay': 7 };
 
 const [mode, ...rest] = process.argv.slice(2);
 const server = await serve(PROJECT);

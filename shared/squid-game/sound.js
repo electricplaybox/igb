@@ -1,6 +1,6 @@
 /*
- * The Squid Game sound, shared by Red Light Green Light, Mingle, Glass Bridge
- * and Tug of War: all synthesised with WebAudio so the games
+ * The Squid Game sound, used by Red Light Green Light (and once by Mingle, Glass
+ * Bridge and Tug of War), all synthesised with WebAudio so the games
  * need no audio files, plus the doll's voice through speech synthesis.
  *
  *   const sound = createSound();

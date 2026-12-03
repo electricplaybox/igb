@@ -71,12 +71,6 @@ IGB.manifest = [
 		{ id: 'red-light-green-light', name: 'Red Light Green Light', icon: 'assets/icons/red-light-green-light.png',
 			file: 'games/red-light-green-light/index.js', module: true,
 			title: { lines: [{ text: 'RED LIGHT', fill: '#ff3640', glow: '#ff3640' }, { text: 'GREEN LIGHT', fill: '#27d96b', glow: '#27d96b' }] }, box: { color: '#e5287a', bg: '#1d7a63', note: 'SURVIVAL' } },
-		{ id: 'mingle', name: 'Mingle', icon: 'assets/icons/mingle.png', file: 'games/mingle/index.js', module: true,
-			title: { lines: [{ text: 'MINGLE', fill: '#ff7eb6', glow: '#e5287a' }] }, box: { color: '#e5287a', bg: '#f3a6c8', note: 'SURVIVAL' } },
-		{ id: 'glass-bridge', name: 'Glass Bridge', file: 'games/glass-bridge/index.js', module: true,
-			box: { color: '#e5287a', bg: '#10131c', note: 'SURVIVAL' } },
-		{ id: 'tug-of-war', name: 'Tug of War', file: 'games/tug-of-war/index.js', module: true,
-			box: { color: '#e5287a', bg: '#1d7a63', note: 'TEAMS' } },
 	] },
 
 	{ folder: 'Demon Hunters', color: '#ff4fd8', games: [
@@ -175,6 +169,6 @@ IGB.manifest = [
 IGB.menu = ['grub-o-tron', 'red-light-green-light', 'temple-of-coins', 'dream-catcher', 'boogie-woods', 'loop-island', 'quill-relay', 'iron-stride', 'twin-tail-tower', 'tails-escape', 'knuckles-quest', 'super-sonic-battle', 'sonic-characters', 'small-talk', 'riddler-says', 'melody-canvas', 'show-debug', 'gaze-test'];
 
 // The music tracks, on or off everywhere: every music-*.mp3 (the show's music
-// included). Tunes the games synthesise (the doll's song, Mingle's waltz),
+// included). Tunes the games synthesise (the doll's song),
 // sound effects and voices play either way. Off for now.
 IGB.music = false;

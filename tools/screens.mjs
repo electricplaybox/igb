@@ -11,7 +11,7 @@ const out = path.join(PROJECT, 'assets/shared/screens');
 fs.mkdirSync(out, { recursive: true });
 
 // how long to let each game play before the shot (seconds, after the skip)
-const PLAY = { 'red-light-green-light': 9, mingle: 8, backrooms: 8, 'gwi-ma-showdown': 7 };
+const PLAY = { 'red-light-green-light': 9, backrooms: 8, 'gwi-ma-showdown': 7 };
 
 const server = await serve(PROJECT);
 const b = await browser();

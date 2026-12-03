@@ -2,7 +2,7 @@
 // jQuery tweens, music, Web Audio or speech left running afterwards.
 //
 //   node leaks.mjs                 every game in the manifest
-//   node leaks.mjs mingle echo     some
+//   node leaks.mjs grappler riddler   some
 //   --run=10                       seconds to play each game before leaving
 //   --after=4                      seconds to watch after leaving
 //
