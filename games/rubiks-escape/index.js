@@ -5,16 +5,16 @@
  * then frantically, until every sticker is a broken, glitching mess. Then
  * the camera dives into one of its pieces, and the gamebox IS that piece:
  * its three walls are the inside of a cubie. The front wall is the piece's
- * own sticker, seen from inside, with a puzzle on it.
+ * own sticker, seen from inside. Every wall has a puzzle on it, three
+ * different ones played at once: fix all three to fix the piece.
  *
  *   solve it      the piece is fixed: zoom out, its stickers snap to flat,
  *                 clean colour with a pulse, and zoom straight back in
- *   doors         every piece has three doors into its neighbours: BACK,
- *                 LEFT or RIGHT, and UP or DOWN. Stand in a door's zone
+ *   doors         doors lead into the neighbouring pieces. Stand in a door's zone
  *                 together (more than half of you) to go through it
- *   the clock     each room's puzzle has its own limit (about two minutes);
- *                 run out and it glitches and reboots, a fresh puzzle
- *   escape        fix all eight pieces and the cube solves itself, turning
+ *   the clock     each room has its own limit (75 seconds); run out and the
+ *                 unsolved puzzles glitch and reboot, fresh ones
+ *   escape        fix all 26 pieces and the cube solves itself, turning
  *                 back the way it scrambled, and you've escaped. The quicker,
  *                 the bigger the ESCAPE BONUS
  *
@@ -23,11 +23,12 @@
  * five, in any of the six directions: LEFT, RIGHT, BACK, FRONT, UP, DOWN.
  * A room's front wall is its piece's own sticker where it has a sideways
  * one (the top and bottom centres you drop into through the ceiling or
- * floor). The puzzles are quick ones (a minute each at most), every room a
- * fresh one, and the clock holds while each fixed piece is celebrated.
+ * floor). The puzzles are quick ones, fresh ones every room, and the clock
+ * holds while each fixed piece is celebrated. No tutorial: the ten minutes
+ * start and the visors are checked over the whole cube, then it scrambles.
  *
  * Input: px / pz (pz is 1 at the front wall) for the doors and the floor
- * puzzle; taps on the front wall for the rest (only from within reach).
+ * puzzle; taps on any wall for the rest (only from within reach of the spot).
  * Drawn in three.js (lib/three/walls.js): one wall rig for the cosmos and
  * the rooms, the puzzles in 2D over the front wall.
  */
@@ -41,7 +42,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	const WIDTH = IGB.WIDTH || W * 3;
 	const art = IGB.art;
 	const SECONDS = 600;
-	const ROOM_LIMIT = 60;        // seconds for a room's puzzle before it reboots
+	const ROOM_LIMIT = 75;        // seconds for a room's three puzzles before the unsolved ones reboot
 	const ROOMS = 26;             // the pieces you can see (the core is sealed)
 	const TITLE_FONT = 'Bungee';
 	const FONT = 'Lexend';
@@ -115,7 +116,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	let scrambled = false;
 	let scrambleHistory = [];
 	let finaleT = -1;             // seconds since the cube was solved, in the finale
-	const tut = { taps: 0, side: [] };
 
 	/* ---------- the show ---------- */
 
@@ -132,13 +132,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		menu: { restart: () => restartRun(), canRestart: () => show.beat === 'play' },
 		hideHud: () => phase === 'play' && cam.room,   // (inside the cube: no score capsules, no clock)
 	});
-
-	const enough = (arr) => arr.filter(Boolean).length >= Math.min(count, 2);
-	const TUTORIAL = [
-		{ caption: 'WALK UP TO THE FRONT WALL AND TAP THE CUBE', min: 2, max: 14, did: () => tut.taps >= Math.min(count, 3) },
-		{ caption: 'DOORS: STAND BY A SIDE WALL TOGETHER TO GO THROUGH', min: 2, max: 14, did: () => enough(tut.side) },
-		{ caption: 'FIX EVERY PIECE OF THE CUBE TO ESCAPE!', min: 3, max: 3, did: () => true },
-	];
 
 	show.sequence([
 		{ id: 'squad', length: Infinity },
@@ -170,6 +163,9 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			},
 		},
 		show.beats.titleDrop({ enter() { ensureLit(); } }),
+		// the ten minutes start, and the visors are checked, over the whole cube; then it breaks
+		show.beats.clockIntro({ enter() { ensureLit(); } }),
+		show.beats.visors(),
 		{
 			id: 'scramble',
 			length: SCRAMBLE_LEN,
@@ -197,15 +193,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				});
 			},
 		},
-		show.beats.clockIntro({ enter() { ensureScrambled(); } }),
-		show.beats.visors(),
-		show.beats.tutorial({
-			steps: TUTORIAL,
-			enter() { ensureScrambled(); phase = 'tutorial'; tut.taps = 0; tut.side = []; },
-			update() {
-				latest.slice(0, count).forEach((p, i) => { if (p && (p.px < 0.25 || p.px > 0.75)) tut.side[i] = true; });
-			},
-		}),
 		{
 			id: 'dive',
 			length: DIVE_LEN,
@@ -686,7 +673,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				const n = st.n.clone().applyQuaternion(c.g.quaternion);
 				colors[dirKey([Math.round(n.x), Math.round(n.y), Math.round(n.z)])] = FACE[st.key];
 			}
-			rooms[slotKey(s)] = { slot: s, cubie: c, colors, main: colors[dirKey(roomFrame(s).E)], solved: false, type: null, p: null, left: ROOM_LIMIT, pane: 1, visited: false };
+			rooms[slotKey(s)] = { slot: s, cubie: c, colors, main: colors[dirKey(roomFrame(s).E)], solved: false, panels: null, left: ROOM_LIMIT, limit: ROOM_LIMIT, pane: 1, visited: false };
 		}
 	}
 	function exitsOf(room) {
@@ -910,7 +897,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 
 	/* ---------- the puzzles ---------- */
 
-	const PB = { x: W + W / 2, y: 568, s: 500 };   // the puzzle's square on the front wall: its centre and size
+	const PB = { x: W + W / 2, y: 568, s: 500 };   // a puzzle's square on its wall: its centre and size (x moves to the wall being drawn or tapped)
+	const withWall = (w, fn) => { const x = PB.x; PB.x = w * W + W / 2; try { return fn(); } finally { PB.x = x; } };
 	const RAINBOW = ['#e8283a', '#ff7a1a', '#ffd21a', '#16c060', '#1f9bff', '#1f4bff', '#9b3dff', '#ff3db4'];
 	const ECHO_COLS = [FACE.px, FACE.nx, FACE.ny, FACE.pz, FACE.nz, FACE.py];
 	const RINGS = [235, 165, 95];
@@ -975,7 +963,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	}
 	const shiftRow = (g, r) => { const a = g.slice(r * 3, r * 3 + 3); g[r * 3] = a[2]; g[r * 3 + 1] = a[0]; g[r * 3 + 2] = a[1]; };
 	const shiftCol = (g, c) => { const a = [g[c], g[3 + c], g[6 + c]]; g[c] = a[2]; g[3 + c] = a[0]; g[6 + c] = a[1]; };
-	const SHIFT = { cell: 132, cx: PB.x - 34, cy: PB.y + 6 };
+	const SHIFT = { cell: 132, get cx() { return PB.x - 34; }, cy: PB.y + 6 };
 	const shiftArrows = () => {
 		const half = SHIFT.cell * 1.5, out = [];
 		for (let r = 0; r < 3; r++) out.push({ kind: 'row', n: r, x: SHIFT.cx + half + 62, y: SHIFT.cy - half + (r + 0.5) * SHIFT.cell });
@@ -1296,7 +1284,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		escaped = false;
 		finishedAt = 0;
 		unused = shuffle(TYPES.slice());
-		for (const k in rooms) Object.assign(rooms[k], { solved: false, type: null, p: null, visited: false, pane: 1 });
+		for (const k in rooms) Object.assign(rooms[k], { solved: false, panels: null, visited: false, pane: 1 });
 		for (const c of cubies) c.glitchT = 1;
 		here = pick(Object.values(rooms).filter((r) => r.slot[2] !== 0));
 		t = 0;
@@ -1314,19 +1302,26 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 
 	// into a room: 'sticker' (in through its sticker, from outside the cube) or the face of the door you came through
 	let arriveLen = ARRIVE_FRONT;
-	let lastType = null;
+	// three different puzzles for a room (left, front, right), fresh ones first; the floor
+	// puzzle only ever goes on the front wall (it uses the whole room)
+	let recent = [];
+	function pickTypes() {
+		const order = shuffle(TYPES.filter((ty) => !recent.includes(ty))).concat(shuffle(TYPES.filter((ty) => recent.includes(ty))));
+		const out = [];
+		out[1] = order[0];
+		out[0] = order.find((ty) => !out.includes(ty) && !PUZ[ty].floor);
+		out[2] = order.find((ty) => !out.includes(ty) && !PUZ[ty].floor);
+		recent = out.slice();
+		return out;
+	}
 	function enterRoom(room, from) {
 		here = room;
 		setupRoom(room);
-		if (!room.solved && !room.p) {
-			if (!room.type) {
-				if (!unused.length) unused = shuffle(TYPES.slice());
-				const i = unused.findIndex((ty) => ty !== lastType);
-				room.type = unused.splice(Math.max(0, i), 1)[0];
-			}
-			lastType = room.type;
-			room.p = PUZ[room.type].make();
-			room.left = PUZ[room.type].limit || ROOM_LIMIT;
+		if (!room.solved && !room.panels) {
+			const types = pickTypes();
+			room.panels = types.map((type, w) => ({ type, w, p: PUZ[type].make(), done: false, doneT: 0 }));
+			room.limit = ROOM_LIMIT;
+			room.left = ROOM_LIMIT;
 		}
 		room.visited = true;
 		vote = { dir: null, hold: 0 };
@@ -1339,8 +1334,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		roomState = s;
 		rs = 0;
 		if (s === 'puzzle') {
-			const P = PUZ[here.type];
-			banner = { title: P.name, sub: 'PIECE ' + (solvedCount() + 1) + ' OF ' + ROOMS, t: 0 };
+			banner = null;
 			show.fx('roundStart', 0.6);
 		}
 		if (s === 'nav') { banner = null; show.fx('reveal', 0.5); }
@@ -1352,19 +1346,28 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		here.solved = true;
 		for (let i = 0; i < count; i++) award(i, 40 + Math.round(here.left));
 		show.fx('roundClear', 0.6);
-		show.burst(PB.x, PB.y, here.main);
+		for (let w = 0; w < 3; w++) show.burst(w * W + W / 2, PB.y, here.main);
 		flash = 0.25;
 		banner = null;
 		toState('solved');
 	}
 
+	function panelDone(pn) {
+		pn.done = true;
+		pn.doneT = 0;
+		for (let i = 0; i < count; i++) award(i, 15);
+		show.fx('correct', 0.7);
+		show.fx('lockIn', 0.5);
+		show.burst(pn.w * W + W / 2, PB.y, here.main);
+	}
+
 	function rebootRoom() {
-		here.p = PUZ[here.type].make();
-		here.left = PUZ[here.type].limit || ROOM_LIMIT;
+		for (const pn of here.panels) if (!pn.done) pn.p = PUZ[pn.type].make();
+		here.left = here.limit;
 		glitchFx = 1; shake3 = 0.6;
 		show.fx('roundFail', 0.6);
 		show.fx('alarm', 0.3);
-		banner = { title: 'REBOOTED!', sub: 'TOO SLOW: A FRESH PUZZLE', t: 0, warn: true };
+		banner = { title: 'REBOOTED!', sub: 'TOO SLOW: FRESH PUZZLES', t: 0, warn: true };
 	}
 
 	function pulsePiece(room) {
@@ -1395,10 +1398,14 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				if (rs >= arriveLen - 0.05) toState(here.solved ? 'nav' : 'puzzle');
 				break;
 			case 'puzzle': {
-				const P = PUZ[here.type];
 				here.left -= dt;
-				if (P.update) P.update(here.p, dt);
-				if (P.done(here.p)) solveRoom();
+				for (const pn of here.panels) {
+					if (pn.done) { pn.doneT += dt; continue; }
+					const P = PUZ[pn.type];
+					if (P.update) withWall(pn.w, () => P.update(pn.p, dt));
+					if (P.done(pn.p)) panelDone(pn);
+				}
+				if (here.panels.every((pn) => pn.done)) solveRoom();
 				else if (here.left <= 0) rebootRoom();
 				break;
 			}
@@ -1577,9 +1584,9 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				u.uFlash.value = 0;
 				if (u.uKind.value < 0.5) {
 					// the stickers glitch harder as a room's time runs out
-					const k = here.solved ? 0 : 0.35 + 0.65 * (1 - here.left / (PUZ[here.type].limit || ROOM_LIMIT));
+					const k = here.solved ? 0 : 0.35 + 0.65 * (1 - here.left / here.limit);
 					u.uGlitch.value = here.pane * k;
-					if (name === 'front' && roomState === 'puzzle') u.uGlitch.value *= 0.6;
+					if (roomState === 'puzzle') u.uGlitch.value *= 0.6;
 				} else if (u.uKind.value < 1.5) {
 					const e = exits.find((q) => q.dir === name);
 					const open = roomState === 'nav' || (roomState === 'travel' && travel && travel.dir === name) ? 1 : 0;
@@ -1758,41 +1765,35 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		if (a <= 0) return;
 		ctx.save();
 		ctx.globalAlpha = a;
-		const showPuzzle = !here.solved || roomState === 'solved' || (roomState === 'arrive' && here.p && !here.solved);
-		if (roomState === 'nav' || (here.solved && roomState !== 'solved' && roomState !== 'out')) drawNav(ctx);
-		else if (showPuzzle && here.p) drawPuzzle(ctx);
-		// the right wall: the little cube; the left wall: the room's clock
-		drawMini(ctx, W * 2 + W / 2, 430, 56);
-		if (!here.solved && roomState === 'puzzle') {
-			const P = PUZ[here.type], left = here.left, lim = P.limit || ROOM_LIMIT;
-			const warn = left < 20;
-			label(ctx, 'PIECE ' + (solvedCount() + 1) + ' OF ' + ROOMS, W / 2, 250, 44, '#cfd6ff');
-			label(ctx, fmt(left), W / 2, 390, 150, warn ? (Math.sin(rt * 12) > 0 ? '#ff4060' : 'white') : 'white');
-			label(ctx, 'UNTIL IT REBOOTS', W / 2, 500, 32, '#9aa3c8');
-			ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(W / 2 - 300, 560, 600, 18);
-			ctx.fillStyle = warn ? '#ff4060' : CYAN; ctx.fillRect(W / 2 - 300, 560, 600 * clamp(left / lim, 0, 1), 18);
-		}
+		if (roomState === 'nav' || (here.solved && roomState !== 'solved' && roomState !== 'out')) {
+			drawNav(ctx);
+			drawMini(ctx, W * 2 + W / 2, 470, 50);
+		} else if (here.panels) for (const pn of here.panels) withWall(pn.w, () => drawPanel(ctx, pn));
 		ctx.restore();
 	}
 
-	function drawPuzzle(ctx) {
-		const P = PUZ[here.type], col = here.main;
+	// one wall's puzzle
+	function drawPanel(ctx, pn) {
+		const P = PUZ[pn.type], col = here.main, cx = PB.x;
 		const solved = roomState === 'solved';
-		panel(ctx, PB.x - 330, PB.y - 310, 660, 620, solved ? 'white' : col);
-		label(ctx, P.name, PB.x, 168, 60, col, { font: TITLE_FONT, weight: 400 });
-		fitLabel(ctx, P.caption, PB.x, 222, 28, 'white', W - 260);
+		panel(ctx, cx - 330, PB.y - 310, 660, 620, pn.done ? 'white' : col);
+		// the piece and its time, along the top of every wall (the game's own clock is hidden in here)
+		const warn = here.left < 15 && !solved;
+		label(ctx, 'PIECE ' + (solvedCount() + (here.solved ? 0 : 1)) + ' OF ' + ROOMS + '   ·   ' + fmt(here.left), cx, 96, 34, warn ? (Math.sin(rt * 12) > 0 ? '#ff4060' : 'white') : '#cfd6ff');
+		label(ctx, P.name, cx, 168, 60, col, { font: TITLE_FONT, weight: 400 });
+		fitLabel(ctx, P.caption, cx, 222, 28, 'white', W - 260);
 		ctx.save();
-		if (solved) ctx.globalAlpha *= 1 - between(rs, 0.6, 1.2) * 0.6;
-		P.draw(ctx, here.p, col);
+		if (pn.done) ctx.globalAlpha *= 0.35;
+		P.draw(ctx, pn.p, col);
 		ctx.restore();
-		// the room's time, along the top of the panel
-		const lim = P.limit || ROOM_LIMIT, k = clamp(here.left / lim, 0, 1);
-		ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(PB.x - 300, PB.y - 296, 600, 10);
-		ctx.fillStyle = here.left < 20 ? '#ff4060' : col; ctx.fillRect(PB.x - 300, PB.y - 296, 600 * k, 10);
-		if (P.floor) label(ctx, 'NO TAPPING: WALK!', PB.x, PB.y + 272, 26, GOLD);
-		if (solved) {
-			const age = rs;
-			show.slam(ctx, 'SOLVED!', PB.x, PB.y, 130, age, { font: TITLE_FONT, exact: true, fill: 'white' });
+		const k = clamp(here.left / here.limit, 0, 1);
+		ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(cx - 300, PB.y - 296, 600, 10);
+		ctx.fillStyle = warn ? '#ff4060' : col; ctx.fillRect(cx - 300, PB.y - 296, 600 * k, 10);
+		if (P.floor && !pn.done) label(ctx, 'NO TAPPING: WALK!', cx, PB.y + 272, 26, GOLD);
+		if (solved) show.slam(ctx, 'SOLVED!', cx, PB.y, 130, rs, { font: TITLE_FONT, exact: true, fill: 'white' });
+		else if (pn.done) {
+			show.slam(ctx, 'DONE!', cx, PB.y - 20, 110, pn.doneT, { font: TITLE_FONT, exact: true, fill: col });
+			label(ctx, here.panels.filter((q) => !q.done).length + ' MORE TO GO: HELP ON ANOTHER WALL', cx, PB.y + 70, 26, 'white');
 		}
 	}
 
@@ -1897,32 +1898,31 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		latest = players;
 	};
 
-	// taps: only on the front wall, and only from someone standing within reach
+	// taps: on any wall, but only from someone standing within reach of that spot.
+	// Along a wall: left wall pz, front px, right 1 - pz; out from it: px, 1 - pz, 1 - px
+	const along = (p, w) => (w === 0 ? p.pz : w === 1 ? p.px : 1 - p.pz);
+	const away = (p, w) => (w === 0 ? p.px : w === 1 ? 1 - p.pz : 1 - p.px);
 	function reachable(x) {
-		const u = (x - W) / W, who = trackedPlayers();
+		const w = clamp(Math.floor(x / W), 0, 2), u = (x - w * W) / W, who = trackedPlayers();
 		if (!who.length) return { ok: true, i: -1 };
 		let best = null;
 		for (const q of who) {
-			const d = Math.abs(q.p.px - u) + Math.max(0, 0.75 - q.p.pz);
-			if (!best || d < best.d) best = { d, i: q.i, near: Math.abs(q.p.px - u) < 0.3 && q.p.pz > 0.55 };
+			const d = Math.abs(along(q.p, w) - u) + Math.max(0, away(q.p, w) - 0.25);
+			if (!best || d < best.d) best = { d, i: q.i, near: Math.abs(along(q.p, w) - u) < 0.3 && away(q.p, w) < 0.45 };
 		}
 		return { ok: best.near, i: best.i };
 	}
 	function tap(at) {
-		if (!at || at.x < W || at.x > 2 * W) return;
+		if (!at || at.x < 0 || at.x > 3 * W) return;
 		if (show.paused) return;
+		if (phase !== 'play' || roomState !== 'puzzle' || !here || here.solved) return;
 		const r = reachable(at.x);
 		if (!r.ok) return;
-		if (show.beat === 'controls' || phase === 'tutorial') {
-			tut.taps++;
-			spinBoost = Math.min(6, spinBoost + 2.5);
-			show.fx('pop', 0.5, 0.8 + Math.random() * 0.5);
-			glitchFx = Math.max(glitchFx, 0.3);
-			return;
-		}
-		if (phase !== 'play' || roomState !== 'puzzle' || !here || here.solved) return;
-		const P = PUZ[here.type];
-		if (P.tap) P.tap(here.p, at.x, at.y, r.i);
+		const w = clamp(Math.floor(at.x / W), 0, 2);
+		const pn = here.panels.find((q) => q.w === w);
+		if (!pn || pn.done) return;
+		const P = PUZ[pn.type];
+		if (P.tap) withWall(w, () => P.tap(pn.p, at.x, at.y, r.i));
 	}
 	stage.$el.on('pointerdown.rubiks-escape', (e) => tap(IGB.toWorld(e)));
 
@@ -1945,7 +1945,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		scores: scores.slice(),
 		phase,
 		roomState,
-		room: here ? { slot: here.slot, type: here.type, solved: here.solved, left: here.left } : null,
+		room: here ? { slot: here.slot, puzzles: here.panels ? here.panels.map((pn) => pn.type + (pn.done ? ' done' : '')) : null, solved: here.solved, left: here.left } : null,
 		fixed: solvedCount(),
 		escaped,
 	});
