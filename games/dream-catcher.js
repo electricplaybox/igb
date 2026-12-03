@@ -1356,6 +1356,51 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 
 	/* the villages */
 
+	const VOID_R = 1.0;
+	const VOID_VS = `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+	const VOID_FS = `
+		varying vec2 vUv;
+		uniform float uTime, uSpin, uOpen, uFill, uSeed;
+		uniform vec3 uCols[4];
+		uniform int uN;
+		const float TAU = 6.28318530718;
+		void main() {
+			vec2 p = vUv * 2.0 - 1.0;
+			float r = length(p) / max(uOpen, 0.001);
+			float a = atan(p.y, p.x);
+			// the torn paper: a ragged hole, in a ragged white lip
+			float hole = 0.8 + 0.045 * sin(a * 7.0 + uSeed) + 0.03 * sin(a * 13.0 + uSeed * 2.3) + 0.018 * sin(a * 29.0 + uSeed * 4.1);
+			float lip = hole + 0.1 + 0.02 * sin(a * 11.0 + uSeed * 3.7) + 0.012 * sin(a * 23.0);
+			if (r > lip) discard;
+			if (r > hole) {
+				float k = (r - hole) / (lip - hole);
+				gl_FragColor = vec4(vec3(0.9, 0.87, 0.82) * (0.5 + 0.35 * k), 1.0);
+				return;
+			}
+			float rr = r / hole;
+			// the swirl: three arms winding in, turning
+			float u = a / TAU * 3.0 + pow(rr, 0.6) * 2.4 - uSpin;
+			float s = fract(u);
+			int arm = int(mod(floor(u), 3.0));
+			vec3 armCol = vec3(0.62, 0.5, 1.0);
+			if (uN > 0) {
+				int ci = arm - (arm / uN) * uN;
+				for (int i = 0; i < 4; i++) if (i == ci) armCol = uCols[i];
+			}
+			float band = smoothstep(0.0, 0.03, s) * (1.0 - smoothstep(0.42, 0.45, s));
+			float thin = smoothstep(0.6, 0.62, s) * (1.0 - smoothstep(0.66, 0.68, s));
+			vec3 deep = mix(vec3(0.0, 0.0, 0.01), vec3(0.08, 0.05, 0.2), smoothstep(0.1, 1.0, rr));
+			float lit = smoothstep(0.08, 0.75, rr) * (0.45 + 0.55 * uFill);
+			vec3 c = deep + armCol * band * lit * 0.85 + vec3(0.75, 0.7, 1.0) * thin * lit * 0.35;
+			// a shadowed rim just inside the tear
+			c *= 0.35 + 0.65 * smoothstep(1.0, 0.86, rr);
+			// a few specks falling in
+			float ring = floor(rr * 9.0);
+			float ang = fract(a / TAU + uSpin * (0.3 + ring * 0.05) + ring * 0.37);
+			float speck = step(0.985, fract(sin(ring * 12.9 + floor(ang * 18.0) * 78.2) * 43758.5)) * step(abs(fract(rr * 9.0) - 0.5), 0.12) * step(abs(fract(ang * 18.0) - 0.5), 0.1);
+			c += vec3(1.0, 0.95, 0.8) * speck * smoothstep(0.15, 0.5, rr);
+			gl_FragColor = vec4(c, 1.0);
+		}`;
 	// (the hourglasses' shape: see buildHourglass)
 	const HG = { y0: 0.16, bulb: 0.62, r: 0.42, neck: 0.06 };
 	const bulbR = (u) => HG.neck + (HG.r - HG.neck) * Math.pow(Math.cos(clamp(u, 0, 1) * Math.PI / 2), 0.7);
@@ -1528,51 +1573,6 @@ IGB.register('dream-catcher', function DreamCatcher(stage, playersMeta) {
 	// a dream void: a hole torn in the page, with the night swirling down it. Spiral arms
 	// turn in toward a black heart, in the colours of the dreams banked in it; it spins
 	// faster as a tail pours in. At dawn it closes, and the banked dreams burst out.
-	const VOID_R = 1.0;
-	const VOID_VS = `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-	const VOID_FS = `
-		varying vec2 vUv;
-		uniform float uTime, uSpin, uOpen, uFill, uSeed;
-		uniform vec3 uCols[4];
-		uniform int uN;
-		const float TAU = 6.28318530718;
-		void main() {
-			vec2 p = vUv * 2.0 - 1.0;
-			float r = length(p) / max(uOpen, 0.001);
-			float a = atan(p.y, p.x);
-			// the torn paper: a ragged hole, in a ragged white lip
-			float hole = 0.8 + 0.045 * sin(a * 7.0 + uSeed) + 0.03 * sin(a * 13.0 + uSeed * 2.3) + 0.018 * sin(a * 29.0 + uSeed * 4.1);
-			float lip = hole + 0.1 + 0.02 * sin(a * 11.0 + uSeed * 3.7) + 0.012 * sin(a * 23.0);
-			if (r > lip) discard;
-			if (r > hole) {
-				float k = (r - hole) / (lip - hole);
-				gl_FragColor = vec4(vec3(0.9, 0.87, 0.82) * (0.5 + 0.35 * k), 1.0);
-				return;
-			}
-			float rr = r / hole;
-			// the swirl: three arms winding in, turning
-			float u = a / TAU * 3.0 + pow(rr, 0.6) * 2.4 - uSpin;
-			float s = fract(u);
-			int arm = int(mod(floor(u), 3.0));
-			vec3 armCol = vec3(0.62, 0.5, 1.0);
-			if (uN > 0) {
-				int ci = arm - (arm / uN) * uN;
-				for (int i = 0; i < 4; i++) if (i == ci) armCol = uCols[i];
-			}
-			float band = smoothstep(0.0, 0.03, s) * (1.0 - smoothstep(0.42, 0.45, s));
-			float thin = smoothstep(0.6, 0.62, s) * (1.0 - smoothstep(0.66, 0.68, s));
-			vec3 deep = mix(vec3(0.0, 0.0, 0.01), vec3(0.08, 0.05, 0.2), smoothstep(0.1, 1.0, rr));
-			float lit = smoothstep(0.08, 0.75, rr) * (0.45 + 0.55 * uFill);
-			vec3 c = deep + armCol * band * lit * 0.85 + vec3(0.75, 0.7, 1.0) * thin * lit * 0.35;
-			// a shadowed rim just inside the tear
-			c *= 0.35 + 0.65 * smoothstep(1.0, 0.86, rr);
-			// a few specks falling in
-			float ring = floor(rr * 9.0);
-			float ang = fract(a / TAU + uSpin * (0.3 + ring * 0.05) + ring * 0.37);
-			float speck = step(0.985, fract(sin(ring * 12.9 + floor(ang * 18.0) * 78.2) * 43758.5)) * step(abs(fract(rr * 9.0) - 0.5), 0.12) * step(abs(fract(ang * 18.0) - 0.5), 0.1);
-			c += vec3(1.0, 0.95, 0.8) * speck * smoothstep(0.15, 0.5, rr);
-			gl_FragColor = vec4(c, 1.0);
-		}`;
 	function buildHourglass(m, c, r) {
 		const x = cellX(c) + CS / 2, z = cellZ(r) + CS / 2;
 		const outer = new THREE.Group();
