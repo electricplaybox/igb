@@ -908,7 +908,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 
 	// One puzzle a room, spread over all three walls: a panel on each wall, and the
 	// puzzle's pieces laid out across them (a grid's columns run on from wall to wall).
-	const PB = { y: 568, s: 500 };   // each wall's panel: the middle of its square, and its size
+	const PB = { y: H / 2, s: 500 };   // each wall's panel: the middle of its square, and its size
 	const wallX = (w) => w * W + W / 2;
 	const RAINBOW = ['#e8283a', '#ff7a1a', '#ffd21a', '#16c060', '#1f9bff', '#1f4bff', '#9b3dff', '#ff3db4'];
 	const ECHO_COLS = [FACE.px, FACE.nx, FACE.ny, FACE.pz, FACE.nz, FACE.py];
@@ -1681,6 +1681,18 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		},
 	};
 	const TYPES = Object.keys(PUZ);
+	// the one line each puzzle shows: only what you need to know
+	const HINTS = {
+		lights: 'TAP TO FLIP A + SHAPE. LIGHT THEM ALL', echo: 'WATCH, THEN TAP THEM IN THE SAME ORDER',
+		pipes: 'TURN THE PIPES TO JOIN THE SPARK TO THE CORE', shift: 'TURN ROWS AND COLUMNS: ONE COLOUR PER WALL',
+		pairs: 'FIND THE PAIRS', floorlights: 'STEP ON SQUARES TO FLIP THEM. LIGHT THEM ALL',
+		glass: 'WATCH THE PATH, THEN WALK IT FROM THE BACK', flow: 'TAP A DOT, THEN THE SQUARES TO JOIN ITS PAIR',
+		mirror: 'MIRROR THE PATTERN', odd: 'FIND THE ODD STICKER ON EACH WALL', path: 'ONE LINE THROUGH EVERY SQUARE',
+		picross: 'FILL SQUARES TO MATCH THE NUMBERS', rotate: 'TAP TO TURN THE PIECES', swap: 'TAP TWO PIECES TO SWAP THEM',
+		snapshot: 'REMEMBER THE PATTERN, THEN TAP IT', tubes: 'SORT: ONE COLOUR PER STACK',
+	};
+	// each wall's part of the puzzle is drawn bigger, about the wall's middle, to fill its panel
+	const FILL = 1.15;
 
 	/* ---------- the run: rooms, doors, the escape ---------- */
 
@@ -2162,26 +2174,27 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const solved = roomState === 'solved';
 		const warn = here.left < 15 && !solved;
 		const k = clamp(here.left / here.limit, 0, 1);
+		// the panel covers the back of each wall's alcove exactly (it's seen at 1 / (1 + DEPTH) of the wall)
+		const pw = W / (1 + DEPTH), ph = H / (1 + DEPTH), py0 = (H - ph) / 2;
 		for (let w = 0; w < 3; w++) {
-			const cx = wallX(w);
-			// the panel covers the back of this wall's alcove exactly (it's seen at 1 / (1 + DEPTH) of the wall)
-			const pw = W / (1 + DEPTH), ph = H / (1 + DEPTH), px0 = w * W + (W - pw) / 2, py0 = (H - ph) / 2;
+			const cx = wallX(w), px0 = w * W + (W - pw) / 2;
 			ctx.save();
 			ctx.fillStyle = 'rgba(4,3,16,0.88)'; ctx.fillRect(px0, py0, pw, ph);
 			ctx.strokeStyle = solved ? 'white' : col; ctx.lineWidth = 6; ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 24;
 			ctx.strokeRect(px0 + 3, py0 + 3, pw - 6, ph - 6);
 			ctx.restore();
-			label(ctx, 'PIECE ' + (solvedCount() + (here.solved ? 0 : 1)) + ' OF ' + ROOMS + '   ·   ' + fmt(here.left), cx, py0 + 40, 30, warn ? (Math.sin(rt * 12) > 0 ? '#ff4060' : 'white') : '#cfd6ff');
-			label(ctx, P.name, cx, py0 + 90, 56, col, { font: TITLE_FONT, weight: 400 });
-			fitLabel(ctx, P.caption, cx, py0 + 138, 24, 'white', pw - 90);
+			// the room's time along the top, and the one instruction
 			ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(px0 + 6, py0 + 6, pw - 12, 10);
-			ctx.fillStyle = warn ? '#ff4060' : col; ctx.fillRect(px0 + 6, py0 + 6, (pw - 12) * k, 10);
-			if (P.floor) label(ctx, 'NO TAPPING: WALK!', cx, PB.y + 290, 24, GOLD);
+			ctx.fillStyle = warn ? (Math.sin(rt * 12) > 0 ? '#ff4060' : 'white') : col; ctx.fillRect(px0 + 6, py0 + 6, (pw - 12) * k, 10);
+			if (!solved) fitLabel(ctx, HINTS[here.type] || '', cx, py0 + 48, 30, 'white', pw - 80);
+			// the puzzle, this wall's part of it, scaled about the wall's middle
+			ctx.save();
+			ctx.beginPath(); ctx.rect(px0, py0 + 16, pw, ph - 16); ctx.clip();
+			if (solved) ctx.globalAlpha *= 1 - between(rs, 0.4, 0.9) * 0.6;
+			ctx.translate(cx, PB.y); ctx.scale(FILL, FILL); ctx.translate(-cx, -PB.y);
+			P.draw(ctx, here.p, col);
+			ctx.restore();
 		}
-		ctx.save();
-		if (solved) ctx.globalAlpha *= 1 - between(rs, 0.4, 0.9) * 0.6;
-		P.draw(ctx, here.p, col);
-		ctx.restore();
 		if (solved) for (let w = 0; w < 3; w++) show.slam(ctx, 'SOLVED!', wallX(w), PB.y, 130, rs, { font: TITLE_FONT, exact: true, fill: 'white' });
 	}
 
@@ -2305,7 +2318,9 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const r = reachable(at.x);
 		if (!r.ok) return;
 		const P = PUZ[here.type];
-		if (P.tap) P.tap(here.p, at.x, at.y, r.i);
+		const w = clamp(Math.floor(at.x / W), 0, 2), cx = wallX(w);
+		const x = cx + (at.x - cx) / FILL, y = PB.y + (at.y - PB.y) / FILL;
+		if (P.tap) P.tap(here.p, clamp(x, w * W + 1, (w + 1) * W - 1), y, r.i);
 	}
 	stage.$el.on('pointerdown.rubiks-escape', (e) => tap(IGB.toWorld(e)));
 
