@@ -987,8 +987,56 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		}
 		return out;
 	}
-	const DIAL_R = 190;   // the lock: one dial on each wall
-	const SLIDE_S = 620;  // the slider: one column of three on each wall
+
+	// floor puzzles: a FG x FG grid over the room, inset a little from the walls (row 0 at the back)
+	const FG = 5, FIN = 0.08;
+	const floorCentre = (i) => ({ px: FIN + ((i % FG) + 0.5) / FG * (1 - 2 * FIN), pz: FIN + (Math.floor(i / FG) + 0.5) / FG * (1 - 2 * FIN) });
+	// the cell a player stands in (with some give: they stay in their cell until well into the next)
+	function floorCell(p, prev) {
+		const fx = (p.px - FIN) / (1 - 2 * FIN) * FG, fz = (p.pz - FIN) / (1 - 2 * FIN) * FG;
+		if (prev >= 0) { const cx = prev % FG, cz = Math.floor(prev / FG); if (Math.abs(fx - cx - 0.5) < 0.72 && Math.abs(fz - cz - 0.5) < 0.72) return prev; }
+		const cx = Math.floor(fx), cz = Math.floor(fz);
+		return cx < 0 || cz < 0 || cx >= FG || cz >= FG ? -1 : cz * FG + cx;
+	}
+	// the floor seen from each wall, a square drawn per cell, and the players on it
+	function drawFloor(ctx, cell) {
+		const S = 440;
+		for (let w = 0; w < 3; w++) {
+			const x0 = wallX(w) - S / 2, y0 = PB.y - S / 2 + 4;
+			floorPlan(ctx, x0, y0, S);
+			const s = S / FG * (1 - 2 * FIN) - 8;
+			for (let i = 0; i < FG * FG; i++) { const c = floorCentre(i); cell(i, x0 + along(c, w) * S, y0 + away(c, w) * S, s); }
+			planPlayers(ctx, x0, y0, S, w);
+		}
+	}
+	// picture cross: a 5 x 5 grid on each wall, its numbers to the left and above
+	const pcGeom = (w) => ({ cell: 66, x0: wallX(w) - 2.5 * 66 + 50, y0: PB.y - 2.5 * 66 + 60 });
+	const PICS = [
+		['01010', '11111', '11111', '01110', '00100'], ['00100', '00100', '11111', '00100', '00100'], ['00100', '01110', '10101', '00100', '00100'],
+		['00100', '01110', '11111', '01110', '00100'], ['11111', '10001', '10101', '10001', '11111'], ['00100', '01110', '11111', '01010', '01110'],
+		['10001', '01010', '00100', '01010', '10001'], ['01110', '10001', '10001', '10001', '01110'], ['11100', '11100', '11111', '00111', '00111'],
+	];
+	// turn the picture / jigsaw swap: one picture over all three walls, 9 x 3 pieces of 150
+	const PIC_S = 450;
+	function makePicture() {
+		const c = document.createElement('canvas');
+		c.width = 1350; c.height = 450;
+		const g = c.getContext('2d');
+		const h0 = Math.random() * 360;
+		const bg = g.createLinearGradient(0, 0, 1350, 450);
+		for (let k = 0; k <= 4; k++) bg.addColorStop(k / 4, 'hsl(' + ((h0 + k * 55) % 360) + ', 85%, 50%)');
+		g.fillStyle = bg; g.fillRect(0, 0, 1350, 450);
+		g.fillStyle = 'rgba(255,255,255,0.14)';
+		for (let k = -10; k < 30; k++) { g.beginPath(); g.moveTo(k * 70, 0); g.lineTo(k * 70 + 35, 0); g.lineTo(k * 70 - 415, 450); g.lineTo(k * 70 - 450, 450); g.fill(); }
+		// a sun and a horizon, so up is plain
+		g.fillStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(1150, 95, 60, 0, Math.PI * 2); g.fill();
+		g.fillStyle = 'rgba(7,6,26,0.55)'; g.fillRect(0, 360, 1350, 90);
+		g.font = '220px Bungee, Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+		g.lineWidth = 16; g.strokeStyle = '#07061a';
+		const word = pick(['ESCAPE', 'CUBED!', 'TWIST!']);
+		[...word].forEach((ch, k) => { const x = 112 + k * 225; g.strokeText(ch, x, 230); g.fillStyle = 'white'; g.fillText(ch, x, 230); });
+		return c;
+	}
 
 	const PUZ = {
 		lights: {
@@ -1008,43 +1056,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			update(st, dt) { for (let i = 0; i < 48; i++) st.glow[i] = Math.max(0, st.glow[i] - dt * 3); },
 			done: (st) => st.on.every(Boolean),
 			draw(ctx, st, col) { mEach(12, 4, (i, x, y, s) => sticker2D(ctx, x, y, s, col, { glitch: !st.on[i], seed: i * 3.3, lit: st.glow[i] })); },
-		},
-		slide: {
-			name: 'SLIDER', caption: 'SLIDE THE STICKERS INTO ORDER, 1 TO 8, ACROSS THE THREE WALLS',
-			make() {
-				let tiles;
-				do {
-					tiles = [1, 2, 3, 4, 5, 6, 7, 8, 0];
-					let gap = 8, prev = -1;
-					for (let k = 0; k < 9; k++) { const n = pick(nbGrid(gap, 3, 3).filter((q) => q !== prev)); tiles[gap] = tiles[n]; tiles[n] = 0; prev = gap; gap = n; }
-				} while (slideDone(tiles));
-				const disp = {};
-				tiles.forEach((v, i) => { if (v) { const q = mPos(i, 3, 3, SLIDE_S); disp[v] = { x: q.x, y: q.y }; } });
-				return { t: tiles, disp };
-			},
-			tap(st, x, y, who) {
-				const c = mHit(x, y, 3, 3, SLIDE_S);
-				if (c < 0 || !st.t[c]) return;
-				const g = st.t.indexOf(0);
-				if (!nbGrid(g, 3, 3).includes(c)) { show.fx('wrong', 0.3); return; }
-				st.t[g] = st.t[c]; st.t[c] = 0;
-				award(who, 3);
-				show.fx('slide', 0.45, 1.5);
-			},
-			update(st, dt) {
-				const k = Math.min(1, dt * 9);
-				st.t.forEach((v, i) => { if (!v) return; const d = st.disp[v], q = mPos(i, 3, 3, SLIDE_S); d.x += (q.x - d.x) * k; d.y += (q.y - d.y) * k; });
-			},
-			done: (st) => slideDone(st.t),
-			draw(ctx, st) {
-				mEach(3, 3, (i, x, y, s) => { ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.beginPath(); ctx.roundRect(x - s / 2 + 8, y - s / 2 + 8, s - 16, s - 16, 20); ctx.fill(); }, SLIDE_S);
-				const cell = mgeom(3, 3, SLIDE_S).cell;
-				for (let v = 1; v <= 8; v++) {
-					const d = st.disp[v];
-					sticker2D(ctx, d.x, d.y, cell, RAINBOW[v - 1], { lit: st.t[v - 1] === v ? 0.35 : 0 });
-					label(ctx, String(v), d.x, d.y + 4, cell * 0.44, 'white');
-				}
-			},
 		},
 		echo: {
 			name: 'ECHO', caption: 'WATCH THE STICKERS LIGHT UP ROUND THE ROOM, THEN TAP THEM BACK IN ORDER',
@@ -1195,40 +1206,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				}
 			},
 		},
-		spots: {
-			name: 'STAND HERE', caption: 'STAND ON EVERY GLOWING SPOT, ALL AT ONCE (EVERY WALL SHOWS THE FLOOR FROM ITS SIDE)', limit: 60, floor: true,
-			make() { return { round: 0, spots: newSpots(), hold: 0, on: [] }; },
-			update(st, dt) {
-				const who = trackedPlayers();
-				st.on = st.spots.map((s) => who.find((q) => Math.hypot(q.p.px - s.x, q.p.pz - s.z) < 0.11) || null);
-				if (st.on.length && st.on.every(Boolean)) {
-					st.hold += dt;
-					if (st.hold >= 1.0) {
-						for (const q of st.on) award(q.i, 10);
-						st.round++;
-						st.hold = 0;
-						show.fx('correct', 0.6);
-						if (st.round < 2) st.spots = newSpots();
-					}
-				} else st.hold = Math.max(0, st.hold - dt * 2);
-			},
-			done: (st) => st.round >= 2,
-			draw(ctx, st, col) {
-				const S = 440;
-				for (let w = 0; w < 3; w++) {
-					const x0 = wallX(w) - S / 2, y0 = PB.y - S / 2 + 10;
-					floorPlan(ctx, x0, y0, S);
-					label(ctx, 'ROUND ' + Math.min(2, st.round + 1) + ' OF 2', wallX(w), PB.y - 252, 28, '#cfd6ff');
-					st.spots.forEach((s, k) => {
-						const p = { px: s.x, pz: s.z }, x = x0 + along(p, w) * S, y = y0 + away(p, w) * S, on = st.on[k];
-						const pulse = 0.5 + 0.5 * Math.sin(rt * 6 + k);
-						art.circle(ctx, x, y, 0.11 * S, { fill: on ? col : 'rgba(255,255,255,' + (0.08 + 0.1 * pulse) + ')', stroke: on ? 'white' : col, lineWidth: 6, shadow: { color: col, blur: on ? 40 : 18 } });
-						if (on && st.hold > 0) { ctx.strokeStyle = 'white'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(x, y, 0.11 * S + 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * st.hold); ctx.stroke(); }
-					});
-					planPlayers(ctx, x0, y0, S, w);
-				}
-			},
-		},
 		pairs: {
 			name: 'PAIRS', caption: 'TAP TWO STICKERS AT A TIME TO FIND EVERY MATCHING PAIR, WALL TO WALL',
 			make() { return { cards: shuffle([0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]), up: [], got: new Array(12).fill(false), wait: 0, flip: new Array(12).fill(0) }; },
@@ -1259,42 +1236,447 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				});
 			},
 		},
-		dials: {
-			name: 'LOCK DIALS', caption: 'TAP A DIAL TO TURN IT: IT TURNS THE NEXT WALL\'S DIAL TOO. POINT EVERY ARROW UP',
-			make() { let p; do { p = [0, 1, 2].map(() => (Math.random() < 0.3 ? 0 : 1 + Math.floor(Math.random() * 5))); } while (p.every((v) => v === 0)); return { p, a: p.slice(), d: p.slice() }; },
-			tap(st, x, y, who) {
-				const k = clamp(Math.floor(x / W), 0, 2);
-				if (Math.hypot(x - wallX(k), y - PB.y) > DIAL_R + 70) return;
-				for (const j of k < 2 ? [k, k + 1] : [k]) { st.p[j] = (st.p[j] + 1) % 6; st.a[j]++; }
-				award(who, 3);
-				show.fx('clockTock', 0.8);
-				show.fx('slide', 0.3, 1.6);
+		floorlights: {
+			name: 'FLOOR FLIP', caption: 'EVERY SQUARE YOU STEP ONTO FLIPS ITS LIGHT. LIGHT THE WHOLE FLOOR', floor: true, limit: 80,
+			make() {
+				const on = new Array(FG * FG).fill(true);
+				for (const i of shuffle([...Array(FG * FG).keys()]).slice(0, 5 + Math.floor(Math.random() * 3))) on[i] = false;
+				return { on, cells: {}, glow: new Array(FG * FG).fill(0) };
 			},
-			update(st, dt) { for (let i = 0; i < 3; i++) st.d[i] += (st.a[i] - st.d[i]) * Math.min(1, dt * 10); },
-			done: (st) => st.p.every((v) => v === 0),
-			draw(ctx, st, col) {
-				for (let k = 0; k < 3; k++) {
-					const cx = wallX(k), cy = PB.y + 10, ok = st.p[k] === 0;
-					ctx.fillStyle = 'rgba(255,255,255,0.14)';
-					ctx.fillRect(cx - 22, cy - DIAL_R - 60, 44, 70);
-					ctx.save();
-					ctx.lineWidth = 70;
-					ctx.strokeStyle = ok ? col : '#262a3a';
-					if (ok) { ctx.shadowColor = col; ctx.shadowBlur = 30; }
-					ctx.beginPath(); ctx.arc(cx, cy, DIAL_R, 0, Math.PI * 2); ctx.stroke();
-					ctx.restore();
-					for (let j = 0; j < 6; j++) {
-						const a = j * Math.PI / 3 + st.d[k] * Math.PI / 3 - Math.PI / 2;
-						art.circle(ctx, cx + Math.cos(a) * DIAL_R, cy + Math.sin(a) * DIAL_R, 6, { fill: 'rgba(255,255,255,0.35)' });
-					}
-					const a = -Math.PI / 2 + st.d[k] * Math.PI / 3;
-					ctx.save(); ctx.translate(cx + Math.cos(a) * DIAL_R, cy + Math.sin(a) * DIAL_R); ctx.rotate(a + Math.PI / 2);
-					ctx.fillStyle = ok ? 'white' : GOLD;
-					ctx.beginPath(); ctx.moveTo(0, -30); ctx.lineTo(26, 18); ctx.lineTo(-26, 18); ctx.closePath(); ctx.fill();
-					ctx.restore();
-					art.circle(ctx, cx, cy, 90, { fill: '#0b0b14', stroke: col, lineWidth: 5 });
-					if (k < 2) label(ctx, 'TURNS THE NEXT ▶', cx, cy + 4, 20, '#9aa3c8');
+			update(st, dt) {
+				for (let i = 0; i < st.glow.length; i++) st.glow[i] = Math.max(0, st.glow[i] - dt * 3);
+				for (const q of trackedPlayers()) {
+					const was = st.cells[q.i] === undefined ? -2 : st.cells[q.i];
+					const now = floorCell(q.p, was);
+					st.cells[q.i] = now;
+					if (was === -2 || now === was || now < 0) continue;
+					st.on[now] = !st.on[now];
+					st.glow[now] = 1;
+					if (st.on[now]) award(q.i, 3);
+					show.fx(st.on[now] ? 'pop' : 'tap', 0.5, st.on[now] ? 1.2 : 0.8);
 				}
+			},
+			done: (st) => st.on.every(Boolean),
+			draw(ctx, st, col) {
+				drawFloor(ctx, (i, x, y, s) => {
+					if (st.on[i]) { ctx.save(); ctx.shadowColor = col; ctx.shadowBlur = 16 + 20 * st.glow[i]; ctx.fillStyle = col; ctx.fillRect(x - s / 2, y - s / 2, s, s); ctx.restore(); }
+					else { ctx.save(); ctx.globalAlpha *= 0.55; glitchFill(ctx, x - s / 2, y - s / 2, s, s, i * 1.3); ctx.restore(); }
+				});
+			},
+		},
+		glass: {
+			name: 'SAFE PATH', caption: 'WATCH THE SAFE PATH LIGHT UP ON THE FLOOR, THEN WALK IT FROM THE BACK. ONE WRONG STEP AND IT STARTS AGAIN', floor: true, limit: 80,
+			make() {
+				let path;
+				do {
+					path = [Math.floor(Math.random() * FG)];
+					let side = 0;
+					while (Math.floor(path[path.length - 1] / FG) < FG - 1) {
+						const i = path[path.length - 1], cx = i % FG;
+						const opts = [i + FG];
+						if (side < 2) { if (cx > 0 && !path.includes(i - 1)) opts.push(i - 1, i - 1); if (cx < FG - 1 && !path.includes(i + 1)) opts.push(i + 1, i + 1); }
+						const n = pick(opts);
+						side = n === i + FG ? 0 : side + 1;
+						path.push(n);
+					}
+				} while (path.length < FG + 2);
+				return { path, prog: 0, mode: 'show', t: -0.6, cells: {}, fail: 0 };
+			},
+			update(st, dt) {
+				st.t += dt;
+				st.fail = Math.max(0, st.fail - dt * 2);
+				if (st.mode === 'show') { if (st.t > st.path.length * 0.42 + 1.2) { st.mode = 'walk'; st.prog = 0; } return; }
+				for (const q of trackedPlayers()) {
+					const was = st.cells[q.i] === undefined ? -2 : st.cells[q.i];
+					const now = floorCell(q.p, was);
+					st.cells[q.i] = now;
+					if (was === -2 || now === was || now < 0) continue;
+					const go = () => { st.prog++; award(q.i, 6); show.fx('climb', 0.55, 1 + st.prog * 0.06); };
+					const fail = () => { st.mode = 'show'; st.t = -0.8; st.prog = 0; st.fail = 1; show.fx('wrong', 0.5); show.fx('fall', 0.4); };
+					if (st.prog === 0) { if (Math.floor(now / FG) === 0) (now === st.path[0] ? go : fail)(); continue; }
+					const last = st.path[st.prog - 1];
+					if (now === st.path[st.prog]) go();
+					else if (nbGrid(last, FG, FG).includes(now) && !st.path.slice(0, st.prog).includes(now)) fail();
+				}
+			},
+			done: (st) => st.prog >= st.path.length,
+			draw(ctx, st, col) {
+				const shown = st.mode === 'show' ? Math.max(0, Math.min(st.path.length, Math.floor(st.t / 0.42) + 1)) : 0;
+				drawFloor(ctx, (i, x, y, s) => {
+					const k = st.path.indexOf(i);
+					const lit = (k >= 0 && k < shown) || (k >= 0 && k < st.prog);
+					ctx.fillStyle = lit ? col : st.fail > 0 ? 'rgba(255,64,96,' + (0.35 * st.fail) + ')' : 'rgba(255,255,255,0.06)';
+					ctx.fillRect(x - s / 2, y - s / 2, s, s);
+					if (st.mode === 'walk' && k === st.prog && st.prog === 0) { /* (the start isn't given away) */ }
+				});
+				for (let w = 0; w < 3; w++) label(ctx, st.mode === 'show' ? 'WATCH THE PATH...' : 'WALK IT! ' + st.prog + ' / ' + st.path.length, wallX(w), PB.y + 262, 30, st.mode === 'show' ? 'white' : GOLD);
+			},
+		},
+		flow: {
+			name: 'CONNECT', caption: 'JOIN EACH PAIR OF DOTS. TAP A DOT, THEN THE SQUARES NEXT TO ITS LINE TO DRAW IT ROUND THE ROOM',
+			make() {
+				const C = 12, R = 4, wallOf = (i) => Math.floor((i % C) / 4);
+				for (;;) {
+					const used = new Set(), sol = [];
+					for (let k = 0; k < 4; k++) {
+						for (let a = 0; a < 60; a++) {
+							const start = Math.floor(Math.random() * C * R);
+							if (used.has(start)) continue;
+							const p = [start], len = 4 + Math.floor(Math.random() * 6);
+							while (p.length < len) {
+								const n = shuffle(nbGrid(p[p.length - 1], C, R)).find((q) => !used.has(q) && !p.includes(q));
+								if (n === undefined) break;
+								p.push(n);
+							}
+							if (p.length >= 4) { p.forEach((q) => used.add(q)); sol.push(p); break; }
+						}
+					}
+					if (sol.length === 4 && sol.filter((p) => wallOf(p[0]) !== wallOf(p[p.length - 1])).length >= 2)
+						return { ends: sol.map((p) => [p[0], p[p.length - 1]]), lines: sol.map(() => []), cols: [FACE.px, FACE.nz, FACE.ny, FACE.pz] };
+				}
+			},
+			complete(st, k) { const L = st.lines[k]; return L.length > 1 && st.ends[k].includes(L[L.length - 1]) && L[L.length - 1] !== L[0]; },
+			tap(st, x, y, who) {
+				const c = mHit(x, y, 12, 4);
+				if (c < 0) return;
+				const dotK = st.ends.findIndex((e) => e.includes(c));
+				// extending a line onto its own partner dot completes it
+				for (let k = 0; k < 4; k++) {
+					const L = st.lines[k];
+					if (L.length && !this.complete(st, k) && nbGrid(L[L.length - 1], 12, 4).includes(c) && !L.includes(c) && (dotK < 0 || dotK === k)) {
+						for (let j = 0; j < 4; j++) if (j !== k) { const at = st.lines[j].indexOf(c); if (at >= 0) st.lines[j] = st.lines[j].slice(0, at); }
+						L.push(c);
+						award(who, 2);
+						show.fx(this.complete(st, k) ? 'correct' : 'tap', 0.6, 1 + L.length * 0.03);
+						return;
+					}
+				}
+				if (dotK >= 0) { st.lines[dotK] = [c]; show.fx('pick', 0.5); return; }
+				for (let k = 0; k < 4; k++) { const at = st.lines[k].indexOf(c); if (at >= 0) { st.lines[k] = st.lines[k].slice(0, at + 1); show.fx('tap', 0.4, 0.8); return; } }
+			},
+			done(st) { for (let k = 0; k < 4; k++) if (!this.complete(st, k)) return false; return true; },
+			draw(ctx, st) {
+				const pos = [];
+				mEach(12, 4, (i, x, y, s) => { pos[i] = [x, y, s]; ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.beginPath(); ctx.roundRect(x - s / 2 + 4, y - s / 2 + 4, s - 8, s - 8, 12); ctx.fill(); });
+				st.lines.forEach((L, k) => {
+					if (L.length < 2) return;
+					ctx.save();
+					ctx.strokeStyle = st.cols[k]; ctx.lineWidth = pos[0][2] * 0.32; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+					if (this.complete(st, k)) { ctx.shadowColor = st.cols[k]; ctx.shadowBlur = 24; }
+					ctx.beginPath();
+					L.forEach((i, j) => { const [x, y] = pos[i]; const w0 = Math.floor((L[j - 1] % 12) / 4), w1 = Math.floor((i % 12) / 4); if (!j || w0 !== w1) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+					ctx.stroke();
+					ctx.restore();
+				});
+				st.ends.forEach((e, k) => e.forEach((i) => { const [x, y, s] = pos[i]; art.circle(ctx, x, y, s * 0.3, { fill: st.cols[k], stroke: 'white', lineWidth: 5 }); }));
+			},
+		},
+		mirror: {
+			name: 'MIRROR', caption: 'MAKE THE RIGHT WALL A MIRROR OF THE LEFT, AND THE FRONT WALL MIRROR ITSELF',
+			make() {
+				let on, fixed;
+				do {
+					on = new Array(48).fill(false); fixed = new Array(48).fill(false);
+					for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+						on[r * 12 + c] = Math.random() < 0.45; fixed[r * 12 + c] = true;          // the left wall: the pattern
+						if (c < 2) { on[r * 12 + 4 + c] = Math.random() < 0.5; fixed[r * 12 + 4 + c] = true; }   // the front's left half
+					}
+				} while (PUZ.mirror.done({ on }));
+				return { on, fixed, glow: new Array(48).fill(0) };
+			},
+			tap(st, x, y, who) {
+				const c = mHit(x, y, 12, 4, 440);
+				if (c < 0) return;
+				if (st.fixed[c]) { show.fx('wrong', 0.25); return; }
+				st.on[c] = !st.on[c];
+				st.glow[c] = 1;
+				award(who, 2);
+				show.fx('tap', 0.6, st.on[c] ? 1.2 : 0.9);
+			},
+			update(st, dt) { for (let i = 0; i < 48; i++) st.glow[i] = Math.max(0, st.glow[i] - dt * 3); },
+			done(st) {
+				for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+					if (st.on[r * 12 + 8 + c] !== st.on[r * 12 + (3 - c)]) return false;
+					if (c >= 2 && st.on[r * 12 + 4 + c] !== st.on[r * 12 + 4 + (3 - c)]) return false;
+				}
+				return true;
+			},
+			draw(ctx, st, col) {
+				mEach(12, 4, (i, x, y, s) => {
+					ctx.save();
+					if (st.fixed[i]) ctx.globalAlpha *= 0.85;
+					sticker2D(ctx, x, y, s, col, { glitch: !st.on[i], seed: i * 2.1, lit: st.glow[i] });
+					ctx.restore();
+				}, 440);
+				const g = mgeom(12, 4, 440);
+				ctx.save(); ctx.shadowColor = CYAN; ctx.shadowBlur = 24; ctx.fillStyle = CYAN;
+				ctx.fillRect(wallX(1) - 4, g.y0 - 20, 8, 4 * g.cell + 40);
+				ctx.restore();
+				label(ctx, 'COPY THIS ▶', wallX(0), g.y0 + 4 * g.cell + 34, 24, '#cfd6ff');
+				label(ctx, '◀ MIRROR IT HERE', wallX(2), g.y0 + 4 * g.cell + 34, 24, GOLD);
+				label(ctx, 'MIRROR THE LEFT HALF ▶', wallX(1), g.y0 + 4 * g.cell + 34, 24, GOLD);
+			},
+		},
+		odd: {
+			name: 'ODD ONE OUT', caption: 'ONE STICKER ON EACH WALL IS DIFFERENT FROM THE OTHER WALLS. FIND ALL THREE',
+			make() { return Object.assign({ round: 0, wrong: -1, wrongT: 0 }, this.deal(0)); },
+			deal(round) {
+				const base = Array.from({ length: 25 }, () => pick(Object.values(FACE)));
+				const odd = [0, 1, 2].map(() => Math.floor(Math.random() * 25));
+				const alt = odd.map((i) => (round ? RAINBOW.find((q) => q !== base[i] && Math.random() < 0.3) || RAINBOW[2] : pick(Object.values(FACE).filter((q) => q !== base[i]))));
+				return { base, odd, alt, found: [false, false, false] };
+			},
+			tap(st, x, y, who) {
+				const c = mHit(x, y, 15, 5, 450);
+				if (c < 0) return;
+				const w = Math.floor((c % 15) / 5), i = Math.floor(c / 15) * 5 + (c % 5);
+				if (st.found[w]) return;
+				if (i === st.odd[w]) {
+					st.found[w] = true;
+					award(who, 10);
+					show.fx('correct', 0.6);
+					if (st.found.every(Boolean) && ++st.round < 2) Object.assign(st, this.deal(st.round));
+				} else { st.wrong = c; st.wrongT = 1; show.fx('wrong', 0.35); }
+			},
+			update(st, dt) { st.wrongT = Math.max(0, st.wrongT - dt * 2.5); },
+			done: (st) => st.round >= 2,
+			draw(ctx, st) {
+				mEach(15, 5, (c, x, y, s) => {
+					const w = Math.floor((c % 15) / 5), i = Math.floor(c / 15) * 5 + (c % 5);
+					const odd = i === st.odd[w];
+					sticker2D(ctx, x, y, s, odd ? st.alt[w] : st.base[i], { lit: odd && st.found[w] ? 1 : 0 });
+					if (c === st.wrong && st.wrongT > 0) { ctx.save(); ctx.globalAlpha *= st.wrongT; ctx.strokeStyle = '#ff4060'; ctx.lineWidth = 8; ctx.strokeRect(x - s / 2, y - s / 2, s, s); ctx.restore(); }
+				}, 450);
+				for (let w = 0; w < 3; w++) label(ctx, st.found[w] ? 'FOUND!' : 'ROUND ' + (st.round + 1) + ' OF 2', wallX(w), PB.y + 262, 28, st.found[w] ? GOLD : '#cfd6ff');
+			},
+		},
+		path: {
+			name: 'ONE LINE', caption: 'DRAW ONE LINE THROUGH EVERY OPEN SQUARE: TAP THE SQUARE NEXT TO ITS END. TAP THE LINE TO GO BACK',
+			make() {
+				const C = 12, R = 3;
+				for (;;) {
+					const start = Math.floor(Math.random() * R) * C;
+					const p = [start];
+					for (;;) {
+						const free = (i) => nbGrid(i, C, R).filter((q) => !p.includes(q));
+						const opts = free(p[p.length - 1]);
+						if (!opts.length) break;
+						const best = Math.min(...opts.map((q) => free(q).length));
+						p.push(pick(opts.filter((q) => free(q).length === best)));
+					}
+					if (p.length >= 28) return { C, R, open: new Set(p), line: [start], hot: 0 };
+				}
+			},
+			tap(st, x, y, who) {
+				const c = mHit(x, y, st.C, st.R);
+				if (c < 0 || !st.open.has(c)) return;
+				const at = st.line.indexOf(c);
+				if (at >= 0) { st.line = st.line.slice(0, at + 1); show.fx('tap', 0.4, 0.8); return; }
+				if (!nbGrid(st.line[st.line.length - 1], st.C, st.R).includes(c)) { show.fx('wrong', 0.25); return; }
+				st.line.push(c);
+				award(who, 2);
+				show.fx('tap', 0.6, 1 + st.line.length * 0.02);
+			},
+			done: (st) => st.line.length === st.open.size,
+			draw(ctx, st, col) {
+				const pos = [];
+				mEach(st.C, st.R, (i, x, y, s) => {
+					pos[i] = [x, y, s];
+					if (!st.open.has(i)) { ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(x - s / 2 + 2, y - s / 2 + 2, s - 4, s - 4); return; }
+					ctx.fillStyle = st.line.includes(i) ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.06)';
+					ctx.beginPath(); ctx.roundRect(x - s / 2 + 5, y - s / 2 + 5, s - 10, s - 10, 14); ctx.fill();
+				});
+				ctx.save();
+				ctx.strokeStyle = col; ctx.lineWidth = pos[0][2] * 0.3; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.shadowColor = col; ctx.shadowBlur = 18;
+				ctx.beginPath();
+				st.line.forEach((i, j) => { const [x, y] = pos[i]; const w0 = j ? Math.floor((st.line[j - 1] % st.C) / 4) : -1, w1 = Math.floor((i % st.C) / 4); if (!j || w0 !== w1) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+				ctx.stroke();
+				ctx.restore();
+				const [sx, sy, ss] = pos[st.line[0]];
+				art.circle(ctx, sx, sy, ss * 0.22, { fill: GOLD, stroke: 'white', lineWidth: 4 });
+				const [ex, ey, es] = pos[st.line[st.line.length - 1]];
+				art.circle(ctx, ex, ey, es * (0.2 + 0.05 * Math.sin(rt * 8)), { fill: 'white' });
+				for (let w = 0; w < 3; w++) label(ctx, st.line.length + ' / ' + st.open.size, wallX(w), PB.y + 262, 28, '#cfd6ff');
+			},
+		},
+		picross: {
+			name: 'PICTURE CROSS', caption: 'FILL SQUARES SO EVERY ROW AND COLUMN MATCHES ITS NUMBERS. A PICTURE ON EACH WALL', limit: 90,
+			make() {
+				const pics = shuffle(PICS.slice()).slice(0, 3).map((p) => p.join('').split('').map((ch) => ch === '1'));
+				return { pics, grid: [0, 1, 2].map(() => new Array(25).fill(false)) };
+			},
+			tap(st, x, y, who) {
+				const w = clamp(Math.floor(x / W), 0, 2), g = pcGeom(w);
+				const cx = Math.floor((x - g.x0) / g.cell), cy = Math.floor((y - g.y0) / g.cell);
+				if (cx < 0 || cy < 0 || cx > 4 || cy > 4) return;
+				const i = cy * 5 + cx;
+				st.grid[w][i] = !st.grid[w][i];
+				award(who, 2);
+				show.fx('tap', 0.6, st.grid[w][i] ? 1.2 : 0.85);
+			},
+			done: (st) => st.pics.every((p, w) => p.every((v, i) => v === st.grid[w][i])),
+			draw(ctx, st, col) {
+				const runs = (arr) => { const out = []; let n = 0; for (const v of arr) { if (v) n++; else if (n) { out.push(n); n = 0; } } if (n) out.push(n); return out.length ? out : [0]; };
+				for (let w = 0; w < 3; w++) {
+					const g = pcGeom(w), pic = st.pics[w], grid = st.grid[w];
+					const solvedWall = pic.every((v, i) => v === grid[i]);
+					for (let i = 0; i < 25; i++) {
+						const x = g.x0 + (i % 5) * g.cell, y = g.y0 + Math.floor(i / 5) * g.cell;
+						ctx.fillStyle = grid[i] ? col : 'rgba(255,255,255,0.07)';
+						ctx.fillRect(x + 3, y + 3, g.cell - 6, g.cell - 6);
+					}
+					for (let r = 0; r < 5; r++) {
+						const want = runs(pic.slice(r * 5, r * 5 + 5)), have = runs(grid.slice(r * 5, r * 5 + 5));
+						const ok = want.join() === have.join();
+						art.text(ctx, want.join(' '), g.x0 - 16, g.y0 + (r + 0.5) * g.cell, { size: 26, weight: 800, font: FONT, fill: ok ? '#6b7088' : 'white', align: 'right' });
+					}
+					for (let c = 0; c < 5; c++) {
+						const colOf = (a) => [0, 1, 2, 3, 4].map((r) => a[r * 5 + c]);
+						const want = runs(colOf(pic)), ok = want.join() === runs(colOf(grid)).join();
+						want.forEach((n, j) => label(ctx, String(n), g.x0 + (c + 0.5) * g.cell, g.y0 - 18 - (want.length - 1 - j) * 28, 24, ok ? '#6b7088' : 'white'));
+					}
+					if (solvedWall) label(ctx, 'DONE!', wallX(w), PB.y + 280, 28, GOLD);
+				}
+			},
+		},
+		rotate: {
+			name: 'TURN THE PICTURE', caption: 'EVERY PIECE OF THE PICTURE IS TURNED. TAP A PIECE TO TURN IT UNTIL THE PICTURE IS WHOLE',
+			make() {
+				const rot = new Array(27).fill(0);
+				for (const i of shuffle([...Array(27).keys()]).slice(0, 13)) rot[i] = 1 + Math.floor(Math.random() * 3);
+				return { pic: makePicture(), rot, a: rot.slice(), d: rot.slice() };
+			},
+			tap(st, x, y, who) {
+				const c = mHit(x, y, 9, 3, PIC_S);
+				if (c < 0) return;
+				st.rot[c] = (st.rot[c] + 1) % 4; st.a[c]++;
+				award(who, 2);
+				show.fx('slide', 0.4, 1.6);
+			},
+			update(st, dt) { for (let i = 0; i < 27; i++) st.d[i] += (st.a[i] - st.d[i]) * Math.min(1, dt * 12); },
+			done: (st) => st.rot.every((v) => v === 0),
+			draw(ctx, st) {
+				mEach(9, 3, (i, x, y, s) => {
+					ctx.save(); ctx.translate(x, y); ctx.rotate(st.d[i] * Math.PI / 2);
+					const sx = (i % 9) * 150, sy = Math.floor(i / 9) * 150;
+					ctx.drawImage(st.pic, sx, sy, 150, 150, -s / 2 + 2, -s / 2 + 2, s - 4, s - 4);
+					ctx.restore();
+				}, PIC_S);
+			},
+		},
+		swap: {
+			name: 'JIGSAW SWAP', caption: 'THE PICTURE IS SHUFFLED ROUND THE ROOM. TAP TWO PIECES TO SWAP THEM',
+			make() {
+				const order = [...Array(27).keys()];
+				let moved = 0;
+				while (moved < 6) { const a = Math.floor(Math.random() * 27), b = Math.floor(Math.random() * 27); if (a === b) continue; [order[a], order[b]] = [order[b], order[a]]; moved++; }
+				if (order.every((v, i) => v === i)) return this.make();
+				const disp = order.map((src, i) => { const q = mPos(i, 9, 3, PIC_S); return { x: q.x, y: q.y }; });
+				return { pic: makePicture(), order, sel: -1, disp };
+			},
+			tap(st, x, y, who) {
+				const c = mHit(x, y, 9, 3, PIC_S);
+				if (c < 0) return;
+				if (st.sel < 0) { st.sel = c; show.fx('pick', 0.5); return; }
+				if (st.sel !== c) {
+					const a = st.sel;
+					[st.order[a], st.order[c]] = [st.order[c], st.order[a]];
+					award(who, 3);
+					show.fx('slide', 0.5, 1.3);
+				}
+				st.sel = -1;
+			},
+			update(st, dt) {
+				st.order.forEach((src, i) => { const q = mPos(i, 9, 3, PIC_S), d = st.disp[src], k = Math.min(1, dt * 10); d.x += (q.x - d.x) * k; d.y += (q.y - d.y) * k; });
+			},
+			done: (st) => st.order.every((v, i) => v === i),
+			draw(ctx, st) {
+				const s = mgeom(9, 3, PIC_S).cell;
+				st.order.forEach((src) => {
+					const d = st.disp[src];
+					ctx.drawImage(st.pic, (src % 9) * 150, Math.floor(src / 9) * 150, 150, 150, d.x - s / 2 + 2, d.y - s / 2 + 2, s - 4, s - 4);
+				});
+				if (st.sel >= 0) {
+					const q = mPos(st.sel, 9, 3, PIC_S);
+					ctx.save(); ctx.strokeStyle = 'white'; ctx.lineWidth = 8; ctx.shadowColor = 'white'; ctx.shadowBlur = 20;
+					ctx.strokeRect(q.x - s / 2 + 4, q.y - s / 2 + 4, s - 8, s - 8);
+					ctx.restore();
+				}
+			},
+		},
+		snapshot: {
+			name: 'SNAPSHOT', caption: 'A PATTERN FLASHES ROUND THE ROOM. REMEMBER IT, THEN TAP IT BACK. THREE MISSES AND IT FLASHES AGAIN',
+			make() { return Object.assign({ round: 0 }, this.deal(8)); },
+			deal(n) { return { pat: new Set(shuffle([...Array(48).keys()]).slice(0, n)), found: new Set(), mode: 'show', t: -0.4, strikes: 0, wrong: -1, wrongT: 0 }; },
+			update(st, dt) {
+				st.t += dt;
+				st.wrongT = Math.max(0, st.wrongT - dt * 2.5);
+				if (st.mode === 'show' && st.t > 3) st.mode = 'input';
+			},
+			tap(st, x, y, who) {
+				if (st.mode !== 'input') return;
+				const c = mHit(x, y, 12, 4);
+				if (c < 0 || st.found.has(c)) return;
+				if (st.pat.has(c)) {
+					st.found.add(c);
+					award(who, 4);
+					show.fx('pop', 0.55, 1 + st.found.size * 0.05);
+					if (st.found.size === st.pat.size) { show.fx('correct', 0.6); if (++st.round < 2) Object.assign(st, this.deal(11)); }
+				} else {
+					st.wrong = c; st.wrongT = 1;
+					show.fx('wrong', 0.4);
+					if (++st.strikes >= 3) { st.mode = 'show'; st.t = 0; st.strikes = 0; st.found = new Set(); }
+				}
+			},
+			done: (st) => st.round >= 2,
+			draw(ctx, st, col) {
+				mEach(12, 4, (i, x, y, s) => {
+					const lit = st.mode === 'show' ? st.pat.has(i) : st.found.has(i);
+					ctx.save();
+					if (!lit) ctx.globalAlpha *= 0.35;
+					sticker2D(ctx, x, y, s, col, { glitch: !lit, seed: i * 1.7 });
+					ctx.restore();
+					if (i === st.wrong && st.wrongT > 0) { ctx.save(); ctx.globalAlpha *= st.wrongT; ctx.strokeStyle = '#ff4060'; ctx.lineWidth = 8; ctx.strokeRect(x - s / 2, y - s / 2, s, s); ctx.restore(); }
+				});
+				const msg = st.mode === 'show' ? 'REMEMBER THIS...' : 'TAP THEM BACK  ' + st.found.size + ' / ' + st.pat.size + (st.strikes ? '   ' + '✕'.repeat(st.strikes) : '');
+				for (let w = 0; w < 3; w++) label(ctx, msg, wallX(w), PB.y + 262, 28, st.mode === 'show' ? 'white' : GOLD);
+			},
+		},
+		tubes: {
+			name: 'COLOUR SORT', caption: 'TAP A STACK TO LIFT ITS TOP STICKER, THEN ANOTHER TO DROP IT (ON ITS OWN COLOUR, OR AN EMPTY ONE). ONE COLOUR A STACK',
+			make() {
+				const cols = shuffle(Object.values(FACE)).slice(0, 4);
+				let stacks;
+				do {
+					const tiles = shuffle([0, 1, 2, 3].flatMap((k) => [k, k, k, k]));
+					stacks = [0, 1, 2, 3].map((k) => tiles.slice(k * 4, k * 4 + 4)).concat([[], []]);
+				} while (stacks.some((s) => s.length === 4 && s.every((v) => v === s[0])));
+				// (the empty stacks go one on each side wall, so things travel round the room)
+				stacks = [stacks[0], stacks[4], stacks[1], stacks[2], stacks[5], stacks[3]];
+				return { cols, stacks, sel: -1 };
+			},
+			at: (j) => ({ x: wallX(Math.floor(j / 2)) + (j % 2 ? 125 : -125), y: PB.y }),
+			tap(st, x, y, who) {
+				const j = [0, 1, 2, 3, 4, 5].find((k) => { const p = this.at(k); return Math.abs(x - p.x) < 95 && Math.abs(y - p.y) < 250; });
+				if (j === undefined) return;
+				if (st.sel < 0) { if (st.stacks[j].length) { st.sel = j; show.fx('pick', 0.5); } return; }
+				if (st.sel === j) { st.sel = -1; return; }
+				const from = st.stacks[st.sel], to = st.stacks[j], v = from[from.length - 1];
+				if (to.length < 4 && (!to.length || to[to.length - 1] === v)) { to.push(from.pop()); award(who, 3); show.fx('lockIn', 0.5); }
+				else show.fx('wrong', 0.35);
+				st.sel = -1;
+			},
+			done: (st) => st.stacks.every((s) => !s.length || (s.length === 4 && s.every((v) => v === s[0]))),
+			draw(ctx, st) {
+				st.stacks.forEach((s, j) => {
+					const p = this.at(j), T = 100;
+					ctx.save(); ctx.strokeStyle = st.sel === j ? 'white' : 'rgba(255,255,255,0.35)'; ctx.lineWidth = st.sel === j ? 6 : 4;
+					ctx.beginPath(); ctx.roundRect(p.x - 70, p.y - 2 * T - 30, 140, 4 * T + 50, 26); ctx.stroke(); ctx.restore();
+					s.forEach((v, k) => {
+						const lift = st.sel === j && k === s.length - 1 ? -60 : 0;
+						sticker2D(ctx, p.x, p.y + 1.5 * T - k * T + lift + 10, T, st.cols[v], { lit: lift ? 1 : 0 });
+					});
+				});
 			},
 		},
 	};
