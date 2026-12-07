@@ -1009,6 +1009,40 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			planPlayers(ctx, x0, y0, S, w);
 		}
 	}
+	// the floor in perspective from wall w: along (0..1 across the wall) and away (0 at the wall, the
+	// far edge, 1 at the back of the room, the near edge), and a height above the floor
+	function floorPersp(w) {
+		const cx = wallX(w), WN = 820, HN = 750, HY = PB.y - 500, Z = (b) => 1 + (1 - b) * 1.5;
+		const at = (a, b, h = 0) => { const z = Z(b); return { x: cx + (a - 0.5) * WN / z, y: HY + (HN - h * 600) / z }; };
+		return {
+			at,
+			platform(ctx, col) {
+				const m = 0.04, c = [at(-m, -m), at(1 + m, -m), at(1 + m, 1 + m), at(-m, 1 + m)];
+				const d = [at(-m, 1 + m), at(1 + m, 1 + m), at(1 + m, 1 + m, -0.08), at(-m, 1 + m, -0.08)];
+				ctx.save();
+				// the platform's front edge (its thickness), then its top
+				ctx.beginPath(); d.forEach((p, k) => (k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath();
+				ctx.fillStyle = '#15132e'; ctx.fill();
+				ctx.beginPath(); c.forEach((p, k) => (k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath();
+				const g = ctx.createLinearGradient(0, c[0].y, 0, c[3].y);
+				g.addColorStop(0, '#1d1a3c'); g.addColorStop(1, '#2a2650');
+				ctx.fillStyle = g; ctx.fill();
+				ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.shadowColor = col; ctx.shadowBlur = 16; ctx.stroke();
+				ctx.restore();
+				const t = at(0.5, -m);
+				label(ctx, 'THIS WALL', t.x, t.y - 16, 18, '#9aa3c8', { outlineWidth: 4 });
+			},
+			players(ctx) {
+				for (const q of trackedPlayers()) {
+					const a = clamp(along(q.p, w), 0, 1), b = clamp(away(q.p, w), 0, 1), z = Z(b);
+					const g = at(a, b), h = at(a, b, 0.09);
+					art.ellipse(ctx, g.x, g.y, 26 / z, 9 / z, { fill: 'rgba(0,0,0,0.5)' });
+					ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(g.x, g.y); ctx.lineTo(h.x, h.y); ctx.stroke(); ctx.restore();
+					art.circle(ctx, h.x, h.y, 22 / z, { fill: PLAYER_COLORS[q.i % PLAYER_COLORS.length], stroke: 'white', lineWidth: 4 });
+				}
+			},
+		};
+	}
 	// picture cross: a 5 x 5 grid on each wall, its numbers to the left and above
 	const pcGeom = (w) => ({ cell: 66, x0: wallX(w) - 2.5 * 66 + 50, y0: PB.y - 2.5 * 66 + 60 });
 	const PICS = [
@@ -1244,7 +1278,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				return { on, cells: {}, glow: new Array(FG * FG).fill(0) };
 			},
 			update(st, dt) {
-				for (let i = 0; i < st.glow.length; i++) st.glow[i] = Math.max(0, st.glow[i] - dt * 3);
+				for (let i = 0; i < st.glow.length; i++) st.glow[i] = Math.max(0, st.glow[i] - dt / 0.45);   // (a tile's flip: 1 just flipped, down to 0 landed)
 				for (const q of trackedPlayers()) {
 					const was = st.cells[q.i] === undefined ? -2 : st.cells[q.i];
 					const now = floorCell(q.p, was);
@@ -1258,10 +1292,32 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			},
 			done: (st) => st.on.every(Boolean),
 			draw(ctx, st, col) {
-				drawFloor(ctx, (i, x, y, s) => {
-					if (st.on[i]) { ctx.save(); ctx.shadowColor = col; ctx.shadowBlur = 16 + 20 * st.glow[i]; ctx.fillStyle = col; ctx.fillRect(x - s / 2, y - s / 2, s, s); ctx.restore(); }
-					else { ctx.save(); ctx.globalAlpha *= 0.55; glitchFill(ctx, x - s / 2, y - s / 2, s, s, i * 1.3); ctx.restore(); }
-				});
+				// the floor in perspective, seen from each wall: light tiles and black ones, flipping over as they change
+				for (let w = 0; w < 3; w++) {
+					const P3 = floorPersp(w);
+					P3.platform(ctx, col);
+					// (the tiles mid-flip last, so they rise over their neighbours)
+					const order = [...Array(FG * FG).keys()].sort((a, b) => (st.glow[a] > 0) - (st.glow[b] > 0));
+					for (const i of order) {
+						const c = floorCentre(i), half = (1 - 2 * FIN) / FG / 2 - 0.006;
+						const ca = along({ px: c.px, pz: c.pz }, w), cb = away({ px: c.px, pz: c.pz }, w);
+						const f = 1 - st.glow[i], th = Math.PI * f;          // flipping over about its across-the-wall axis
+						const face = f < 0.5 ? !st.on[i] : st.on[i];
+						// turning about its middle, lifted so it never dips below the floor: the far edge rises up and over
+						const db = half * Math.cos(th), hf = st.glow[i] > 0 ? 2 * half * Math.sin(th) : 0;
+						const pts = [P3.at(ca - half, cb - db, hf), P3.at(ca + half, cb - db, hf), P3.at(ca + half, cb + db, 0), P3.at(ca - half, cb + db, 0)];
+						const shade = 0.55 + 0.45 * Math.abs(Math.cos(th));
+						ctx.save();
+						ctx.beginPath(); pts.forEach((p, k) => (k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath();
+						if (face) { ctx.fillStyle = 'rgb(' + Math.round(244 * shade) + ',' + Math.round(242 * shade) + ',' + Math.round(236 * shade) + ')'; ctx.shadowColor = 'rgba(255,255,255,0.7)'; ctx.shadowBlur = 14; }
+						else ctx.fillStyle = '#08080d';
+						ctx.fill();
+						ctx.shadowBlur = 0;
+						ctx.strokeStyle = face ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.14)'; ctx.lineWidth = 2; ctx.stroke();
+						ctx.restore();
+					}
+					P3.players(ctx);
+				}
 			},
 		},
 		glass: {
