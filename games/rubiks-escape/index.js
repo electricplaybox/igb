@@ -593,7 +593,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	`;
 	const ROOM_VS = 'varying vec2 vUv; varying vec3 vW; varying vec3 vN; void main() { vUv = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
 	const RY = 0.625;   // the room's half height (each wall's camera sees exactly one opening)
-	const DEPTH = 0.9;  // how deep the alcoves go
+	const DEPTH = 0.3;  // how deep the alcoves go (shallow: the puzzle panels sit exactly over their backs)
 	const FACES = {
 		front: { v: [0, 0, -1], rot: [0, 0, 0] },
 		back: { v: [0, 0, 1], rot: [0, Math.PI, 0] },
@@ -2164,12 +2164,18 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const k = clamp(here.left / here.limit, 0, 1);
 		for (let w = 0; w < 3; w++) {
 			const cx = wallX(w);
-			panel(ctx, cx - 340, PB.y - 320, 680, 640, solved ? 'white' : col);
-			label(ctx, 'PIECE ' + (solvedCount() + (here.solved ? 0 : 1)) + ' OF ' + ROOMS + '   ·   ' + fmt(here.left), cx, 96, 34, warn ? (Math.sin(rt * 12) > 0 ? '#ff4060' : 'white') : '#cfd6ff');
-			label(ctx, P.name, cx, 168, 60, col, { font: TITLE_FONT, weight: 400 });
-			fitLabel(ctx, P.caption, cx, 222, 26, 'white', W - 200);
-			ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(cx - 300, PB.y - 306, 600, 10);
-			ctx.fillStyle = warn ? '#ff4060' : col; ctx.fillRect(cx - 300, PB.y - 306, 600 * k, 10);
+			// the panel covers the back of this wall's alcove exactly (it's seen at 1 / (1 + DEPTH) of the wall)
+			const pw = W / (1 + DEPTH), ph = H / (1 + DEPTH), px0 = w * W + (W - pw) / 2, py0 = (H - ph) / 2;
+			ctx.save();
+			ctx.fillStyle = 'rgba(4,3,16,0.88)'; ctx.fillRect(px0, py0, pw, ph);
+			ctx.strokeStyle = solved ? 'white' : col; ctx.lineWidth = 6; ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 24;
+			ctx.strokeRect(px0 + 3, py0 + 3, pw - 6, ph - 6);
+			ctx.restore();
+			label(ctx, 'PIECE ' + (solvedCount() + (here.solved ? 0 : 1)) + ' OF ' + ROOMS + '   ·   ' + fmt(here.left), cx, py0 + 40, 30, warn ? (Math.sin(rt * 12) > 0 ? '#ff4060' : 'white') : '#cfd6ff');
+			label(ctx, P.name, cx, py0 + 90, 56, col, { font: TITLE_FONT, weight: 400 });
+			fitLabel(ctx, P.caption, cx, py0 + 138, 24, 'white', pw - 90);
+			ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(px0 + 6, py0 + 6, pw - 12, 10);
+			ctx.fillStyle = warn ? '#ff4060' : col; ctx.fillRect(px0 + 6, py0 + 6, (pw - 12) * k, 10);
 			if (P.floor) label(ctx, 'NO TAPPING: WALK!', cx, PB.y + 290, 24, GOLD);
 		}
 		ctx.save();
