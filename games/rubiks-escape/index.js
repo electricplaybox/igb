@@ -5,15 +5,15 @@
  * then frantically, until every sticker is a broken, glitching mess. Then
  * the camera dives into one of its pieces, and the gamebox IS that piece:
  * its three walls are the inside of a cubie. The front wall is the piece's
- * own sticker, seen from inside. Every wall has a puzzle on it, three
- * different ones played at once: fix all three to fix the piece.
+ * own sticker, seen from inside. Each room has one puzzle, spread over
+ * all three walls (a panel on each, the puzzle's pieces running across them).
  *
  *   solve it      the piece is fixed: zoom out, its stickers snap to flat,
  *                 clean colour with a pulse, and zoom straight back in
  *   doors         doors lead into the neighbouring pieces. Stand in a door's zone
  *                 together (more than half of you) to go through it
  *   the clock     each room has its own limit (75 seconds); run out and the
- *                 unsolved puzzles glitch and reboot, fresh ones
+ *                 puzzle reboots, a fresh one
  *   escape        fix all 26 pieces and the cube solves itself, turning
  *                 back the way it scrambled, and you've escaped. The quicker,
  *                 the bigger the ESCAPE BONUS
@@ -42,7 +42,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	const WIDTH = IGB.WIDTH || W * 3;
 	const art = IGB.art;
 	const SECONDS = 600;
-	const ROOM_LIMIT = 75;        // seconds for a room's three puzzles before the unsolved ones reboot
+	const ROOM_LIMIT = 75;        // seconds for a room's puzzle before it reboots
 	const ROOMS = 26;             // the pieces you can see (the core is sealed)
 	const TITLE_FONT = 'Bungee';
 	const FONT = 'Lexend';
@@ -680,7 +680,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				const n = st.n.clone().applyQuaternion(c.g.quaternion);
 				colors[dirKey([Math.round(n.x), Math.round(n.y), Math.round(n.z)])] = FACE[st.key];
 			}
-			rooms[slotKey(s)] = { slot: s, cubie: c, colors, main: colors[dirKey(roomFrame(s).E)], solved: false, panels: null, left: ROOM_LIMIT, limit: ROOM_LIMIT, pane: 1, visited: false };
+			rooms[slotKey(s)] = { slot: s, cubie: c, colors, main: colors[dirKey(roomFrame(s).E)], solved: false, type: null, p: null, left: ROOM_LIMIT, limit: ROOM_LIMIT, pane: 1, visited: false };
 		}
 	}
 	function exitsOf(room) {
@@ -906,64 +906,63 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 
 	/* ---------- the puzzles ---------- */
 
-	const PB = { x: W + W / 2, y: 568, s: 500 };   // a puzzle's square on its wall: its centre and size (x moves to the wall being drawn or tapped)
-	const withWall = (w, fn) => { const x = PB.x; PB.x = w * W + W / 2; try { return fn(); } finally { PB.x = x; } };
+	// One puzzle a room, spread over all three walls: a panel on each wall, and the
+	// puzzle's pieces laid out across them (a grid's columns run on from wall to wall).
+	const PB = { y: 568, s: 500 };   // each wall's panel: the middle of its square, and its size
+	const wallX = (w) => w * W + W / 2;
 	const RAINBOW = ['#e8283a', '#ff7a1a', '#ffd21a', '#16c060', '#1f9bff', '#1f4bff', '#9b3dff', '#ff3db4'];
 	const ECHO_COLS = [FACE.px, FACE.nx, FACE.ny, FACE.pz, FACE.nz, FACE.py];
-	const RINGS = [235, 165, 95];
+	// where along and how far out from wall w a player is (0 at the wall)
+	const along = (p, w) => (w === 0 ? p.pz : w === 1 ? p.px : 1 - p.pz);
+	const away = (p, w) => (w === 0 ? p.px : w === 1 ? 1 - p.pz : 1 - p.px);
 
-	function cellGeom(cols, rows) {
-		const cell = PB.s / Math.max(cols, rows);
-		return { cell, x0: PB.x - cols * cell / 2, y0: PB.y - rows * cell / 2 };
+	// a grid C columns wide (a third of them on each wall) and R rows high
+	function mgeom(C, R, size = PB.s) {
+		const c = C / 3, cell = size / Math.max(c, R);
+		return { c, cell, y0: PB.y - R * cell / 2, x0: (w) => wallX(w) - c * cell / 2 };
 	}
-	function gridHit(x, y, cols, rows) {
-		const { cell, x0, y0 } = cellGeom(cols, rows);
-		const c = Math.floor((x - x0) / cell), r = Math.floor((y - y0) / cell);
-		return c < 0 || r < 0 || c >= cols || r >= rows ? -1 : r * cols + c;
+	function mHit(x, y, C, R, size) {
+		const g = mgeom(C, R, size), w = clamp(Math.floor(x / W), 0, 2);
+		const col = Math.floor((x - g.x0(w)) / g.cell), row = Math.floor((y - g.y0) / g.cell);
+		return col < 0 || col >= g.c || row < 0 || row >= R ? -1 : row * C + w * g.c + col;
 	}
-	function eachCell(cols, rows, fn) {
-		const { cell, x0, y0 } = cellGeom(cols, rows);
-		for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) fn(r * cols + c, x0 + (c + 0.5) * cell, y0 + (r + 0.5) * cell, cell);
+	function mPos(i, C, R, size) {
+		const g = mgeom(C, R, size), r = Math.floor(i / C), gc = i % C, w = Math.floor(gc / g.c), col = gc % g.c;
+		return { x: g.x0(w) + (col + 0.5) * g.cell, y: g.y0 + (r + 0.5) * g.cell, cell: g.cell, w };
 	}
-	function flipCross(on, i, glow) {
-		const r = Math.floor(i / 4), c = i % 4;
-		for (const [dr, dc] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
-			const nr = r + dr, nc = c + dc;
-			if (nr < 0 || nr > 3 || nc < 0 || nc > 3) continue;
-			on[nr * 4 + nc] = !on[nr * 4 + nc];
-			if (glow) glow[nr * 4 + nc] = 1;
-		}
-	}
-	const nb3 = (i) => { const r = Math.floor(i / 3), c = i % 3, out = []; if (r > 0) out.push(i - 3); if (r < 2) out.push(i + 3); if (c > 0) out.push(i - 1); if (c < 2) out.push(i + 1); return out; };
+	function mEach(C, R, fn, size) { for (let i = 0; i < C * R; i++) { const q = mPos(i, C, R, size); fn(i, q.x, q.y, q.cell, q.w); } }
+
+	const nbGrid = (i, C, R) => { const r = Math.floor(i / C), c = i % C, out = []; if (r > 0) out.push(i - C); if (r < R - 1) out.push(i + C); if (c > 0) out.push(i - 1); if (c < C - 1) out.push(i + 1); return out; };
+	function flipCross(on, i, glow) { for (const j of [i, ...nbGrid(i, 12, 4)]) { on[j] = !on[j]; if (glow) glow[j] = 1; } }
 	const slideDone = (t) => t.every((v, i) => v === (i === 8 ? 0 : i + 1));
 	const rotMask = (m) => ((m << 1) | (m >> 3)) & 15;
 	const BIT = { N: 1, E: 2, S: 4, W: 8 };
+	const OPP = { 1: 4, 4: 1, 2: 8, 8: 2 };
+	const PC = 9, PR = 3;   // the pipes: 9 columns (3 a wall), 3 rows
 	function pipeWalk(r, c, seen, path) {
-		path.push([r, c]); seen.add(r * 4 + c);
-		if (c === 3 && path.length >= 5) return true;
-		for (const [dr, dc] of shuffle([[0, 1], [1, 0], [-1, 0], [0, -1]])) {
+		path.push([r, c]); seen.add(r * PC + c);
+		if (c === PC - 1 && path.length >= 11) return true;
+		for (const [dr, dc] of shuffle([[0, 1], [1, 0], [-1, 0], [0, 1], [0, -1]])) {
 			const nr = r + dr, nc = c + dc;
-			if (nr < 0 || nr > 3 || nc < 0 || nc > 3 || seen.has(nr * 4 + nc)) continue;
+			if (nr < 0 || nr >= PR || nc < 0 || nc >= PC || seen.has(nr * PC + nc)) continue;
 			if (pipeWalk(nr, nc, seen, path)) return true;
 		}
-		path.pop(); seen.delete(r * 4 + c);
+		path.pop(); seen.delete(r * PC + c);
 		return false;
 	}
 	const bitTo = (a, b) => (b[0] < a[0] ? BIT.N : b[0] > a[0] ? BIT.S : b[1] > a[1] ? BIT.E : BIT.W);
-	const OPP = { 1: 4, 4: 1, 2: 8, 8: 2 };
 	function pipeFlow(st) {
-		const lit = new Set();
-		const start = st.r0 * 4;
+		const lit = new Set(), start = st.r0 * PC;
 		if (!(st.m[start] & BIT.W)) return lit;
 		const q = [start];
 		lit.add(start);
 		while (q.length) {
-			const i = q.shift(), r = Math.floor(i / 4), c = i % 4;
+			const i = q.shift(), r = Math.floor(i / PC), c = i % PC;
 			for (const b of [1, 2, 4, 8]) {
 				if (!(st.m[i] & b)) continue;
 				const nr = r + (b === 1 ? -1 : b === 4 ? 1 : 0), nc = c + (b === 2 ? 1 : b === 8 ? -1 : 0);
-				if (nr < 0 || nr > 3 || nc < 0 || nc > 3) continue;
-				const j = nr * 4 + nc;
+				if (nr < 0 || nr >= PR || nc < 0 || nc >= PC) continue;
+				const j = nr * PC + nc;
 				if (lit.has(j) || !(st.m[j] & OPP[b])) continue;
 				lit.add(j); q.push(j);
 			}
@@ -972,93 +971,96 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	}
 	const shiftRow = (g, r) => { const a = g.slice(r * 3, r * 3 + 3); g[r * 3] = a[2]; g[r * 3 + 1] = a[0]; g[r * 3 + 2] = a[1]; };
 	const shiftCol = (g, c) => { const a = [g[c], g[3 + c], g[6 + c]]; g[c] = a[2]; g[3 + c] = a[0]; g[6 + c] = a[1]; };
-	const SHIFT = { cell: 132, get cx() { return PB.x - 34; }, cy: PB.y + 6 };
+	const SHIFT_S = 540;   // the twist: one column of three on each wall
 	const shiftArrows = () => {
-		const half = SHIFT.cell * 1.5, out = [];
-		for (let r = 0; r < 3; r++) out.push({ kind: 'row', n: r, x: SHIFT.cx + half + 62, y: SHIFT.cy - half + (r + 0.5) * SHIFT.cell });
-		for (let c = 0; c < 3; c++) out.push({ kind: 'col', n: c, x: SHIFT.cx - half + (c + 0.5) * SHIFT.cell, y: SHIFT.cy + half + 52 });
+		const out = [];
+		for (let c = 0; c < 3; c++) { const q = mPos(6 + c, 3, 3, SHIFT_S); out.push({ kind: 'col', n: c, x: q.x, y: q.y + q.cell / 2 + 46 }); }
+		for (let r = 0; r < 3; r++) { const q = mPos(r * 3 + 2, 3, 3, SHIFT_S); out.push({ kind: 'row', n: r, x: q.x + q.cell / 2 + 60, y: q.y }); }
 		return out;
 	};
 	const trackedPlayers = () => latest.slice(0, count).map((p, i) => (p ? { p, i } : null)).filter(Boolean);
 	function newSpots() {
-		const need = clamp(count, 1, 4), out = [];
+		const need = clamp(count, 1, 5), out = [];
 		for (let tries = 0; out.length < need && tries < 500; tries++) {
-			const s = { x: rand(0.16, 0.84), z: rand(0.2, 0.84) };
-			if (out.every((o) => Math.hypot(o.x - s.x, o.z - s.z) > 0.3)) out.push(s);
+			const s = { x: rand(0.16, 0.84), z: rand(0.16, 0.84) };
+			if (out.every((o) => Math.hypot(o.x - s.x, o.z - s.z) > 0.28)) out.push(s);
 		}
 		return out;
 	}
+	const DIAL_R = 190;   // the lock: one dial on each wall
+	const SLIDE_S = 620;  // the slider: one column of three on each wall
 
 	const PUZ = {
 		lights: {
-			name: 'LIGHTS ON', caption: 'LIGHT UP EVERY STICKER. A TAP FLIPS A + SHAPE',
+			name: 'LIGHTS ON', caption: 'LIGHT UP EVERY STICKER, ON ALL THREE WALLS. A TAP FLIPS A + SHAPE',
 			make() {
 				let on;
-				do { on = new Array(16).fill(true); for (const c of shuffle([...Array(16).keys()]).slice(0, 2 + (Math.random() < 0.4 ? 1 : 0))) flipCross(on, c); } while (on.every(Boolean));
-				return { on, glow: new Array(16).fill(0) };
+				do { on = new Array(48).fill(true); for (const c of shuffle([...Array(48).keys()]).slice(0, 3 + (Math.random() < 0.5 ? 1 : 0))) flipCross(on, c); } while (on.every(Boolean));
+				return { on, glow: new Array(48).fill(0) };
 			},
 			tap(st, x, y, who) {
-				const c = gridHit(x, y, 4, 4);
+				const c = mHit(x, y, 12, 4);
 				if (c < 0) return;
 				flipCross(st.on, c, st.glow);
 				award(who, 3);
 				show.fx('tap', 0.7, 0.9 + Math.random() * 0.2);
 			},
-			update(st, dt) { for (let i = 0; i < 16; i++) st.glow[i] = Math.max(0, st.glow[i] - dt * 3); },
+			update(st, dt) { for (let i = 0; i < 48; i++) st.glow[i] = Math.max(0, st.glow[i] - dt * 3); },
 			done: (st) => st.on.every(Boolean),
-			draw(ctx, st, col) { eachCell(4, 4, (i, x, y, s) => sticker2D(ctx, x, y, s, col, { glitch: !st.on[i], seed: i * 3.3, lit: st.glow[i] })); },
+			draw(ctx, st, col) { mEach(12, 4, (i, x, y, s) => sticker2D(ctx, x, y, s, col, { glitch: !st.on[i], seed: i * 3.3, lit: st.glow[i] })); },
 		},
 		slide: {
-			name: 'SLIDER', caption: 'SLIDE THE STICKERS INTO ORDER, 1 TO 8',
+			name: 'SLIDER', caption: 'SLIDE THE STICKERS INTO ORDER, 1 TO 8, ACROSS THE THREE WALLS',
 			make() {
 				let tiles;
 				do {
 					tiles = [1, 2, 3, 4, 5, 6, 7, 8, 0];
 					let gap = 8, prev = -1;
-					for (let k = 0; k < 9; k++) { const n = pick(nb3(gap).filter((q) => q !== prev)); tiles[gap] = tiles[n]; tiles[n] = 0; prev = gap; gap = n; }
+					for (let k = 0; k < 9; k++) { const n = pick(nbGrid(gap, 3, 3).filter((q) => q !== prev)); tiles[gap] = tiles[n]; tiles[n] = 0; prev = gap; gap = n; }
 				} while (slideDone(tiles));
 				const disp = {};
-				tiles.forEach((v, i) => { if (v) disp[v] = { x: i % 3, y: Math.floor(i / 3) }; });
+				tiles.forEach((v, i) => { if (v) { const q = mPos(i, 3, 3, SLIDE_S); disp[v] = { x: q.x, y: q.y }; } });
 				return { t: tiles, disp };
 			},
 			tap(st, x, y, who) {
-				const c = gridHit(x, y, 3, 3);
+				const c = mHit(x, y, 3, 3, SLIDE_S);
 				if (c < 0 || !st.t[c]) return;
 				const g = st.t.indexOf(0);
-				if (!nb3(g).includes(c)) { show.fx('wrong', 0.3); return; }
+				if (!nbGrid(g, 3, 3).includes(c)) { show.fx('wrong', 0.3); return; }
 				st.t[g] = st.t[c]; st.t[c] = 0;
 				award(who, 3);
 				show.fx('slide', 0.45, 1.5);
 			},
 			update(st, dt) {
-				st.t.forEach((v, i) => { if (!v) return; const d = st.disp[v], k = Math.min(1, dt * 14); d.x += (i % 3 - d.x) * k; d.y += (Math.floor(i / 3) - d.y) * k; });
+				const k = Math.min(1, dt * 9);
+				st.t.forEach((v, i) => { if (!v) return; const d = st.disp[v], q = mPos(i, 3, 3, SLIDE_S); d.x += (q.x - d.x) * k; d.y += (q.y - d.y) * k; });
 			},
 			done: (st) => slideDone(st.t),
 			draw(ctx, st) {
-				const { cell, x0, y0 } = cellGeom(3, 3);
-				for (let i = 0; i < 9; i++) { ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.beginPath(); ctx.roundRect(x0 + (i % 3) * cell + 8, y0 + Math.floor(i / 3) * cell + 8, cell - 16, cell - 16, 20); ctx.fill(); }
+				mEach(3, 3, (i, x, y, s) => { ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.beginPath(); ctx.roundRect(x - s / 2 + 8, y - s / 2 + 8, s - 16, s - 16, 20); ctx.fill(); }, SLIDE_S);
+				const cell = mgeom(3, 3, SLIDE_S).cell;
 				for (let v = 1; v <= 8; v++) {
-					const d = st.disp[v], x = x0 + (d.x + 0.5) * cell, y = y0 + (d.y + 0.5) * cell;
-					sticker2D(ctx, x, y, cell, RAINBOW[v - 1], { lit: st.t[v - 1] === v ? 0.35 : 0 });
-					label(ctx, String(v), x, y + 4, cell * 0.44, 'white');
+					const d = st.disp[v];
+					sticker2D(ctx, d.x, d.y, cell, RAINBOW[v - 1], { lit: st.t[v - 1] === v ? 0.35 : 0 });
+					label(ctx, String(v), d.x, d.y + 4, cell * 0.44, 'white');
 				}
 			},
 		},
 		echo: {
-			name: 'ECHO', caption: 'WATCH THE STICKERS LIGHT UP, THEN TAP THEM BACK IN ORDER',
-			make() { return { round: 0, seq: this.seq(3), mode: 'show', t: -0.9, shown: 0, idx: 0, lit: new Array(6).fill(0) }; },
+			name: 'ECHO', caption: 'WATCH THE STICKERS LIGHT UP ROUND THE ROOM, THEN TAP THEM BACK IN ORDER',
+			make() { return { round: 0, seq: this.seq(4), mode: 'show', t: -0.9, shown: 0, idx: 0, lit: new Array(6).fill(0) }; },
 			seq(n) { const s = []; while (s.length < n) { const k = Math.floor(Math.random() * 6); if (k !== s[s.length - 1]) s.push(k); } return s; },
 			beep(k) { show.fx('climb', 0.55, [1, 1.12, 1.26, 1.33, 1.5, 1.68][k]); },
 			update(st, dt) {
-				for (let i = 0; i < 6; i++) st.lit[i] = Math.max(0, st.lit[i] - dt * 2.6);
+				for (let i = 0; i < 6; i++) st.lit[i] = Math.max(0, st.lit[i] - dt * 2.4);
 				st.t += dt;
 				if (st.mode !== 'show') return;
-				if (st.shown < st.seq.length && st.t >= st.shown * 0.68) { const k = st.seq[st.shown++]; st.lit[k] = 1; this.beep(k); }
-				else if (st.shown >= st.seq.length && st.t >= st.shown * 0.68 + 0.1) { st.mode = 'input'; st.idx = 0; }
+				if (st.shown < st.seq.length && st.t >= st.shown * 0.75) { const k = st.seq[st.shown++]; st.lit[k] = 1; this.beep(k); }
+				else if (st.shown >= st.seq.length && st.t >= st.shown * 0.75 + 0.1) { st.mode = 'input'; st.idx = 0; }
 			},
 			tap(st, x, y, who) {
 				if (st.mode !== 'input') return;
-				const c = gridHit(x, y, 3, 2);
+				const c = mHit(x, y, 3, 2);
 				if (c < 0) return;
 				st.lit[c] = 1;
 				if (st.seq[st.idx] === c) {
@@ -1067,7 +1069,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					if (++st.idx >= st.seq.length) {
 						st.round++;
 						show.fx('correct', 0.6);
-						if (st.round < 2) { st.seq = this.seq(3 + st.round); st.mode = 'show'; st.t = -1.1; st.shown = 0; }
+						if (st.round < 2) { st.seq = this.seq(5); st.mode = 'show'; st.t = -1.1; st.shown = 0; }
 						else st.mode = 'done';
 					}
 				} else {
@@ -1078,48 +1080,54 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			done: (st) => st.round >= 2,
 			draw(ctx, st) {
 				const msg = st.mode === 'show' ? 'WATCH...' : st.mode === 'input' ? 'YOUR TURN  ' + st.idx + ' / ' + st.seq.length : 'DONE!';
-				label(ctx, 'ROUND ' + Math.min(2, st.round + 1) + ' OF 2', PB.x, PB.y - 200, 34, '#cfd6ff');
-				label(ctx, msg, PB.x, PB.y + 205, 40, st.mode === 'input' ? GOLD : 'white');
-				eachCell(3, 2, (i, x, y, s) => {
+				for (let w = 0; w < 3; w++) {
+					label(ctx, 'ROUND ' + Math.min(2, st.round + 1) + ' OF 2', wallX(w), PB.y - 272, 30, '#cfd6ff');
+					label(ctx, msg, wallX(w), PB.y + 272, 36, st.mode === 'input' ? GOLD : 'white');
+				}
+				mEach(3, 2, (i, x, y, s) => {
 					ctx.save(); ctx.globalAlpha *= 0.42 + 0.58 * st.lit[i];
-					sticker2D(ctx, x, y, s * 0.94, ECHO_COLS[i], { lit: st.lit[i] });
+					sticker2D(ctx, x, y, s * 0.92, ECHO_COLS[i], { lit: st.lit[i] });
 					ctx.restore();
 				});
 			},
 		},
 		pipes: {
-			name: 'POWER LINE', caption: 'TAP TO TURN THE PIPES. JOIN THE SPARK TO THE CORE',
+			name: 'POWER LINE', caption: 'TAP TO TURN THE PIPES. RUN THE SPARK ROUND ALL THREE WALLS TO THE CORE',
 			make() {
 				for (;;) {
-					const r0 = Math.floor(Math.random() * 4), path = [];
+					const r0 = Math.floor(Math.random() * PR), path = [];
 					if (!pipeWalk(r0, 0, new Set(), path)) continue;
-					const sol = new Array(16).fill(0);
+					const sol = new Array(PC * PR).fill(0);
 					path.forEach((p, k) => {
-						let m = 0;
-						m |= k === 0 ? BIT.W : bitTo(p, path[k - 1]);
+						let m = k === 0 ? BIT.W : bitTo(p, path[k - 1]);
 						m |= k === path.length - 1 ? BIT.E : bitTo(p, path[k + 1]);
-						sol[p[0] * 4 + p[1]] = m;
+						sol[p[0] * PC + p[1]] = m;
 					});
-					for (let i = 0; i < 16; i++) if (!sol[i]) sol[i] = pick([5, 10, 3, 6, 12, 9, 7, 11, 13, 14]);
-					const st = { r0, r1: path[path.length - 1][0], m: sol.slice(), lag: new Array(16).fill(0) };
-					for (let i = 0; i < 16; i++) { const n = Math.floor(Math.random() * 4); for (let k = 0; k < n; k++) st.m[i] = rotMask(st.m[i]); }
+					for (let i = 0; i < sol.length; i++) if (!sol[i]) sol[i] = pick([5, 10, 3, 6, 12, 9, 7, 11, 13, 14]);
+					const st = { r0, r1: path[path.length - 1][0], m: sol.slice(), lag: new Array(sol.length).fill(0) };
+					// (scrambled: but only a few turns from solved, so it's quick)
+					const onPath = new Set(path.map((p) => p[0] * PC + p[1]));
+					for (let i = 0; i < sol.length; i++) {
+						const n = onPath.has(i) ? (Math.random() < 0.55 ? 1 + Math.floor(Math.random() * 3) : 0) : Math.floor(Math.random() * 4);
+						for (let k = 0; k < n; k++) st.m[i] = rotMask(st.m[i]);
+					}
 					if (!PUZ.pipes.done(st)) return st;
 				}
 			},
 			tap(st, x, y, who) {
-				const c = gridHit(x, y, 4, 4);
+				const c = mHit(x, y, PC, PR);
 				if (c < 0) return;
 				st.m[c] = rotMask(st.m[c]);
 				st.lag[c] -= Math.PI / 2;
 				award(who, 2);
 				show.fx('tap', 0.6, 1.2);
 			},
-			update(st, dt) { for (let i = 0; i < 16; i++) st.lag[i] *= Math.max(0, 1 - dt * 14); },
-			done(st) { const lit = pipeFlow(st), end = st.r1 * 4 + 3; return lit.has(end) && !!(st.m[end] & BIT.E); },
+			update(st, dt) { for (let i = 0; i < st.lag.length; i++) st.lag[i] *= Math.max(0, 1 - dt * 14); },
+			done(st) { const lit = pipeFlow(st), end = st.r1 * PC + PC - 1; return lit.has(end) && !!(st.m[end] & BIT.E); },
 			draw(ctx, st, col) {
-				const lit = pipeFlow(st), { cell, x0, y0 } = cellGeom(4, 4);
-				const end = st.r1 * 4 + 3, live = lit.has(end) && (st.m[end] & BIT.E);
-				eachCell(4, 4, (i, x, y, s) => {
+				const lit = pipeFlow(st), g = mgeom(PC, PR);
+				const end = st.r1 * PC + PC - 1, live = lit.has(end) && (st.m[end] & BIT.E);
+				mEach(PC, PR, (i, x, y, s) => {
 					ctx.fillStyle = 'rgba(255,255,255,0.06)';
 					ctx.beginPath(); ctx.roundRect(x - s / 2 + 6, y - s / 2 + 6, s - 12, s - 12, 16); ctx.fill();
 					ctx.save();
@@ -1135,19 +1143,27 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					ctx.beginPath(); ctx.arc(0, 0, s * 0.12, 0, Math.PI * 2); ctx.fill();
 					ctx.restore();
 				});
-				// the spark (in) and the core (out)
-				const sy = y0 + (st.r0 + 0.5) * cell, ey = y0 + (st.r1 + 0.5) * cell;
-				art.circle(ctx, x0 - 26, sy, 24, { fill: GOLD, shadow: { color: GOLD, blur: 30 } });
-				art.circle(ctx, x0 + 4 * cell + 26, ey, 28, { fill: live ? col : '#2a2d3a', stroke: 'white', lineWidth: 5, shadow: live ? { color: col, blur: 40 } : null });
+				// where a row runs on round the corner to the next wall
+				for (let w = 0; w < 2; w++) for (let r = 0; r < PR; r++) {
+					const a = r * PC + w * 3 + 2, b = a + 1, on = lit.has(a) && lit.has(b) && (st.m[a] & BIT.E) && (st.m[b] & BIT.W);
+					const y = g.y0 + (r + 0.5) * g.cell;
+					for (const [x, dir] of [[g.x0(w) + 3 * g.cell + 22, 1], [g.x0(w + 1) - 22, 1]]) {
+						ctx.fillStyle = on ? col : 'rgba(255,255,255,0.18)';
+						ctx.beginPath(); ctx.moveTo(x - 10 * dir, y - 14); ctx.lineTo(x + 10 * dir, y); ctx.lineTo(x - 10 * dir, y + 14); ctx.fill();
+					}
+				}
+				const sy = g.y0 + (st.r0 + 0.5) * g.cell, ey = g.y0 + (st.r1 + 0.5) * g.cell;
+				art.circle(ctx, g.x0(0) - 26, sy, 24, { fill: GOLD, shadow: { color: GOLD, blur: 30 } });
+				art.circle(ctx, g.x0(2) + 3 * g.cell + 28, ey, 28, { fill: live ? col : '#2a2d3a', stroke: 'white', lineWidth: 5, shadow: live ? { color: col, blur: 40 } : null });
 			},
 		},
 		shift: {
-			name: 'TWIST', caption: 'TURN THE ROWS AND COLUMNS TO MATCH THE PATTERN',
+			name: 'TWIST', caption: 'TURN THE ROWS (ROUND THE ROOM) AND COLUMNS TO MATCH THE PATTERN',
 			make() {
 				const cols = shuffle(Object.values(FACE)).slice(0, 3);
-				const target = [0, 0, 0, 1, 1, 1, 2, 2, 2];
+				const target = [0, 1, 2, 0, 1, 2, 0, 1, 2];   // a colour a wall
 				let g;
-				do { g = target.slice(); for (let k = 0; k < 2; k++) { const n = Math.floor(Math.random() * 3); if (Math.random() < 0.5) shiftRow(g, n); else shiftCol(g, n); } } while (g.every((v, i) => v === target[i]));
+				do { g = target.slice(); for (let k = 0; k < 3; k++) { const n = Math.floor(Math.random() * 3); if (Math.random() < 0.5) shiftRow(g, n); else shiftCol(g, n); } } while (g.every((v, i) => v === target[i]));
 				return { g, target, cols, hot: null, hotT: 0 };
 			},
 			tap(st, x, y, who) {
@@ -1161,8 +1177,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			update(st, dt) { st.hotT = Math.max(0, st.hotT - dt * 3); },
 			done: (st) => st.g.every((v, i) => v === st.target[i]),
 			draw(ctx, st) {
-				const s = SHIFT.cell, half = s * 1.5;
-				for (let i = 0; i < 9; i++) sticker2D(ctx, SHIFT.cx - half + (i % 3 + 0.5) * s, SHIFT.cy - half + (Math.floor(i / 3) + 0.5) * s, s, st.cols[st.g[i]]);
+				mEach(3, 3, (i, x, y, s) => sticker2D(ctx, x, y, s, st.cols[st.g[i]]), SHIFT_S);
 				for (const a of shiftArrows()) {
 					const hot = st.hot && st.hot.kind === a.kind && st.hot.n === a.n ? st.hotT : 0;
 					art.circle(ctx, a.x, a.y, 40, { fill: hot ? 'white' : 'rgba(255,255,255,0.12)', stroke: 'white', lineWidth: 4 });
@@ -1172,14 +1187,16 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					else { ctx.moveTo(a.x - 18, a.y - 12); ctx.lineTo(a.x, a.y + 18); ctx.lineTo(a.x + 18, a.y - 12); }
 					ctx.fill();
 				}
-				// the pattern to match
-				const mx = PB.x + 262, my = PB.y - 244, ms = 30;
-				label(ctx, 'MATCH', mx, my - 36, 22, '#cfd6ff');
-				for (let i = 0; i < 9; i++) sticker2D(ctx, mx + (i % 3 - 1) * ms, my + (Math.floor(i / 3) - 1) * ms + 20, ms, st.cols[st.target[i]]);
+				// the pattern: each wall's column all one colour
+				for (let w = 0; w < 3; w++) {
+					const mx = wallX(w) + 250, my = PB.y - 210;
+					label(ctx, 'MATCH', mx, my - 30, 20, '#cfd6ff');
+					sticker2D(ctx, mx, my + 10, 44, st.cols[w]);
+				}
 			},
 		},
 		spots: {
-			name: 'STAND HERE', caption: 'STAND ON EVERY GLOWING SPOT, ALL AT ONCE', limit: 60, floor: true,
+			name: 'STAND HERE', caption: 'STAND ON EVERY GLOWING SPOT, ALL AT ONCE (EVERY WALL SHOWS THE FLOOR FROM ITS SIDE)', limit: 60, floor: true,
 			make() { return { round: 0, spots: newSpots(), hold: 0, on: [] }; },
 			update(st, dt) {
 				const who = trackedPlayers();
@@ -1197,27 +1214,30 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			},
 			done: (st) => st.round >= 2,
 			draw(ctx, st, col) {
-				const S = 440, x0 = PB.x - S / 2, y0 = PB.y - S / 2 + 10;
-				floorPlan(ctx, x0, y0, S);
-				label(ctx, 'ROUND ' + Math.min(2, st.round + 1) + ' OF 2', PB.x, PB.y - 248, 30, '#cfd6ff');
-				st.spots.forEach((s, k) => {
-					const x = x0 + s.x * S, y = y0 + (1 - s.z) * S, on = st.on[k];
-					const pulse = 0.5 + 0.5 * Math.sin(rt * 6 + k);
-					art.circle(ctx, x, y, 0.11 * S, { fill: on ? col : 'rgba(255,255,255,' + (0.08 + 0.1 * pulse) + ')', stroke: on ? 'white' : col, lineWidth: 6, shadow: { color: col, blur: on ? 40 : 18 } });
-					if (on && st.hold > 0) { ctx.strokeStyle = 'white'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(x, y, 0.11 * S + 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * st.hold); ctx.stroke(); }
-				});
-				planPlayers(ctx, x0, y0, S);
+				const S = 440;
+				for (let w = 0; w < 3; w++) {
+					const x0 = wallX(w) - S / 2, y0 = PB.y - S / 2 + 10;
+					floorPlan(ctx, x0, y0, S);
+					label(ctx, 'ROUND ' + Math.min(2, st.round + 1) + ' OF 2', wallX(w), PB.y - 252, 28, '#cfd6ff');
+					st.spots.forEach((s, k) => {
+						const p = { px: s.x, pz: s.z }, x = x0 + along(p, w) * S, y = y0 + away(p, w) * S, on = st.on[k];
+						const pulse = 0.5 + 0.5 * Math.sin(rt * 6 + k);
+						art.circle(ctx, x, y, 0.11 * S, { fill: on ? col : 'rgba(255,255,255,' + (0.08 + 0.1 * pulse) + ')', stroke: on ? 'white' : col, lineWidth: 6, shadow: { color: col, blur: on ? 40 : 18 } });
+						if (on && st.hold > 0) { ctx.strokeStyle = 'white'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(x, y, 0.11 * S + 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * st.hold); ctx.stroke(); }
+					});
+					planPlayers(ctx, x0, y0, S, w);
+				}
 			},
 		},
 		pairs: {
-			name: 'PAIRS', caption: 'TAP TWO STICKERS AT A TIME TO FIND EVERY MATCHING PAIR',
-			make() { const k = shuffle([0, 1, 2, 3, 4, 5]).slice(0, 4); return { cards: shuffle([...k, ...k]), up: [], got: new Array(8).fill(false), wait: 0, flip: new Array(8).fill(0) }; },
+			name: 'PAIRS', caption: 'TAP TWO STICKERS AT A TIME TO FIND EVERY MATCHING PAIR, WALL TO WALL',
+			make() { return { cards: shuffle([0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]), up: [], got: new Array(12).fill(false), wait: 0, flip: new Array(12).fill(0) }; },
 			update(st, dt) {
-				for (let i = 0; i < 8; i++) { const k = st.got[i] || st.up.includes(i) ? 1 : 0; st.flip[i] += (k - st.flip[i]) * Math.min(1, dt * 12); }
+				for (let i = 0; i < 12; i++) { const k = st.got[i] || st.up.includes(i) ? 1 : 0; st.flip[i] += (k - st.flip[i]) * Math.min(1, dt * 12); }
 				if (st.wait > 0) { st.wait -= dt; if (st.wait <= 0) st.up = []; }
 			},
 			tap(st, x, y, who) {
-				const c = gridHit(x, y, 4, 2);
+				const c = mHit(x, y, 6, 2);
 				if (c < 0 || st.got[c] || st.up.includes(c)) return;
 				if (st.up.length >= 2) { st.up = []; st.wait = 0; }
 				st.up.push(c);
@@ -1225,12 +1245,12 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				if (st.up.length === 2) {
 					const [a, b] = st.up;
 					if (st.cards[a] === st.cards[b]) { st.got[a] = st.got[b] = true; st.up = []; award(who, 10); show.fx('correct', 0.6); }
-					else { st.wait = 0.8; show.fx('wrong', 0.25); }
+					else { st.wait = 1.2; show.fx('wrong', 0.25); }
 				}
 			},
 			done: (st) => st.got.every(Boolean),
 			draw(ctx, st) {
-				eachCell(4, 2, (i, x, y, s) => {
+				mEach(6, 2, (i, x, y, s) => {
 					const f = st.flip[i], sx = Math.abs(Math.cos(Math.PI * (1 - f)));
 					ctx.save(); ctx.translate(x, y); ctx.scale(Math.max(0.02, sx), 1);
 					if (f < 0.5) sticker2D(ctx, 0, 0, s * 0.92, '#222', { glitch: true, seed: i * 5.1 });
@@ -1240,11 +1260,11 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			},
 		},
 		dials: {
-			name: 'LOCK RINGS', caption: 'TAP A RING TO TURN IT (IT TURNS THE ONE INSIDE IT TOO). POINT EVERY ARROW UP',
-			make() { let p; do { p = [0, 1, 2].map(() => (Math.random() < 0.4 ? 0 : 1 + Math.floor(Math.random() * 3))); } while (p.every((v) => v === 0)); return { p, a: p.slice(), d: p.slice() }; },
+			name: 'LOCK DIALS', caption: 'TAP A DIAL TO TURN IT: IT TURNS THE NEXT WALL\'S DIAL TOO. POINT EVERY ARROW UP',
+			make() { let p; do { p = [0, 1, 2].map(() => (Math.random() < 0.3 ? 0 : 1 + Math.floor(Math.random() * 5))); } while (p.every((v) => v === 0)); return { p, a: p.slice(), d: p.slice() }; },
 			tap(st, x, y, who) {
-				const r = Math.hypot(x - PB.x, y - PB.y), k = RINGS.findIndex((R) => Math.abs(r - R) < 36);
-				if (k < 0) return;
+				const k = clamp(Math.floor(x / W), 0, 2);
+				if (Math.hypot(x - wallX(k), y - PB.y) > DIAL_R + 70) return;
 				for (const j of k < 2 ? [k, k + 1] : [k]) { st.p[j] = (st.p[j] + 1) % 6; st.a[j]++; }
 				award(who, 3);
 				show.fx('clockTock', 0.8);
@@ -1253,28 +1273,28 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			update(st, dt) { for (let i = 0; i < 3; i++) st.d[i] += (st.a[i] - st.d[i]) * Math.min(1, dt * 10); },
 			done: (st) => st.p.every((v) => v === 0),
 			draw(ctx, st, col) {
-				// the gate at the top
-				ctx.fillStyle = 'rgba(255,255,255,0.12)';
-				ctx.fillRect(PB.x - 24, PB.y - RINGS[0] - 40, 48, RINGS[0] - RINGS[2] + 80);
-				RINGS.forEach((R, k) => {
-					const ok = st.p[k] === 0;
-					ctx.lineWidth = 58;
+				for (let k = 0; k < 3; k++) {
+					const cx = wallX(k), cy = PB.y + 10, ok = st.p[k] === 0;
+					ctx.fillStyle = 'rgba(255,255,255,0.14)';
+					ctx.fillRect(cx - 22, cy - DIAL_R - 60, 44, 70);
+					ctx.save();
+					ctx.lineWidth = 70;
 					ctx.strokeStyle = ok ? col : '#262a3a';
-					if (ok) { ctx.shadowColor = col; ctx.shadowBlur = 26; }
-					ctx.beginPath(); ctx.arc(PB.x, PB.y, R, 0, Math.PI * 2); ctx.stroke();
-					ctx.shadowBlur = 0;
+					if (ok) { ctx.shadowColor = col; ctx.shadowBlur = 30; }
+					ctx.beginPath(); ctx.arc(cx, cy, DIAL_R, 0, Math.PI * 2); ctx.stroke();
+					ctx.restore();
 					for (let j = 0; j < 6; j++) {
 						const a = j * Math.PI / 3 + st.d[k] * Math.PI / 3 - Math.PI / 2;
-						art.circle(ctx, PB.x + Math.cos(a) * R, PB.y + Math.sin(a) * R, 4, { fill: 'rgba(255,255,255,0.35)' });
+						art.circle(ctx, cx + Math.cos(a) * DIAL_R, cy + Math.sin(a) * DIAL_R, 6, { fill: 'rgba(255,255,255,0.35)' });
 					}
-					const a = -Math.PI / 2 + st.d[k] * Math.PI / 3, ax = PB.x + Math.cos(a) * R, ay = PB.y + Math.sin(a) * R;
-					ctx.save(); ctx.translate(ax, ay); ctx.rotate(a + Math.PI / 2);
+					const a = -Math.PI / 2 + st.d[k] * Math.PI / 3;
+					ctx.save(); ctx.translate(cx + Math.cos(a) * DIAL_R, cy + Math.sin(a) * DIAL_R); ctx.rotate(a + Math.PI / 2);
 					ctx.fillStyle = ok ? 'white' : GOLD;
-					ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(20, 14); ctx.lineTo(-20, 14); ctx.closePath(); ctx.fill();
+					ctx.beginPath(); ctx.moveTo(0, -30); ctx.lineTo(26, 18); ctx.lineTo(-26, 18); ctx.closePath(); ctx.fill();
 					ctx.restore();
-				});
-				art.circle(ctx, PB.x, PB.y, 52, { fill: '#0b0b14', stroke: col, lineWidth: 5 });
-				label(ctx, String(st.p.filter((v) => v === 0).length) + '/3', PB.x, PB.y + 2, 30, 'white');
+					art.circle(ctx, cx, cy, 90, { fill: '#0b0b14', stroke: col, lineWidth: 5 });
+					if (k < 2) label(ctx, 'TURNS THE NEXT ▶', cx, cy + 4, 20, '#9aa3c8');
+				}
 			},
 		},
 	};
@@ -1293,7 +1313,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		escaped = false;
 		finishedAt = 0;
 		unused = shuffle(TYPES.slice());
-		for (const k in rooms) Object.assign(rooms[k], { solved: false, panels: null, visited: false, pane: 1 });
+		for (const k in rooms) Object.assign(rooms[k], { solved: false, type: null, p: null, visited: false, pane: 1 });
 		for (const c of cubies) c.glitchT = 1;
 		here = pick(Object.values(rooms).filter((r) => r.slot[2] !== 0));
 		t = 0;
@@ -1311,26 +1331,21 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 
 	// into a room: 'sticker' (in through its sticker, from outside the cube) or the face of the door you came through
 	let arriveLen = ARRIVE_FRONT;
-	// three different puzzles for a room (left, front, right), fresh ones first; the floor
-	// puzzle only ever goes on the front wall (it uses the whole room)
+	// a room's puzzle: one not used in the last few rooms
 	let recent = [];
-	function pickTypes() {
-		const order = shuffle(TYPES.filter((ty) => !recent.includes(ty))).concat(shuffle(TYPES.filter((ty) => recent.includes(ty))));
-		const out = [];
-		out[1] = order[0];
-		out[0] = order.find((ty) => !out.includes(ty) && !PUZ[ty].floor);
-		out[2] = order.find((ty) => !out.includes(ty) && !PUZ[ty].floor);
-		recent = out.slice();
-		return out;
+	function pickType() {
+		const ty = pick(TYPES.filter((q) => !recent.includes(q)));
+		recent = recent.concat(ty).slice(-3);
+		return ty;
 	}
 	function enterRoom(room, from) {
 		here = room;
 		setupRoom(room);
-		if (!room.solved && !room.panels) {
-			const types = pickTypes();
-			room.panels = types.map((type, w) => ({ type, w, p: PUZ[type].make(), done: false, doneT: 0 }));
-			room.limit = ROOM_LIMIT;
-			room.left = ROOM_LIMIT;
+		if (!room.solved && !room.p) {
+			room.type = room.type || pickType();
+			room.p = PUZ[room.type].make();
+			room.limit = PUZ[room.type].limit || ROOM_LIMIT;
+			room.left = room.limit;
 		}
 		room.visited = true;
 		vote = { dir: null, hold: 0 };
@@ -1355,28 +1370,19 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		here.solved = true;
 		for (let i = 0; i < count; i++) award(i, 40 + Math.round(here.left));
 		show.fx('roundClear', 0.6);
-		for (let w = 0; w < 3; w++) show.burst(w * W + W / 2, PB.y, here.main);
+		for (let w = 0; w < 3; w++) show.burst(wallX(w), PB.y, here.main);
 		flash = 0.25;
 		banner = null;
 		toState('solved');
 	}
 
-	function panelDone(pn) {
-		pn.done = true;
-		pn.doneT = 0;
-		for (let i = 0; i < count; i++) award(i, 15);
-		show.fx('correct', 0.7);
-		show.fx('lockIn', 0.5);
-		show.burst(pn.w * W + W / 2, PB.y, here.main);
-	}
-
 	function rebootRoom() {
-		for (const pn of here.panels) if (!pn.done) pn.p = PUZ[pn.type].make();
+		here.p = PUZ[here.type].make();
 		here.left = here.limit;
 		glitchFx = 1; shake3 = 0.6;
 		show.fx('roundFail', 0.6);
 		show.fx('alarm', 0.3);
-		banner = { title: 'REBOOTED!', sub: 'TOO SLOW: FRESH PUZZLES', t: 0, warn: true };
+		banner = { title: 'REBOOTED!', sub: 'TOO SLOW: A FRESH PUZZLE', t: 0, warn: true };
 	}
 
 	function pulsePiece(room) {
@@ -1408,13 +1414,9 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				break;
 			case 'puzzle': {
 				here.left -= dt;
-				for (const pn of here.panels) {
-					if (pn.done) { pn.doneT += dt; continue; }
-					const P = PUZ[pn.type];
-					if (P.update) withWall(pn.w, () => P.update(pn.p, dt));
-					if (P.done(pn.p)) panelDone(pn);
-				}
-				if (here.panels.every((pn) => pn.done)) solveRoom();
+				const P = PUZ[here.type];
+				if (P.update) P.update(here.p, dt);
+				if (P.done(here.p)) solveRoom();
 				else if (here.left <= 0) rebootRoom();
 				break;
 			}
@@ -1708,9 +1710,9 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		ctx.restore();
 		label(ctx, 'THIS WALL', x0 + S / 2, y0 - 2, 18, '#9aa3c8', { outlineWidth: 4 });
 	}
-	function planPlayers(ctx, x0, y0, S) {
+	function planPlayers(ctx, x0, y0, S, w = 1) {
 		for (const q of trackedPlayers()) {
-			const x = x0 + clamp(q.p.px, 0, 1) * S, y = y0 + (1 - clamp(q.p.pz, 0, 1)) * S;
+			const x = x0 + clamp(along(q.p, w), 0, 1) * S, y = y0 + clamp(away(q.p, w), 0, 1) * S;
 			art.circle(ctx, x, y, 17, { fill: PLAYER_COLORS[q.i % PLAYER_COLORS.length], stroke: 'white', lineWidth: 4 });
 		}
 	}
@@ -1768,41 +1770,39 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		if (roomState === 'nav' || (here.solved && roomState !== 'solved' && roomState !== 'out')) {
 			drawNav(ctx);
 			drawMini(ctx, W * 2 + W / 2, 470, 50);
-		} else if (here.panels) for (const pn of here.panels) withWall(pn.w, () => drawPanel(ctx, pn));
+		} else if (here.p) drawPuzzle(ctx);
 		ctx.restore();
 	}
 
-	// one wall's puzzle
-	function drawPanel(ctx, pn) {
-		const P = PUZ[pn.type], col = here.main, cx = PB.x;
+	// the room's puzzle: a panel and its header on every wall, the puzzle laid out across them
+	function drawPuzzle(ctx) {
+		const P = PUZ[here.type], col = here.main;
 		const solved = roomState === 'solved';
-		panel(ctx, cx - 330, PB.y - 310, 660, 620, pn.done ? 'white' : col);
-		// the piece and its time, along the top of every wall (the game's own clock is hidden in here)
 		const warn = here.left < 15 && !solved;
-		label(ctx, 'PIECE ' + (solvedCount() + (here.solved ? 0 : 1)) + ' OF ' + ROOMS + '   ·   ' + fmt(here.left), cx, 96, 34, warn ? (Math.sin(rt * 12) > 0 ? '#ff4060' : 'white') : '#cfd6ff');
-		label(ctx, P.name, cx, 168, 60, col, { font: TITLE_FONT, weight: 400 });
-		fitLabel(ctx, P.caption, cx, 222, 28, 'white', W - 260);
-		ctx.save();
-		if (pn.done) ctx.globalAlpha *= 0.35;
-		P.draw(ctx, pn.p, col);
-		ctx.restore();
 		const k = clamp(here.left / here.limit, 0, 1);
-		ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(cx - 300, PB.y - 296, 600, 10);
-		ctx.fillStyle = warn ? '#ff4060' : col; ctx.fillRect(cx - 300, PB.y - 296, 600 * k, 10);
-		if (P.floor && !pn.done) label(ctx, 'NO TAPPING: WALK!', cx, PB.y + 272, 26, GOLD);
-		if (solved) show.slam(ctx, 'SOLVED!', cx, PB.y, 130, rs, { font: TITLE_FONT, exact: true, fill: 'white' });
-		else if (pn.done) {
-			show.slam(ctx, 'DONE!', cx, PB.y - 20, 110, pn.doneT, { font: TITLE_FONT, exact: true, fill: col });
-			label(ctx, here.panels.filter((q) => !q.done).length + ' MORE TO GO: HELP ON ANOTHER WALL', cx, PB.y + 70, 26, 'white');
+		for (let w = 0; w < 3; w++) {
+			const cx = wallX(w);
+			panel(ctx, cx - 340, PB.y - 320, 680, 640, solved ? 'white' : col);
+			label(ctx, 'PIECE ' + (solvedCount() + (here.solved ? 0 : 1)) + ' OF ' + ROOMS + '   ·   ' + fmt(here.left), cx, 96, 34, warn ? (Math.sin(rt * 12) > 0 ? '#ff4060' : 'white') : '#cfd6ff');
+			label(ctx, P.name, cx, 168, 60, col, { font: TITLE_FONT, weight: 400 });
+			fitLabel(ctx, P.caption, cx, 222, 26, 'white', W - 200);
+			ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(cx - 300, PB.y - 306, 600, 10);
+			ctx.fillStyle = warn ? '#ff4060' : col; ctx.fillRect(cx - 300, PB.y - 306, 600 * k, 10);
+			if (P.floor) label(ctx, 'NO TAPPING: WALK!', cx, PB.y + 290, 24, GOLD);
 		}
+		ctx.save();
+		if (solved) ctx.globalAlpha *= 1 - between(rs, 0.4, 0.9) * 0.6;
+		P.draw(ctx, here.p, col);
+		ctx.restore();
+		if (solved) for (let w = 0; w < 3; w++) show.slam(ctx, 'SOLVED!', wallX(w), PB.y, 130, rs, { font: TITLE_FONT, exact: true, fill: 'white' });
 	}
 
 	function drawNav(ctx) {
 		const exits = exitsOf(here);
 		const has = (d) => exits.find((e) => e.dir === d);
-		label(ctx, 'PICK A DOOR', PB.x, 168, 60, CYAN, { font: TITLE_FONT, weight: 400 });
-		fitLabel(ctx, 'MORE THAN HALF OF YOU: STAND IN A DOOR\'S ZONE TOGETHER', PB.x, 222, 28, 'white', W - 260);
-		const S = 470, x0 = PB.x - S / 2, y0 = PB.y - S / 2 + 20;
+		label(ctx, 'PICK A DOOR', wallX(1), 168, 60, CYAN, { font: TITLE_FONT, weight: 400 });
+		fitLabel(ctx, 'MORE THAN HALF OF YOU: STAND IN A DOOR\'S ZONE TOGETHER', wallX(1), 222, 28, 'white', W - 260);
+		const S = 470, x0 = wallX(1) - S / 2, y0 = PB.y - S / 2 + 20;
 		panel(ctx, x0 - 40, y0 - 50, S + 80, S + 80, CYAN);
 		floorPlan(ctx, x0, y0, S);
 		const zone = (d, path, lx, ly, arrow) => {
@@ -1871,8 +1871,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		if (age > 2.6) { banner = null; return; }
 		if (!banner.warn) return;   // (puzzle names show in the room itself)
 		const a = 1 - between(age, 2.1, 2.6);
-		show.slam(ctx, banner.title, PB.x, PB.y - 40, 110, age, { font: TITLE_FONT, exact: true, fill: '#ff4060', alpha: a });
-		show.slam(ctx, banner.sub, PB.x, PB.y + 60, 40, age - 0.3, { exact: true, fill: 'white', alpha: a });
+		for (let w = 0; w < 3; w++) show.slam(ctx, banner.title, wallX(w), PB.y - 40, 110, age, { font: TITLE_FONT, exact: true, fill: '#ff4060', alpha: a });
+		for (let w = 0; w < 3; w++) show.slam(ctx, banner.sub, wallX(w), PB.y + 60, 40, age - 0.3, { exact: true, fill: 'white', alpha: a });
 	}
 
 	function drawFinale(ctx, bt) {
@@ -1900,8 +1900,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 
 	// taps: on any wall, but only from someone standing within reach of that spot.
 	// Along a wall: left wall pz, front px, right 1 - pz; out from it: px, 1 - pz, 1 - px
-	const along = (p, w) => (w === 0 ? p.pz : w === 1 ? p.px : 1 - p.pz);
-	const away = (p, w) => (w === 0 ? p.px : w === 1 ? 1 - p.pz : 1 - p.px);
 	function reachable(x) {
 		const w = clamp(Math.floor(x / W), 0, 2), u = (x - w * W) / W, who = trackedPlayers();
 		if (!who.length) return { ok: true, i: -1 };
@@ -1918,11 +1916,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		if (phase !== 'play' || roomState !== 'puzzle' || !here || here.solved) return;
 		const r = reachable(at.x);
 		if (!r.ok) return;
-		const w = clamp(Math.floor(at.x / W), 0, 2);
-		const pn = here.panels.find((q) => q.w === w);
-		if (!pn || pn.done) return;
-		const P = PUZ[pn.type];
-		if (P.tap) withWall(w, () => P.tap(pn.p, at.x, at.y, r.i));
+		const P = PUZ[here.type];
+		if (P.tap) P.tap(here.p, at.x, at.y, r.i);
 	}
 	stage.$el.on('pointerdown.rubiks-escape', (e) => tap(IGB.toWorld(e)));
 
@@ -1945,12 +1940,13 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		scores: scores.slice(),
 		phase,
 		roomState,
-		room: here ? { slot: here.slot, puzzles: here.panels ? here.panels.map((pn) => pn.type + (pn.done ? ' done' : '')) : null, solved: here.solved, left: here.left } : null,
+		room: here ? { slot: here.slot, type: here.type, solved: here.solved, left: here.left } : null,
 		fixed: solvedCount(),
 		escaped,
 	});
 
 	self.test = {
+		type(ty) { if (here && !here.solved) { here.type = ty; here.p = PUZ[ty].make(); here.limit = here.left = PUZ[ty].limit || ROOM_LIMIT; } },
 		skipTo(id) { show.go(id); },
 		jump(id) { show.go(id); },
 		solve() { if (roomState === 'puzzle') solveRoom(); },
