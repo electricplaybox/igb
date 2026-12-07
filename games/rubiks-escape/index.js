@@ -1359,14 +1359,29 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			done: (st) => st.prog >= st.path.length,
 			draw(ctx, st, col) {
 				const shown = st.mode === 'show' ? Math.max(0, Math.min(st.path.length, Math.floor(st.t / 0.42) + 1)) : 0;
-				drawFloor(ctx, (i, x, y, s) => {
-					const k = st.path.indexOf(i);
-					const lit = (k >= 0 && k < shown) || (k >= 0 && k < st.prog);
-					ctx.fillStyle = lit ? col : st.fail > 0 ? 'rgba(255,64,96,' + (0.35 * st.fail) + ')' : 'rgba(255,255,255,0.06)';
-					ctx.fillRect(x - s / 2, y - s / 2, s, s);
-					if (st.mode === 'walk' && k === st.prog && st.prog === 0) { /* (the start isn't given away) */ }
-				});
-				for (let w = 0; w < 3; w++) label(ctx, st.mode === 'show' ? 'WATCH THE PATH...' : 'WALK IT! ' + st.prog + ' / ' + st.path.length, wallX(w), PB.y + 262, 30, st.mode === 'show' ? 'white' : GOLD);
+				// the floor in perspective from each wall, as in Floor Flip: black tiles, the path lighting up
+				const half = (1 - 2 * FIN) / FG / 2 - 0.006;
+				for (let w = 0; w < 3; w++) {
+					const P3 = floorPersp(w);
+					P3.platform(ctx, col);
+					for (let i = 0; i < FG * FG; i++) {
+						const c = floorCentre(i), ca = along(c, w), cb = away(c, w);
+						const k = st.path.indexOf(i);
+						const lit = (k >= 0 && k < shown) || (k >= 0 && k < st.prog);
+						const newest = lit && (st.mode === 'show' ? k === shown - 1 : k === st.prog - 1);
+						const pts = [P3.at(ca - half, cb - half), P3.at(ca + half, cb - half), P3.at(ca + half, cb + half), P3.at(ca - half, cb + half)];
+						ctx.save();
+						ctx.beginPath(); pts.forEach((p, j) => (j ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath();
+						if (lit) { ctx.fillStyle = newest ? 'white' : col; ctx.shadowColor = col; ctx.shadowBlur = newest ? 30 : 18; }
+						else ctx.fillStyle = st.fail > 0 ? 'rgba(255,64,96,' + (0.15 + 0.5 * st.fail) + ')' : '#08080d';
+						ctx.fill();
+						ctx.shadowBlur = 0;
+						ctx.strokeStyle = lit ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.14)'; ctx.lineWidth = 2; ctx.stroke();
+						ctx.restore();
+					}
+					P3.players(ctx);
+				}
+				for (let w = 0; w < 3; w++) label(ctx, st.mode === 'show' ? 'WATCH THE PATH...' : 'WALK IT! ' + st.prog + ' / ' + st.path.length, wallX(w), PB.y - 262, 26, st.mode === 'show' ? 'white' : GOLD);
 			},
 		},
 		flow: {
