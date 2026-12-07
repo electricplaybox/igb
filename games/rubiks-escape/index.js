@@ -59,7 +59,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	const DIVE_LEN = 2.6;         // from the orbit into the first piece
 	const ARRIVE_FRONT = 0.85;     // in through the sticker, turning round to face it
 	const ARRIVE_SIDE = 0.5;      // in through a door
-	const SOLVED_LEN = 1.0;       // SOLVED! before the zoom out
+	const SOLVED_LEN = 2.0;       // SOLVED!, and the walls slide open like barn doors, before the zoom out
+	const DOOR = [0.35, 1.55];    // when the doors slide (seconds into SOLVED)
 	const OUT_LEN = 1.6;          // out through the sticker, turning to see the cube
 	const PULSE_LEN = 1.4;        // the piece snaps to flat colour
 	const IN_LEN = 0.9;          // and straight back in
@@ -1763,7 +1764,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		escaped = false;
 		finishedAt = 0;
 		unused = shuffle(TYPES.slice());
-		for (const k in rooms) Object.assign(rooms[k], { solved: false, type: null, p: null, visited: false, pane: 1 });
+		for (const k in rooms) Object.assign(rooms[k], { solved: false, type: null, p: null, visited: false, pane: 1, doorsRolled: false });
 		for (const c of cubies) c.glitchT = 1;
 		here = pick(Object.values(rooms).filter((r) => r.slot[2] !== 0));
 		t = 0;
@@ -2225,33 +2226,58 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	}
 
 	// the room's puzzle: a panel and its header on every wall, the puzzle laid out across them
+	// Each wall's puzzle is on a door: a solid panel over the back of that wall's alcove,
+	// hung from a rail. Fixed, the doors roll aside like barn doors (the left wall's
+	// toward the back, the others the other way), into the wall, opening up the piece.
 	function drawPuzzle(ctx) {
 		const P = PUZ[here.type], col = here.main;
 		const solved = roomState === 'solved';
-		const warn = here.left < 15 && !solved;
+		const warn = here.left < 15 && !here.solved;
 		const k = clamp(here.left / here.limit, 0, 1);
-		// the panel covers the back of each wall's alcove exactly (it's seen at 1 / (1 + DEPTH) of the wall)
+		const open = !here.solved ? 0 : solved ? easeInOut(between(rs, DOOR[0], DOOR[1])) : 1;
+		if (solved && rs >= DOOR[0] && !here.doorsRolled) { here.doorsRolled = true; show.fx('curtain', 0.7, 0.8); show.fx('rumble', 0.5, 1.4); show.fx('slide', 0.5, 0.6); }
+		// the door covers the back of its wall's alcove exactly (seen at 1 / (1 + DEPTH) of the wall)
 		const pw = W / (1 + DEPTH), ph = H / (1 + DEPTH), py0 = (H - ph) / 2;
 		for (let w = 0; w < 3; w++) {
 			const cx = wallX(w), px0 = w * W + (W - pw) / 2;
+			const dir = w === 0 ? -1 : 1, dx = dir * open * (pw + 30);
+			// the rail it hangs from (it stays)
 			ctx.save();
-			ctx.fillStyle = 'rgba(4,3,16,0.88)'; ctx.fillRect(px0, py0, pw, ph);
-			ctx.strokeStyle = solved ? 'white' : col; ctx.lineWidth = 6; ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 24;
-			ctx.strokeRect(px0 + 3, py0 + 3, pw - 6, ph - 6);
+			ctx.fillStyle = '#2b2950'; ctx.fillRect(px0 - 24, py0 - 20, pw + 48, 12);
+			ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(px0 - 24, py0 - 20, pw + 48, 3);
 			ctx.restore();
+			if (open >= 1) continue;
+			// the door, sliding (clipped to the opening, so it rolls away into the wall)
+			ctx.save();
+			ctx.beginPath(); ctx.rect(px0, py0 - 26, pw, ph + 26); ctx.clip();
+			ctx.translate(dx, 0);
+			// its rollers on the rail
+			for (const rx of [px0 + 70, px0 + pw - 70]) { art.circle(ctx, rx, py0 - 14, 13, { fill: '#55597a', stroke: '#9aa3c8', lineWidth: 3 }); ctx.fillStyle = '#55597a'; ctx.fillRect(rx - 4, py0 - 14, 8, 18); }
+			// the plate: solid, bevelled, edged in the piece's colour
+			ctx.fillStyle = '#0c0b1d'; ctx.fillRect(px0, py0, pw, ph);
+			ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fillRect(px0, py0, pw, 4); ctx.fillRect(px0, py0, 4, ph);
+			ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(px0, py0 + ph - 5, pw, 5); ctx.fillRect(px0 + pw - 5, py0, 5, ph);
+			ctx.save();
+			ctx.strokeStyle = solved ? 'white' : col; ctx.lineWidth = 6; ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 24;
+			ctx.strokeRect(px0 + 10, py0 + 10, pw - 20, ph - 20);
+			ctx.restore();
+			// the handle, on its leading edge
+			const hx = dir < 0 ? px0 + pw - 34 : px0 + 26;
+			ctx.fillStyle = '#3a3866'; ctx.beginPath(); ctx.roundRect(hx, PB.y - 70, 10, 140, 5); ctx.fill();
 			// the room's time along the top, and the one instruction
-			ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(px0 + 6, py0 + 6, pw - 12, 10);
-			ctx.fillStyle = warn ? (Math.sin(rt * 12) > 0 ? '#ff4060' : 'white') : col; ctx.fillRect(px0 + 6, py0 + 6, (pw - 12) * k, 10);
-			if (!solved) fitLabel(ctx, HINTS[here.type] || '', cx, py0 + 48, 30, 'white', pw - 80);
+			ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(px0 + 14, py0 + 14, pw - 28, 10);
+			ctx.fillStyle = warn ? (Math.sin(rt * 12) > 0 ? '#ff4060' : 'white') : col; ctx.fillRect(px0 + 14, py0 + 14, (pw - 28) * k, 10);
+			if (!here.solved) fitLabel(ctx, HINTS[here.type] || '', cx, py0 + 54, 30, 'white', pw - 100);
 			// the puzzle, this wall's part of it, scaled about the wall's middle
 			ctx.save();
-			ctx.beginPath(); ctx.rect(px0, py0 + 16, pw, ph - 16); ctx.clip();
-			if (solved) ctx.globalAlpha *= 1 - between(rs, 0.4, 0.9) * 0.6;
+			ctx.beginPath(); ctx.rect(px0 + 10, py0 + 26, pw - 20, ph - 36); ctx.clip();
+			if (here.solved) ctx.globalAlpha *= 1 - between(rs, 0.1, 0.5) * 0.5;
 			ctx.translate(cx, PB.y); ctx.scale(FILL, FILL); ctx.translate(-cx, -PB.y);
 			P.draw(ctx, here.p, col);
 			ctx.restore();
+			ctx.restore();
 		}
-		if (solved) for (let w = 0; w < 3; w++) show.slam(ctx, 'SOLVED!', wallX(w), PB.y, 130, rs, { font: TITLE_FONT, exact: true, fill: 'white' });
+		if (solved) for (let w = 0; w < 3; w++) show.slam(ctx, 'SOLVED!', wallX(w), PB.y, 130, rs, { font: TITLE_FONT, exact: true, fill: 'white', alpha: 1 - between(rs, DOOR[0] + 0.3, DOOR[1]) });
 	}
 
 	function drawNav(ctx) {
