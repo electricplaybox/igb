@@ -708,6 +708,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			const u = FACES[name].mat.uniforms, w = map[name];
 			u.uOpen.value = 0;
 			u.uDoorVis.value = room.solved ? 1 : 0;
+			doorVis = room.solved ? 1 : 0;
 			// fixed, every wall of the room is the piece's one colour
 			u.uColor.value.set(room.main);
 			u.uDim.value = 1;
@@ -1277,7 +1278,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			name: 'PAIRS', caption: 'TAP TWO STICKERS AT A TIME TO FIND EVERY MATCHING PAIR, WALL TO WALL',
 			make() { return { cards: shuffle([0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]), up: [], got: new Array(12).fill(false), wait: 0, flip: new Array(12).fill(0) }; },
 			update(st, dt) {
-				for (let i = 0; i < 12; i++) { const k = st.got[i] || st.up.includes(i) ? 1 : 0; st.flip[i] += (k - st.flip[i]) * Math.min(1, dt * 12); }
+				for (let i = 0; i < 12; i++) { const k = st.got[i] || st.up.includes(i) ? 1 : 0; const step = dt / 0.32; st.flip[i] = k > st.flip[i] ? Math.min(k, st.flip[i] + step) : Math.max(k, st.flip[i] - step); }   // (a card turns over in about a third of a second)
 				if (st.wait > 0) { st.wait -= dt; if (st.wait <= 0) st.up = []; }
 			},
 			tap(st, x, y, who) {
@@ -1295,9 +1296,10 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			done: (st) => st.got.every(Boolean),
 			draw(ctx, st) {
 				mEach(6, 2, (i, x, y, s) => {
-					const f = st.flip[i], sx = Math.abs(Math.cos(Math.PI * (1 - f)));
-					ctx.save(); ctx.translate(x, y); ctx.scale(Math.max(0.02, sx), 1);
-					if (f < 0.5) sticker2D(ctx, 0, 0, s * 0.92, '#222', { glitch: true, seed: i * 5.1 });
+					// turning over: squeezed edge-on at the half way, lifted a little and a touch bigger as it turns
+					const f = easeInOut(st.flip[i]), sx = Math.abs(Math.cos(Math.PI * f)), up = Math.sin(Math.PI * f);
+					ctx.save(); ctx.translate(x, y - up * 14); ctx.scale(Math.max(0.02, sx) * (1 + up * 0.1), 1 + up * 0.1);
+					if (f < 0.5) cardBack(ctx, s * 0.92);
 					else { sticker2D(ctx, 0, 0, s * 0.92, '#f4f4f0', { lit: st.got[i] ? 0.4 : 0 }); symbol(ctx, st.cards[i], 0, 0, s * 0.26); }
 					ctx.restore();
 				});
@@ -2063,19 +2065,45 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	}
 	// choosing a door by touch: a side wall's door itself, or a door's zone on the front wall's map
 	const NAV_S = 470, navMap = () => ({ x0: wallX(1) - NAV_S / 2, y0: PB.y - NAV_S / 2 + 20, S: NAV_S });
-	function navTap(at) {
-		const w = clamp(Math.floor(at.x / W), 0, 2);
-		if (w === 1) {
-			const m = navMap();
-			const p = { px: (at.x - m.x0) / m.S, pz: 1 - (at.y - m.y0) / m.S };
-			if (p.px < 0 || p.px > 1 || p.pz < 0 || p.pz > 1) return;
-			const z = zoneOf(p);
-			if (z && goThrough(z)) return;
-			show.fx('wrong', 0.25);
-			return;
+	// the doors that point where no wall shows (behind you, up, down): round portals on the walls;
+	// back at the back edge of each side wall, up at the top of the front wall, down at its foot
+	const PORTAL_R = 92;
+	const portals = () => {
+		const out = [];
+		for (const e of exitsOf(here)) {
+			if (e.dir === 'back') out.push({ e, x: 175, y: H / 2 }, { e, x: 3 * W - 175, y: H / 2 });
+			if (e.dir === 'up') out.push({ e, x: wallX(1), y: 150 });
+			if (e.dir === 'down') out.push({ e, x: wallX(1), y: H - 150 });
 		}
-		// the side walls: anywhere on the wall picks its door
-		if (!goThrough(w === 0 ? 'left' : 'right')) show.fx('wrong', 0.25);
+		return out;
+	};
+	function navTap(at) {
+		const p = portals().find((q) => Math.hypot(at.x - q.x, at.y - q.y) < PORTAL_R + 30);
+		if (p) { goThrough(p.e.dir); return; }
+		const w = clamp(Math.floor(at.x / W), 0, 2);
+		// the side walls: their door; the front wall: its door, if it has one (the iris in the middle)
+		const dir = w === 0 ? 'left' : w === 2 ? 'right' : Math.hypot(at.x - wallX(1), at.y - H / 2) < 280 ? 'front' : null;
+		if (!dir || !goThrough(dir)) show.fx('wrong', 0.25);
+	}
+	let doorVis = 0;   // (how far the doors have appeared: they come in as the room's colour floods in)
+	function drawPortals(ctx) {
+		if (doorVis <= 0.01) return;
+		for (const q of portals()) {
+			const to = q.e.to, d = q.e.dir;
+			ctx.save();
+			ctx.globalAlpha *= doorVis;
+			ctx.beginPath(); ctx.arc(q.x, q.y, PORTAL_R * (0.6 + 0.4 * doorVis), 0, Math.PI * 2);
+			ctx.fillStyle = '#05050a'; ctx.fill();
+			ctx.beginPath(); ctx.arc(q.x, q.y, PORTAL_R * 0.84 * (0.6 + 0.4 * doorVis), 0, Math.PI * 2);
+			if (to.solved) { ctx.fillStyle = to.main; ctx.fill(); }
+			else { ctx.save(); ctx.clip(); glitchFill(ctx, q.x - PORTAL_R, q.y - PORTAL_R, PORTAL_R * 2, PORTAL_R * 2, d.length); ctx.restore(); }
+			// which way it goes
+			ctx.fillStyle = 'white';
+			ctx.translate(q.x, q.y);
+			ctx.rotate(d === 'up' ? 0 : d === 'down' ? Math.PI : q.x < W ? -Math.PI / 2 : Math.PI / 2);
+			ctx.beginPath(); ctx.moveTo(0, -34); ctx.lineTo(30, 14); ctx.lineTo(-30, 14); ctx.closePath(); ctx.fill();
+			ctx.restore();
+		}
 	}
 
 	function award(i, n) { if (i >= 0 && i < count) scores[i] += n; }
@@ -2192,15 +2220,16 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				u.uWipe.value = roomState === 'colour' ? easeInOut(between(rs, 0, 1.5)) * 1.25 : 0;
 				if (u.uKind.value > 0.5 && u.uKind.value < 1.5) {
 					const e = exits.find((q) => q.dir === name);
-					const open = roomState === 'nav' || (roomState === 'travel' && travel && travel.dir === name) ? 1 : 0;
+					const open = roomState === 'nav' || roomState === 'colour' || (roomState === 'travel' && travel && travel.dir === name) ? 1 : 0;
 					u.uOpen.value += (open - u.uOpen.value) * Math.min(1, dt * 5);
 					u.uDoorGlitch.value = e && e.to.solved ? 0 : 1;
 					u.uHot.value = vote.dir === name ? vote.hold / VOTE_HOLD : 0;
-					u.uDoorVis.value += ((here.solved ? 1 : 0) - u.uDoorVis.value) * Math.min(1, dt * 2.5);
+					u.uDoorVis.value = doorVis;
 				}
 			}
 		}
 
+		if (here) doorVis += ((here.solved && roomState !== 'solved' ? 1 : 0) - doorVis) * Math.min(1, dt * 2.5);
 		shake3 = Math.max(0, shake3 - dt * 1.6);
 		applyCam();
 	}
@@ -2258,6 +2287,24 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		ctx.fillStyle = glitch ? '#0b0b12' : fill;
 		ctx.fillRect(x - w / 2, y - w / 2, w, w);
 		if (lit > 0) { ctx.save(); ctx.globalAlpha *= lit * 0.45; ctx.fillStyle = 'white'; ctx.fillRect(x - w / 2, y - w / 2, w, w); ctx.restore(); }
+	}
+	// the back of a Pairs card: black, with the game's logo (RUBIK'S in the cube's colours, ESCAPE under it)
+	function cardBack(ctx, s) {
+		sticker2D(ctx, 0, 0, s, '#0b0b12');
+		ctx.save();
+		ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+		let size = s * 0.17;
+		ctx.font = size + 'px Bungee, Impact, sans-serif';
+		const parts = [['R', '#e8283a'], ['U', '#ff7a1a'], ['B', '#ffd21a'], ['I', '#16c060'], ['K', '#1f6bff'], ["'S", '#f4f4f0']];
+		const full = parts.map((q) => q[0]).join(''), wide = ctx.measureText(full).width;
+		if (wide > s * 0.8) { size *= s * 0.8 / wide; ctx.font = size + 'px Bungee, Impact, sans-serif'; }
+		let x = -ctx.measureText(full).width / 2;
+		for (const [ch, col] of parts) { ctx.fillStyle = col; ctx.fillText(ch, x, -s * 0.1); x += ctx.measureText(ch).width; }
+		ctx.textAlign = 'center';
+		ctx.font = (size * 0.95) + 'px Bungee, Impact, sans-serif';
+		ctx.fillStyle = '#5ff4ff';
+		ctx.fillText('ESCAPE', 0, s * 0.12);
+		ctx.restore();
 	}
 	function symbol(ctx, k, x, y, r) {
 		const col = [FACE.px, FACE.nx, '#e0a800', FACE.pz, FACE.nz, '#9b3dff'][k];
@@ -2345,11 +2392,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		if (a <= 0) return;
 		ctx.save();
 		ctx.globalAlpha = a;
-		if (roomState === 'colour') { ctx.restore(); return; }
-		if (roomState === 'nav' || (here.solved && roomState !== 'solved' && roomState !== 'out')) {
-			drawNav(ctx);
-			drawMini(ctx, W * 2 + W / 2, 470, 50);
-		} else if (here.p) drawPuzzle(ctx);
+		if (roomState === 'colour' || roomState === 'nav' || (here.solved && roomState !== 'solved' && roomState !== 'out')) drawPortals(ctx);
+		else if (here.p) drawPuzzle(ctx);
 		ctx.restore();
 	}
 
