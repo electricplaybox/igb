@@ -1873,7 +1873,11 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		unused = shuffle(TYPES.slice());
 		for (const k in rooms) Object.assign(rooms[k], { solved: !!rooms[k].core, type: null, p: null, visited: false, pane: 1, doorsRolled: false });
 		for (const c of cubies) c.glitchT = 1;
-		here = pick(Object.values(rooms).filter((r) => r.slot[2] !== 0));
+		// the first room: the centre piece of the face turned toward the camera, so the dive goes
+		// straight in through the sticker in front of us (no swinging round the cube)
+		const d = cam.room ? new THREE.Vector3(0, 0, 1) : cam.pos;
+		const face = Math.abs(d.x) > Math.abs(d.z) ? [Math.sign(d.x) || 1, 0, 0] : [0, 0, Math.sign(d.z) || 1];
+		here = rooms[slotKey(face)];
 		t = 0;
 	}
 
