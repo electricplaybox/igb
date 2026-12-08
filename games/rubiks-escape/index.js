@@ -1693,7 +1693,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				const order = [...Array(27).keys()];
 				let moved = 0;
 				while (moved < 6) { const a = Math.floor(Math.random() * 27), b = Math.floor(Math.random() * 27); if (a === b) continue; [order[a], order[b]] = [order[b], order[a]]; moved++; }
-				if (order.every((v, i) => v === i)) return this.make();
+				if (this.done({ order })) return this.make();
 				const disp = order.map((src, i) => { const q = mPos(i, 9, 3, PIC_S); return { x: q.x, y: q.y }; });
 				return { pic: makePicture(), order, sel: -1, disp };
 			},
@@ -1712,7 +1712,13 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			update(st, dt) {
 				st.order.forEach((src, i) => { const q = mPos(i, 9, 3, PIC_S), d = st.disp[src], k = Math.min(1, dt * 10); d.x += (q.x - d.x) * k; d.y += (q.y - d.y) * k; });
 			},
-			done: (st) => st.order.every((v, i) => v === i),
+			// each wall must show one whole third of the picture, its pieces in place; which third goes on
+			// which wall doesn't matter
+			done: (st) => [0, 1, 2].every((w) => {
+				const first = st.order[w * 3], sw = Math.floor((first % 9) / 3);
+				for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) if (st.order[r * 9 + w * 3 + c] !== r * 9 + sw * 3 + c) return false;
+				return true;
+			}),
 			draw(ctx, st) {
 				const s = mgeom(9, 3, PIC_S).cell;
 				st.order.forEach((src) => {
