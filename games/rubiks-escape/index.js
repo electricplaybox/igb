@@ -1767,8 +1767,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					ctx.restore();
 					if (i === st.wrong && st.wrongT > 0) { ctx.save(); ctx.globalAlpha *= st.wrongT; ctx.fillStyle = 'rgba(255,64,96,0.7)'; ctx.fillRect(x - s * 0.45, y - s * 0.45, s * 0.9, s * 0.9); ctx.restore(); }
 				});
-				const msg = st.mode === 'show' ? 'REMEMBER THIS...' : 'TAP THEM BACK';
-				for (let w = 0; w < 3; w++) label(ctx, msg, wallX(w), PB.y + 262, 28, st.mode === 'show' ? 'white' : GOLD);
 			},
 		},
 		tubes: {
