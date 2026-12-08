@@ -2195,8 +2195,9 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	// a tile: a flat square, a little gap round it, no border or shine; lit, it brightens
 	function sticker2D(ctx, x, y, s, fill, { glitch = false, seed = 0, lit = 0 } = {}) {
 		const w = s * 0.9;
-		if (glitch) glitchFill(ctx, x - w / 2, y - w / 2, w, w, seed);
-		else { ctx.fillStyle = fill; ctx.fillRect(x - w / 2, y - w / 2, w, w); }
+		// (an unlit or hidden tile is flat black: tiles never use the hypercolour)
+		ctx.fillStyle = glitch ? '#0b0b12' : fill;
+		ctx.fillRect(x - w / 2, y - w / 2, w, w);
 		if (lit > 0) { ctx.save(); ctx.globalAlpha *= lit * 0.45; ctx.fillStyle = 'white'; ctx.fillRect(x - w / 2, y - w / 2, w, w); ctx.restore(); }
 	}
 	function symbol(ctx, k, x, y, r) {
@@ -2342,7 +2343,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			if (e) {
 				ctx.clip();
 				if (e.to.solved) { ctx.fillStyle = e.to.main; ctx.globalAlpha *= 0.55; ctx.fillRect(x0, y0, S, S); }
-				else { ctx.globalAlpha *= 0.4; glitchFill(ctx, x0, y0, S, S, d.length * 3); }
+				else { ctx.fillStyle = 'rgba(11,11,18,0.6)'; ctx.fillRect(x0, y0, S, S); }
 			} else { ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fill(); }
 			ctx.restore();
 			if (e && vote.dir === e.dir) { ctx.save(); path(); ctx.strokeStyle = 'white'; ctx.lineWidth = 8 + 6 * Math.sin(rt * 14); ctx.stroke(); ctx.restore(); }
