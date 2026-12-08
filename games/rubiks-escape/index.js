@@ -582,8 +582,13 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	const RY = 0.625;    // the room's half height (each wall's camera sees exactly one opening)
 	const DEPTH = 0.3;   // how deep each wall's recess goes (the puzzle panels sit exactly over its back)
 	const WALL_T = 0.05; // half the thickness between two rooms' panes (the tunnel through a door)
-	const LIP = 0.03, CORNER = 0.08;   // the black lip round each recess, and its corners' rounding
-	const HOLE = 0.56;   // a door's size (square)
+	const LIP = 0, CORNER = 0.08;   // (no lip: the recess and its back are one wall), its corners' rounding
+	const HOLE = 0.5;    // a door's size (square)
+	// the doors behind you, up and down have no wall you can see, so their holes are cut into walls
+	// you can: up and down at the top and foot of the front wall, back at the back edge of each
+	// side wall; each a short tunnel to the next room's colour
+	const PHOLE = 0.24;
+	const PORTAL_SPOTS = { up: [['front', 0, 0.43]], down: [['front', 0, -0.43]], back: [['left', -0.72, 0], ['right', 0.72, 0]] };
 	const FACES = {
 		front: { v: [0, 0, -1], rot: [0, 0, 0], d0: 1, hw: 1, hh: RY },
 		back: { v: [0, 0, 1], rot: [0, Math.PI, 0], d0: 1, hw: 1, hh: RY },
@@ -603,48 +608,50 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	const squareHole = (s, r = 0.04) => roundRectPath(new THREE.Path(), s / 2, s / 2, r);
 	function frameGeo(hw, hh) {
 		const shape = new THREE.Shape();
-		shape.moveTo(-hw - 0.01, -hh - 0.01); shape.lineTo(hw + 0.01, -hh - 0.01); shape.lineTo(hw + 0.01, hh + 0.01); shape.lineTo(-hw - 0.01, hh + 0.01); shape.lineTo(-hw - 0.01, -hh - 0.01);
+		// (the plastic runs on past the opening, so the walls' frames close up the room's corners)
+		const o = DEPTH + WALL_T + 0.05;
+		shape.moveTo(-hw - o, -hh - o); shape.lineTo(hw + o, -hh - o); shape.lineTo(hw + o, hh + o); shape.lineTo(-hw - o, hh + o); shape.lineTo(-hw - o, -hh - o);
 		shape.holes.push(roundRectPath(new THREE.Path(), hw - LIP, hh - LIP, CORNER));
 		return new THREE.ExtrudeGeometry(shape, { depth: DEPTH, bevelEnabled: false, curveSegments: 8 });
 	}
-	function paneGeo(hw, hh, door) {
-		const shape = roundRectPath(new THREE.Shape(), hw - LIP + 0.005, hh - LIP + 0.005, CORNER);
-		if (door) shape.holes.push(squareHole(HOLE));
+	function paneGeo(hw, hh, holes) {
+		const shape = roundRectPath(new THREE.Shape(), hw + 0.004, hh + 0.004, CORNER);
+		for (const h of holes) { const p = squareHole(h.s); p.curves.forEach((c) => { for (const k of ['v0', 'v1', 'v2']) if (c[k]) { c[k].x += h.x; c[k].y += h.y; } }); shape.holes.push(p); }
 		return new THREE.ShapeGeometry(shape, 8);
 	}
-	const GEO = {
-		wallFrame: frameGeo(1, RY), flatFrame: frameGeo(1, 1),
-		wallPane: paneGeo(1, RY, false), wallPaneDoor: paneGeo(1, RY, true),
-		flatPane: paneGeo(1, 1, false), flatPaneDoor: paneGeo(1, 1, true),
-		tunnel: (() => {
-			const shape = roundRectPath(new THREE.Shape(), HOLE / 2 + 0.06, HOLE / 2 + 0.06, 0.06);
-			shape.holes.push(squareHole(HOLE));
-			return new THREE.ExtrudeGeometry(shape, { depth: 2 * WALL_T + 0.004, bevelEnabled: false, curveSegments: 6 });
-		})(),
-		cover: (() => { const s = roundRectPath(new THREE.Shape(), HOLE / 2 + 0.01, HOLE / 2 + 0.01, 0.04); return new THREE.ShapeGeometry(s, 6); })(),
-	};
-	const PLASTIC = new THREE.MeshStandardMaterial({ color: 0x0b0b10, roughness: 0.32, metalness: 0.15 });
-	// a room's panes: its colour, or the hypercolour while it's broken, and the flood of colour as it's fixed
-	const PANE_FS = `
-		uniform float uGlitch, uTime, uWipe;
-		uniform vec3 uColor, uRoomO;
-		varying vec3 vW;
-		${GLITCH_GLSL}
-		void main() {
-			vec3 lp = vW - uRoomO;
-			float field = (length(lp) - 0.9) / 0.85 + 0.06 * sin(lp.x * 7.0 + lp.y * 5.0 + lp.z * 6.0);
-			float gl = uGlitch * (1.0 - smoothstep(field - 0.04, field + 0.04, uWipe));
-			vec3 c = mix(uColor, hyper(lp * 1.4, uTime), gl);
-			c += vec3(1.6) * exp(-pow((uWipe - field) * 14.0, 2.0)) * step(0.001, uWipe) * step(uWipe, 1.2);
-			c *= 1.0 - 0.18 * smoothstep(1.0, 1.7, length(lp));   // (a little darker toward the corners)
-			gl_FragColor = vec4(c, 1.0);
+	const tunnelGeos = {};
+	function tunnelGeo(size, depth) {
+		const key = size + ':' + depth;
+		if (!tunnelGeos[key]) {
+			const shape = roundRectPath(new THREE.Shape(), size / 2 + 0.05, size / 2 + 0.05, 0.05);
+			shape.holes.push(squareHole(size));
+			tunnelGeos[key] = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 6 });
 		}
-	`;
-	const PANE_VS = 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
-	const paneMat = () => new THREE.ShaderMaterial({
-		uniforms: { uColor: { value: new THREE.Color('#ffffff') }, uGlitch: { value: 1 }, uTime: { value: 0 }, uWipe: { value: 0 }, uRoomO: { value: new THREE.Vector3() } },
-		vertexShader: PANE_VS, fragmentShader: PANE_FS, side: THREE.DoubleSide,
-	});
+		return tunnelGeos[key];
+	}
+	const coverGeo = (size) => new THREE.ShapeGeometry(roundRectPath(new THREE.Shape(), size / 2 + 0.01, size / 2 + 0.01, 0.04), 6);
+	const GEO = { wallFrame: frameGeo(1, RY), flatFrame: frameGeo(1, 1), cover: coverGeo(HOLE), pcover: coverGeo(PHOLE) };
+	const PLASTIC = new THREE.MeshStandardMaterial({ color: 0x08080b, roughness: 0.55, metalness: 0, envMapIntensity: 0.35 });
+	// a room's walls: real lit surfaces in the room's colour (the hypercolour while it's broken, and
+	// the flood of colour as it's fixed), a standard material with the colour worked out per point
+	const wallMat = () => {
+		const U = { uColor: { value: new THREE.Color('#ffffff') }, uGlitch: { value: 1 }, uTime: { value: 0 }, uWipe: { value: 0 }, uRoomO: { value: new THREE.Vector3() } };
+		const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
+		m.onBeforeCompile = (sh) => {
+			Object.assign(sh.uniforms, U);
+			sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n\tvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+			sh.fragmentShader = 'uniform float uGlitch, uTime, uWipe; uniform vec3 uColor, uRoomO; varying vec3 vWP; float wipeEdge;\n' + GLITCH_GLSL + '\n' + sh.fragmentShader
+				.replace('#include <color_fragment>', `#include <color_fragment>
+					vec3 lp = vWP - uRoomO;
+					float field = (length(lp) - 0.9) / 0.85 + 0.06 * sin(lp.x * 7.0 + lp.y * 5.0 + lp.z * 6.0);
+					float gl = uGlitch * (1.0 - smoothstep(field - 0.04, field + 0.04, uWipe));
+					diffuseColor.rgb = mix(uColor, hyper(lp * 1.4, uTime), gl);
+					wipeEdge = exp(-pow((uWipe - field) * 14.0, 2.0)) * step(0.001, uWipe) * step(uWipe, 1.2);`)
+				.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * 0.08 + vec3(1.2) * wipeEdge;');
+		};
+		m.customProgramCacheKey = () => 'rubiks-wall';
+		return { uniforms: U, wall: m, flat: m, dispose() { m.dispose(); } };
+	};
 	const roomG = new THREE.Group();
 	roomG.position.copy(ROOM_O);
 	roomG.visible = false;
@@ -653,41 +660,56 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	function buildModule(room, offset) {
 		const g = new THREE.Group();
 		g.position.copy(offset);
-		const mat = paneMat();
+		const mat = wallMat();
 		mat.uniforms.uColor.value.set(room.main);
 		mat.uniforms.uRoomO.value.copy(ROOM_O).add(offset);
-		const covers = {};
+		const covers = {};   // dir: [cover meshes]
 		const map = roomDirs(room.slot);
+		const exits = {};
+		for (const name in FACES) { const nb = neighbourOf(room.slot, map[name]); if (nb) exits[name] = nb; }
+		const addCover = (dir, m) => { (covers[dir] = covers[dir] || []).push(m); };
 		for (const name in FACES) {
-			const f = FACES[name], flat = name === 'up' || name === 'down';
-			const door = !!neighbourOf(room.slot, map[name]);
+			const f = FACES[name], flat = name === 'up' || name === 'down', fmat = flat ? mat.flat : mat.wall;
+			const holes = [];
+			if (exits[name]) holes.push({ x: 0, y: 0, s: HOLE, dir: name });
+			for (const dir in PORTAL_SPOTS) if (exits[dir]) for (const [face, x, y] of PORTAL_SPOTS[dir]) if (face === name) holes.push({ x, y, s: PHOLE, dir, portal: true });
 			const fg = new THREE.Group();
 			fg.rotation.set(...f.rot);
-			const frame = new THREE.Mesh(flat ? GEO.flatFrame : GEO.wallFrame, PLASTIC);
+			const frame = new THREE.Mesh(flat ? GEO.flatFrame : GEO.wallFrame, PLASTIC);   // (the recess sides: the cube's black seams)
 			frame.position.z = -f.d0 - DEPTH;
 			fg.add(frame);
-			const pane = new THREE.Mesh(door ? (flat ? GEO.flatPaneDoor : GEO.wallPaneDoor) : (flat ? GEO.flatPane : GEO.wallPane), mat);
+			const pane = new THREE.Mesh(paneGeo(f.hw, f.hh, holes), fmat);
 			pane.position.z = -f.d0 - DEPTH;
 			fg.add(pane);
-			if (door) {
-				const tunnel = new THREE.Mesh(GEO.tunnel, PLASTIC);
-				tunnel.position.z = -f.d0 - DEPTH - 2 * WALL_T - 0.002;
+			for (const h of holes) {
+				// the tunnel: through to the next room's pane, or (a portal) a short way to its colour
+				// (it sits wholly behind the pane, its rim hidden, so a covered door can't be seen at all)
+				const deep = h.portal ? 0.26 : 2 * WALL_T - 0.002;
+				const tunnel = new THREE.Mesh(tunnelGeo(h.s, deep), PLASTIC);
+				tunnel.position.set(h.x, h.y, -f.d0 - DEPTH - deep - 0.001);
 				fg.add(tunnel);
-				const cover = new THREE.Mesh(GEO.cover, mat);
-				cover.position.z = -f.d0 - DEPTH + 0.003;
+				if (h.portal) {
+					const to = exits[h.dir];
+					const end = new THREE.Mesh(new THREE.PlaneGeometry(h.s + 0.02, h.s + 0.02), new THREE.MeshBasicMaterial({ color: new THREE.Color(to.solved ? to.main : '#1a1a26') }));
+					end.position.set(h.x, h.y, -f.d0 - DEPTH - deep + 0.001);
+					fg.add(end);
+				}
+				const cg = (h.portal ? GEO.pcover : GEO.cover).clone();
+				const cover = new THREE.Mesh(cg, fmat);
+				cover.position.set(h.x, h.y, -f.d0 - DEPTH + 0.003);
 				fg.add(cover);
-				covers[name] = cover;
+				addCover(h.dir, cover);
 			}
 			g.add(fg);
 		}
-		const light = new THREE.PointLight(0xffffff, 2.2, 4.5, 1.2);
+		const light = new THREE.PointLight(0xffffff, 1.4, 4.5, 1.2);
 		g.add(light);
 		roomG.add(g);
 		return { g, mat, covers, room };
 	}
 	let modules = [];   // the room you're in first, then the rooms next door
 	function layoutRooms(room) {
-		for (const m of modules) { roomG.remove(m.g); m.mat.dispose(); }
+		for (const m of modules) { roomG.remove(m.g); m.mat.dispose(); m.g.traverse((o) => { if (o.geometry && !Object.values(GEO).includes(o.geometry) && !Object.values(tunnelGeos).includes(o.geometry)) o.geometry.dispose(); if (o.material && o.material.isMeshBasicMaterial) o.material.dispose(); }); }
 		modules = [buildModule(room, new THREE.Vector3())];
 		const map = roomDirs(room.slot);
 		for (const name in FACES) {
@@ -2123,9 +2145,11 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	const portals = () => {
 		const out = [];
 		for (const e of exitsOf(here)) {
-			if (e.dir === 'back') out.push({ e, x: 175, y: H / 2 }, { e, x: 3 * W - 175, y: H / 2 });
-			if (e.dir === 'up') out.push({ e, x: wallX(1), y: 150 });
-			if (e.dir === 'down') out.push({ e, x: wallX(1), y: H - 150 });
+			// (where each portal hole is seen: a face-local spot on the pane, 1 + DEPTH away)
+			for (const [face, x, y] of PORTAL_SPOTS[e.dir] || []) {
+				const w = face === 'left' ? 0 : face === 'right' ? 2 : 1, d = 1 + DEPTH;
+				out.push({ e, x: wallX(w) + (x / d) * (W / 2), y: H / 2 - (y / d) / RY * (H / 2) });
+			}
 		}
 		return out;
 	};
@@ -2157,15 +2181,10 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			const to = q.e.to, d = q.e.dir;
 			ctx.save();
 			ctx.globalAlpha *= doorVis;
-			ctx.beginPath(); ctx.arc(q.x, q.y, PORTAL_R * (0.6 + 0.4 * doorVis), 0, Math.PI * 2);
-			ctx.fillStyle = '#05050a'; ctx.fill();
-			ctx.beginPath(); ctx.arc(q.x, q.y, PORTAL_R * 0.84 * (0.6 + 0.4 * doorVis), 0, Math.PI * 2);
-			if (to.solved) { ctx.fillStyle = to.main; ctx.fill(); }
-			else { ctx.fillStyle = '#1a1a26'; ctx.fill(); }   // (a broken piece beyond: plain dark, no scrambled colours)
 			// which way it goes: up and down away from you, back toward you (it widens as it comes)
-			if (d === 'up') perspArrow(ctx, q.x, q.y, 0, 110, 96, 0.5);
-			else if (d === 'down') perspArrow(ctx, q.x, q.y, Math.PI, 110, 96, 0.5);
-			else perspArrow(ctx, q.x, q.y, q.x < W ? -Math.PI / 2 : Math.PI / 2, 110, 70, 1.6);
+			if (d === 'up') perspArrow(ctx, q.x, q.y, 0, 80, 70, 0.5);
+			else if (d === 'down') perspArrow(ctx, q.x, q.y, Math.PI, 80, 70, 0.5);
+			else perspArrow(ctx, q.x, q.y, q.x < W ? -Math.PI / 2 : Math.PI / 2, 80, 50, 1.6);
 			ctx.restore();
 		}
 		// the doors in the walls: an arrow on each, pointing on through it
@@ -2294,8 +2313,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				for (const name in m.covers) {
 					// this room's doors open as it's cleared; next door, only the door back to here
 					const open = k === 0 || name === m.back ? cv : 1;
-					m.covers[name].scale.setScalar(open);
-					m.covers[name].visible = open > 0.002;
+					for (const c of m.covers[name]) { c.scale.setScalar(open); c.visible = open > 0.002; }
 				}
 			});
 		}
@@ -2500,6 +2518,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const open = !here.solved ? 0 : solved ? easeInOut(between(rs, DOOR[0], DOOR[1])) : 1;
 		if (solved && rs >= DOOR[0] && !here.doorsRolled) { here.doorsRolled = true; show.fx('curtain', 0.7, 0.8); show.fx('rumble', 0.5, 1.4); show.fx('slide', 0.5, 0.6); }
 		// the door covers the back of its wall's alcove exactly (seen at 1 / (1 + DEPTH) of the wall)
+		// (the pane, inside its black lip, seen 1 + DEPTH away)
 		const pw = W / (1 + DEPTH), ph = H / (1 + DEPTH), py0 = (H - ph) / 2;
 		for (let w = 0; w < 3; w++) {
 			const cx = wallX(w), px0 = w * W + (W - pw) / 2;
