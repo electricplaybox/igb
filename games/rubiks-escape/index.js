@@ -2251,7 +2251,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				u.uWipe.value = roomState === 'colour' ? easeInOut(between(rs, 0, 1.5)) * 1.25 : 0;
 				if (u.uKind.value > 0.5 && u.uKind.value < 1.5) {
 					const e = exits.find((q) => q.dir === name);
-					const open = roomState === 'nav' || roomState === 'colour' || (roomState === 'travel' && travel && travel.dir === name) ? 1 : 0;
+					const open = roomState === 'nav' || (roomState === 'colour' && rs >= 1.2) || (roomState === 'travel' && travel && travel.dir === name) ? 1 : 0;
 					u.uOpen.value += (open - u.uOpen.value) * Math.min(1, dt * 5);
 					// (no scrambled colours in a door: the next piece's colour if it's fixed, plain dark if not)
 					u.uDoorGlitch.value = 0;
@@ -2262,7 +2262,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			}
 		}
 
-		if (here) doorVis += ((here.solved && roomState !== 'solved' ? 1 : 0) - doorVis) * Math.min(1, dt * 2.5);
+		// (the doors come in a beat into the colour flood, once most of the walls have turned)
+		if (here) doorVis += ((here.solved && roomState !== 'solved' && !(roomState === 'colour' && rs < 1.2) ? 1 : 0) - doorVis) * Math.min(1, dt * 2.5);
 		shake3 = Math.max(0, shake3 - dt * 1.6);
 		applyCam();
 	}
@@ -2423,7 +2424,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 
 	function drawWorld(ctx) {
 		if (phase === 'play' && here && cam.room) drawRoom(ctx);
-		if (phase === 'play' && roomState === 'colour') drawPulse(ctx);
 		if (glitchFx > 0.01) drawGlitchBars(ctx, glitchFx);
 		if (flash > 0.01) { ctx.save(); ctx.fillStyle = 'rgba(255,255,255,' + Math.min(1, flash) + ')'; ctx.fillRect(0, 0, WIDTH, H); ctx.restore(); }
 	}
