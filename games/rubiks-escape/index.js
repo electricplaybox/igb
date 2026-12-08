@@ -580,9 +580,9 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	// are, so you see straight into them through the holes, and walking through a door is a
 	// real move into the next room.
 	const RY = 0.625;    // the room's half height (each wall's camera sees exactly one opening)
-	const DEPTH = 0.3;   // how deep each wall's recess goes (the puzzle panels sit exactly over its back)
+	const DEPTH = 0;   // (no recesses: each room is a plain box in the gamebox's own proportions)
 	const WALL_T = 0.05; // half the thickness between two rooms' panes (the tunnel through a door)
-	const LIP = 0, CORNER = 0.08;   // (no lip: the recess and its back are one wall), its corners' rounding
+	const LIP = 0, CORNER = 0.002;   // (square corners)
 	const HOLE = 0.5;    // a door's size (square)
 	// the doors behind you, up and down have no wall you can see, so their holes are cut into walls
 	// you can: up and down at the top and foot of the front wall, back at the back edge of each
@@ -616,15 +616,14 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	}
 	// the cube's black seams: thin bands of plastic round every edge of a recess (where its back meets
 	// its sides, and round its rim where it meets the next wall), everything else one coloured surface
-	const SEAM = 0.018;
+	const SEAM = 0.02;   // (each side's band: a seam is two of them)
 	function seamRing(ow, oh, orr, iw, ih, ir, depth) {
 		const shape = roundRectPath(new THREE.Shape(), ow, oh, orr);
 		shape.holes.push(roundRectPath(new THREE.Path(), iw, ih, ir));
 		return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 8 });
 	}
 	const seamGeo = (hw, hh) => ({
-		back: seamRing(hw + 0.01, hh + 0.01, CORNER + 0.01, hw - SEAM, hh - SEAM, CORNER - SEAM * 0.5, 0.003),
-		side: seamRing(hw + 0.01, hh + 0.01, CORNER + 0.01, hw - 0.003, hh - 0.003, CORNER - 0.003, SEAM),
+		back: seamRing(hw + 0.01, hh + 0.01, CORNER + 0.01, hw - SEAM, hh - SEAM, CORNER * 0.5, 0.003),
 	});
 	function paneGeo(hw, hh, holes) {
 		const shape = roundRectPath(new THREE.Shape(), hw + 0.004, hh + 0.004, CORNER);
@@ -642,7 +641,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		return tunnelGeos[key];
 	}
 	const coverGeo = (size) => new THREE.ShapeGeometry(roundRectPath(new THREE.Shape(), size / 2 + 0.01, size / 2 + 0.01, 0.04), 6);
-	const GEO = { wallFrame: frameGeo(1, RY), flatFrame: frameGeo(1, 1), wallSeam: seamGeo(1, RY), flatSeam: seamGeo(1, 1), cover: coverGeo(HOLE), pcover: coverGeo(PHOLE) };
+	const GEO = { wallSeam: seamGeo(1, RY), flatSeam: seamGeo(1, 1), cover: coverGeo(HOLE), pcover: coverGeo(PHOLE) };
 	const PLASTIC = new THREE.MeshStandardMaterial({ color: 0x08080b, roughness: 0.55, metalness: 0, envMapIntensity: 0.35 });
 	// a room's walls: real lit surfaces in the room's colour (the hypercolour while it's broken, and
 	// the flood of colour as it's fixed), a standard material with the colour worked out per point
@@ -687,15 +686,10 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			for (const dir in PORTAL_SPOTS) if (exits[dir]) for (const [face, x, y] of PORTAL_SPOTS[dir]) if (face === name) holes.push({ x, y, s: PHOLE, dir, portal: true });
 			const fg = new THREE.Group();
 			fg.rotation.set(...f.rot);
-			const frame = new THREE.Mesh(flat ? GEO.flatFrame : GEO.wallFrame, fmat);   // (the recess sides: the same surface as its back)
 			const sg = flat ? GEO.flatSeam : GEO.wallSeam;
-			for (const [geo, z] of [[sg.back, -f.d0 - DEPTH], [sg.side, -f.d0 - DEPTH], [sg.side, -f.d0 - SEAM]]) {
-				const seam = new THREE.Mesh(geo, PLASTIC);
-				seam.position.z = z;
-				fg.add(seam);
-			}
-			frame.position.z = -f.d0 - DEPTH;
-			fg.add(frame);
+			const seam = new THREE.Mesh(sg.back, PLASTIC);   // (a black band round the side: the seams between sides)
+			seam.position.z = -f.d0;
+			fg.add(seam);
 			const pane = new THREE.Mesh(paneGeo(f.hw, f.hh, holes), fmat);
 			pane.position.z = -f.d0 - DEPTH;
 			fg.add(pane);
@@ -2547,7 +2541,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			ctx.beginPath(); ctx.rect(px0, py0, pw, ph); ctx.clip();
 			ctx.translate(dx, 0);
 			// the room's time along the top, and the one instruction
-			if (!here.solved) fitLabel(ctx, HINTS[here.type] || '', cx, py0 + 50, 32, '#000000', pw - 100, { outline: null, outlineWidth: 0 });
+			if (!here.solved) fitLabel(ctx, HINTS[here.type] || '', cx, py0 + 105, 32, '#000000', pw - 100, { outline: null, outlineWidth: 0 });
 			// the puzzle, this wall's part of it, scaled about the wall's middle
 			ctx.save();
 			ctx.beginPath(); ctx.rect(px0, py0 + 10, pw, ph - 10); ctx.clip();
