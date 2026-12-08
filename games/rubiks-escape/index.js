@@ -1087,12 +1087,11 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		g.fillStyle = bg; g.fillRect(0, 0, 1350, 450);
 		g.fillStyle = 'rgba(255,255,255,0.14)';
 		for (let k = -10; k < 30; k++) { g.beginPath(); g.moveTo(k * 70, 0); g.lineTo(k * 70 + 35, 0); g.lineTo(k * 70 - 415, 450); g.lineTo(k * 70 - 450, 450); g.fill(); }
-		// a sun and a horizon, so up is plain
+		// a sun, so up is plain
 		g.fillStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(1150, 95, 60, 0, Math.PI * 2); g.fill();
-		g.fillStyle = 'rgba(7,6,26,0.55)'; g.fillRect(0, 360, 1350, 90);
 		g.font = '220px Bungee, Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
 		g.lineWidth = 16; g.strokeStyle = '#07061a';
-		const word = pick(['ESCAPE', 'CUBED!', 'TWIST!']);
+		const word = pick(['ESCAPE', 'CUBED!']);
 		[...word].forEach((ch, k) => { const x = 112 + k * 225; g.strokeText(ch, x, 230); g.fillStyle = 'white'; g.fillText(ch, x, 230); });
 		return c;
 	}
@@ -2172,8 +2171,9 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 
 	/* ---------- drawing (every animation frame) ---------- */
 
-	let last;
+	let last, iconMode = false;
 	self.draw = function (ctx, time) {
+		if (iconMode) { update3D(0); post.render(wallRig.views(renderer.domElement.width, renderer.domElement.height)); return; }
 		const now = (time || performance.now()) / 1000;
 		const dt = last === undefined ? 0 : Math.min(0.05, Math.max(0, now - last));
 		last = now;
@@ -2521,6 +2521,17 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	});
 
 	self.test = {
+		// for the menu icon (tools/rubiks-escape-icon.mjs): the whole solved cube, lit, square on the front wall, nothing else drawn
+		icon() {
+			iconMode = true;
+			ensureLit();
+			post.bloom.strength = 0.18;
+			stage.$ui.hide();
+			cubeMode = 'still';
+			cubeG.rotation.set(Math.atan(1 / Math.SQRT2), -Math.PI / 4, 0, 'XYZ');
+			for (const c of cubies) { c.glitch = c.glitchT = 0; c.pulse = 0; c.pop = 0; }
+			setShot(() => { cam.room = false; cam.pos.set(0, 0, 6.4); cam.yaw = 0; cam.pitch = 0; });
+		},
 		tap(x, y) { tap({ x, y }); return self.state().scores; },
 		type(ty) { if (here && !here.solved) { here.type = ty; here.p = PUZ[ty].make(); here.limit = here.left = PUZ[ty].limit || ROOM_LIMIT; } },
 		skipTo(id) { show.go(id); },

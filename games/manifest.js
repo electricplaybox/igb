@@ -29,7 +29,7 @@
 IGB.manifest = [
 
 	{ folder: '10-Minute Games', color: '#ffcf3f', games: [
-		{ id: 'rubiks-escape', name: "Rubik's Escape", file: 'games/rubiks-escape/index.js', module: true,
+		{ id: 'rubiks-escape', name: "Rubik's Escape", icon: 'assets/icons/rubiks-escape.png', file: 'games/rubiks-escape/index.js', module: true,
 			title: { lines: [{ text: "RUBIK'S", font: 'Bungee', scale: 1.2, parts: [{ text: 'R', fill: '#e8283a', glow: '#e8283a' }, { text: 'U', fill: '#ff7a1a', glow: '#ff7a1a' }, { text: 'B', fill: '#ffd21a', glow: '#ffd21a' }, { text: 'I', fill: '#16c060', glow: '#16c060' }, { text: 'K', fill: '#1f6bff', glow: '#1f6bff' }, { text: "'S", fill: '#f4f4f0', glow: '#5ff4ff' }] }, { text: 'ESCAPE', fill: '#5ff4ff', glow: '#ff3df0', font: 'Bungee' }], font: 'Bungee' }, box: { color: '#5ff4ff', bg: '#05031a', note: 'PUZZLE' } },
 		{ id: 'grub-o-tron', name: 'Fission Chips', icon: 'assets/icons/grub-o-tron.png', module: true,
 			title: { lines: [{ text: 'FISSION', fill: '#c8ff5a', glow: '#3cff7a', font: 'Monoton' }, { text: 'CHIPS', fill: '#FC1992', glow: '#9E00FF', font: 'Rubik Wet Paint' }] }, box: { color: '#9dff3a', bg: '#200033', note: 'CO-OP' } },
