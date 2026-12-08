@@ -133,7 +133,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		theme: { accent: CYAN, accent2: MAGENTA, gold: GOLD, sky: ['#04021a', '#1b0d3a'], glow: 'rgba(95,244,255,0.3)' },
 		rivals: ['THE SPEEDCUBERS', 'CORNER CUTTERS', 'MIDDLE LAYER', 'THE TWISTERS', 'SIX SIDES', 'SCRAMBLED EGGS', 'GOD\'S NUMBER', 'THE ALGORITHMS'],
 		menu: { restart: () => restartRun(), canRestart: () => show.beat === 'play' },
-		hideHud: () => phase === 'play' && cam.room,   // (inside the cube: no score capsules, no clock)
+		hideHud: () => phase === 'play' && cam.room,   // (inside the cube: no score capsules; the game clock stays at the top)
 	});
 
 	show.sequence([
@@ -576,7 +576,10 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				c *= 0.92 + 0.08 * step(0.5, fract(d * 5.0));
 				// black where it meets the next surface, like the plastic between a cube's stickers
 				// a rounded panel set in black, like the plastic between a cube's stickers
-				float sdS = sdRound((vUv - 0.5) * uSize, uSize * 0.5 - 0.008, min(0.13, min(uSize.x, uSize.y) * 0.5 - 0.01));
+				// (round where it meets the back pane, nearly sharp at the front, where it meets the room)
+				float dIn = (max(abs(lp.x), abs(lp.z)) - 1.0) / uDepth;
+				float rad = dIn > 0.5 ? min(0.13, min(uSize.x, uSize.y) * 0.5 - 0.01) : 0.02;
+				float sdS = sdRound((vUv - 0.5) * uSize, uSize * 0.5 - 0.008, rad);
 				c = mix(c, PLASTIC, smoothstep(-0.004, 0.004, sdS));
 			} else {
 				// the back: a lit pane in a dark frame
@@ -976,13 +979,21 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		}
 		return lit;
 	}
-	const shiftRow = (g, r) => { const a = g.slice(r * 3, r * 3 + 3); g[r * 3] = a[2]; g[r * 3 + 1] = a[0]; g[r * 3 + 2] = a[1]; };
+	const shiftRow = (g, r, dir = 1) => { const a = g.slice(r * 3, r * 3 + 3); for (let k = 0; k < 3; k++) g[r * 3 + k] = a[(k - dir + 3) % 3]; };
 	const shiftCol = (g, c) => { const a = [g[c], g[3 + c], g[6 + c]]; g[c] = a[2]; g[3 + c] = a[0]; g[6 + c] = a[1]; };
-	const SHIFT_S = 540;   // the twist: one column of three on each wall
+	const SHIFT_S = 480;   // the twist: one column of three on each wall, room either side for its arrows
 	const shiftArrows = () => {
 		const out = [];
-		for (let c = 0; c < 3; c++) { const q = mPos(6 + c, 3, 3, SHIFT_S); out.push({ kind: 'col', n: c, x: q.x, y: q.y + q.cell / 2 + 46 }); }
-		for (let r = 0; r < 3; r++) { const q = mPos(r * 3 + 2, 3, 3, SHIFT_S); out.push({ kind: 'row', n: r, x: q.x + q.cell / 2 + 60, y: q.y }); }
+		// every wall: a down arrow under its column, and a left and right arrow beside each row
+		for (let c = 0; c < 3; c++) {
+			const b = mPos(6 + c, 3, 3, SHIFT_S);
+			out.push({ kind: 'col', n: c, dir: 1, x: b.x, y: b.y + b.cell / 2 + 70 });
+			for (let r = 0; r < 3; r++) {
+				const q = mPos(r * 3 + c, 3, 3, SHIFT_S);
+				out.push({ kind: 'row', n: r, dir: -1, x: q.x - q.cell / 2 - 80, y: q.y });
+				out.push({ kind: 'row', n: r, dir: 1, x: q.x + q.cell / 2 + 80, y: q.y });
+			}
+		}
 		return out;
 	};
 	const trackedPlayers = () => latest.slice(0, count).map((p, i) => (p ? { p, i } : null)).filter(Boolean);
@@ -1225,31 +1236,46 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				return { g, target, cols, hot: null, hotT: 0 };
 			},
 			tap(st, x, y, who) {
-				const a = shiftArrows().find((q) => Math.hypot(q.x - x, q.y - y) < 54);
+				const a = shiftArrows().find((q) => Math.hypot(q.x - x, q.y - y) < 50);
 				if (!a) return;
-				if (a.kind === 'row') shiftRow(st.g, a.n); else shiftCol(st.g, a.n);
+				const old = st.g.slice();
+				if (a.kind === 'row') shiftRow(st.g, a.n, a.dir); else shiftCol(st.g, a.n);
+				// the line slides along: each sticker out one way, the next in from the other
+				st.anim = { cells: a.kind === 'row' ? [a.n * 3, a.n * 3 + 1, a.n * 3 + 2] : [a.n, a.n + 3, a.n + 6], old, axis: a.kind === 'row' ? 'x' : 'y', dir: a.dir, t: 0 };
 				st.hot = a; st.hotT = 1;
 				award(who, 3);
 				show.fx('slide', 0.45, 1.3);
 			},
-			update(st, dt) { st.hotT = Math.max(0, st.hotT - dt * 3); },
-			done: (st) => st.g.every((v, i) => v === st.target[i]),
+			update(st, dt) {
+				st.hotT = Math.max(0, st.hotT - dt * 3);
+				if (st.anim && (st.anim.t += dt / 0.28) >= 1) st.anim = null;
+			},
+			done: (st) => !st.anim && st.g.every((v, i) => v === st.target[i]),
 			draw(ctx, st) {
-				mEach(3, 3, (i, x, y, s) => sticker2D(ctx, x, y, s, st.cols[st.g[i]]), SHIFT_S);
+				const A = st.anim, e = A ? easeInOut(A.t) : 1;
+				mEach(3, 3, (i, x, y, s) => {
+					if (!A || !A.cells.includes(i)) { sticker2D(ctx, x, y, s, st.cols[st.g[i]]); return; }
+					const ox = A.axis === 'x' ? A.dir * s : 0, oy = A.axis === 'y' ? s : 0;
+					ctx.save();
+					ctx.beginPath(); ctx.rect(x - s / 2, y - s / 2, s, s); ctx.clip();
+					sticker2D(ctx, x + ox * e, y + oy * e, s, st.cols[A.old[i]]);
+					sticker2D(ctx, x - ox * (1 - e), y - oy * (1 - e), s, st.cols[st.g[i]]);
+					ctx.restore();
+				}, SHIFT_S);
 				for (const a of shiftArrows()) {
-					const hot = st.hot && st.hot.kind === a.kind && st.hot.n === a.n ? st.hotT : 0;
-					art.circle(ctx, a.x, a.y, 40, { fill: hot ? 'white' : 'rgba(255,255,255,0.22)' });
+					const hot = st.hot && st.hot.kind === a.kind && st.hot.n === a.n && st.hot.dir === a.dir ? st.hotT : 0;
+					art.circle(ctx, a.x, a.y, 38, { fill: hot ? 'white' : 'rgba(255,255,255,0.25)' });
 					ctx.fillStyle = hot ? INK : 'white';
 					ctx.beginPath();
-					if (a.kind === 'row') { ctx.moveTo(a.x - 12, a.y - 18); ctx.lineTo(a.x + 18, a.y); ctx.lineTo(a.x - 12, a.y + 18); }
-					else { ctx.moveTo(a.x - 18, a.y - 12); ctx.lineTo(a.x, a.y + 18); ctx.lineTo(a.x + 18, a.y - 12); }
+					if (a.kind === 'row') { const d = a.dir; ctx.moveTo(a.x - 12 * d, a.y - 17); ctx.lineTo(a.x + 17 * d, a.y); ctx.lineTo(a.x - 12 * d, a.y + 17); }
+					else { ctx.moveTo(a.x - 17, a.y - 12); ctx.lineTo(a.x, a.y + 17); ctx.lineTo(a.x + 17, a.y - 12); }
 					ctx.fill();
 				}
 				// the pattern: each wall's column all one colour
 				for (let w = 0; w < 3; w++) {
-					const mx = wallX(w) + 250, my = PB.y - 210;
-					label(ctx, 'MATCH', mx, my - 30, 20, '#cfd6ff');
-					sticker2D(ctx, mx, my + 10, 44, st.cols[w]);
+					const mx = wallX(w) + 300, my = PB.y - 200;
+					label(ctx, 'MATCH', mx, my - 34, 20, '#000000', { outline: null, outlineWidth: 0 });
+					sticker2D(ctx, mx, my + 10, 50, st.cols[w]);
 				}
 			},
 		},
