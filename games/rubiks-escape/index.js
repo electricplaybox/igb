@@ -63,7 +63,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	const SOLVED_LEN = 2.0;       // SOLVED!, and the walls slide open like barn doors, before the zoom out
 	const DOOR = [0.35, 1.55];    // when the doors slide (seconds into SOLVED)
 	const OUT_LEN = 1.6;          // out through the sticker, turning to see the cube
-	const PULSE_LEN = 1.4;        // the piece snaps to flat colour
+	const PULSE_LEN = 1.4;
+	const COLOUR_LEN = 2.2;       // fixed: the walls flood with the piece's colours, staying in the room        // the piece snaps to flat colour
 	const IN_LEN = 0.9;          // and straight back in
 	const TRAVEL_LEN = 0.5;       // through a door
 	const VOTE_HOLD = 1.1;        // seconds in a door's zone, together, to go through
@@ -549,7 +550,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	// its back a glowing pane. Fixed, they're the piece's own colours (its stickers
 	// where it has them, its main colour elsewhere); broken, the hypercolour.
 	const ROOM_GLSL = `
-		uniform float uKind, uGlitch, uTime, uOpen, uFlash, uAspect, uDoorGlitch, uHot, uBack, uDim, uDepth, uDoorVis;
+		uniform float uKind, uGlitch, uTime, uOpen, uFlash, uAspect, uDoorGlitch, uHot, uBack, uDim, uDepth, uDoorVis, uWipe;
 		uniform vec2 uSize;   // the surface in world units
 		uniform vec3 uColor, uDoorColor, uRoomO;
 		varying vec2 vUv; varying vec3 vW; varying vec3 vN;
@@ -558,7 +559,11 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const vec3 PLASTIC = vec3(0.008, 0.008, 0.012);   // the cube's black, in every seam
 		void main() {
 			vec3 lp = vW - uRoomO;
-			vec3 base = mix(uColor, hyper(lp * 1.4, uTime), uGlitch);
+			// fixing: the colour floods out from the middle of the room, a bright edge leading it
+			float field = (length(lp) - 0.9) / 0.85 + 0.06 * sin(lp.x * 7.0 + lp.y * 5.0 + lp.z * 6.0);
+			float gl = uGlitch * (1.0 - smoothstep(field - 0.04, field + 0.04, uWipe));
+			vec3 base = mix(uColor, hyper(lp * 1.4, uTime), gl);
+			base += vec3(1.6) * exp(-pow((uWipe - field) * 14.0, 2.0)) * step(0.001, uWipe) * step(uWipe, 1.2);
 			vec2 e = min(vUv, 1.0 - vUv);
 			float edge = min(e.x * uAspect, e.y);
 			vec3 n = normalize(vN);
@@ -623,7 +628,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const f = FACES[name];
 		const U = {
 			uKind: { value: 0 }, uColor: { value: new THREE.Color('#ffffff') }, uGlitch: { value: 1 }, uTime: { value: 0 }, uDim: { value: 1 }, uDepth: { value: DEPTH },
-			uOpen: { value: 0 }, uDoorVis: { value: 0 }, uFlash: { value: 0 }, uDoorColor: { value: new THREE.Color('#ffffff') }, uDoorGlitch: { value: 1 }, uHot: { value: 0 }, uRoomO: { value: ROOM_O },
+			uOpen: { value: 0 }, uDoorVis: { value: 0 }, uWipe: { value: 0 }, uFlash: { value: 0 }, uDoorColor: { value: new THREE.Color('#ffffff') }, uDoorGlitch: { value: 1 }, uHot: { value: 0 }, uRoomO: { value: ROOM_O },
 		};
 		const mat = (back, w, h) => new THREE.ShaderMaterial({ uniforms: Object.assign({}, U, { uBack: { value: back }, uAspect: { value: w / h }, uSize: { value: new THREE.Vector2(w, h) } }), vertexShader: ROOM_VS, fragmentShader: ROOM_GLSL });
 		const g = new THREE.Group();
@@ -1857,6 +1862,17 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		banner = { title: 'REBOOTED!', sub: 'TOO SLOW: A FRESH PUZZLE', t: 0, warn: true };
 	}
 
+	// staying in the room: the piece is fixed, and its colours sweep across every wall
+	function colourPiece(room) {
+		room.cubie.glitchT = 0;
+		room.cubie.glitch = 0;
+		flash = Math.max(flash, 0.3);
+		shake3 = 0.5;
+		show.fx('whooshLong', 0.6, 0.8);
+		show.fx('bossHit', 0.6);
+		show.fx('fanfare', 0.5);
+	}
+
 	function pulsePiece(room) {
 		const c = room.cubie, P = slotPos(room.slot);
 		c.glitchT = 0;
@@ -1875,11 +1891,12 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	function tickRoom(dt) {
 		rs += dt;
 		// the clock holds while a piece is celebrated
-		if (roomState === 'solved' || roomState === 'out' || roomState === 'pulse' || roomState === 'in') {
+		if (roomState === 'solved' || roomState === 'colour' || roomState === 'out' || roomState === 'pulse' || roomState === 'in') {
 			if (heldLeft === null) heldLeft = show.timeLeft();
 			show.setTimeLeft(heldLeft);
 		} else heldLeft = null;
-		if (here) here.pane += ((here.solved ? 0 : 1) - here.pane) * Math.min(1, dt * 2.5);
+		// (the walls stay scrambled until the colour floods in)
+		if (here) here.pane = here.solved && roomState !== 'solved' && roomState !== 'colour' ? 0 : 1;
 		switch (roomState) {
 			case 'arrive':
 				if (rs >= arriveLen - 0.05) toState(here.solved ? 'nav' : 'puzzle');
@@ -1893,7 +1910,13 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				break;
 			}
 			case 'solved':
-				if (rs >= SOLVED_LEN) { toState('out'); setShot(outShot(here)); show.fx('whooshLong', 0.6); }
+				if (rs >= SOLVED_LEN) { toState('colour'); colourPiece(here); }
+				break;
+			case 'colour':
+				if (rs >= COLOUR_LEN) {
+					if (solvedCount() >= ROOMS) { escaped = true; finishedAt = heldLeft !== null ? heldLeft : show.timeLeft(); show.go('finale'); return; }
+					toState('nav');
+				}
 				break;
 			case 'out':
 				if (rs >= OUT_LEN) { toState('pulse'); pulsePiece(here); }
@@ -2066,6 +2089,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				u.uFlash.value = 0;
 				// broken: every wall flows with the hypercolour; fixed, it settles into the piece's colours
 				u.uGlitch.value = here.pane;
+				u.uWipe.value = roomState === 'colour' ? easeInOut(between(rs, 0, 1.5)) * 1.25 : 0;
 				if (u.uKind.value > 0.5 && u.uKind.value < 1.5) {
 					const e = exits.find((q) => q.dir === name);
 					const open = roomState === 'nav' || (roomState === 'travel' && travel && travel.dir === name) ? 1 : 0;
@@ -2201,7 +2225,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 
 	function drawWorld(ctx) {
 		if (phase === 'play' && here && cam.room) drawRoom(ctx);
-		if (phase === 'play' && roomState === 'pulse') drawPulse(ctx);
+		if (phase === 'play' && roomState === 'colour') drawPulse(ctx);
 		if (glitchFx > 0.01) drawGlitchBars(ctx, glitchFx);
 		if (flash > 0.01) { ctx.save(); ctx.fillStyle = 'rgba(255,255,255,' + Math.min(1, flash) + ')'; ctx.fillRect(0, 0, WIDTH, H); ctx.restore(); }
 	}
@@ -2219,6 +2243,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		if (a <= 0) return;
 		ctx.save();
 		ctx.globalAlpha = a;
+		if (roomState === 'colour') { ctx.restore(); return; }
 		if (roomState === 'nav' || (here.solved && roomState !== 'solved' && roomState !== 'out')) {
 			drawNav(ctx);
 			drawMini(ctx, W * 2 + W / 2, 470, 50);
@@ -2330,10 +2355,10 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 
 	function drawPulse(ctx) {
 		const n = solvedCount();
-		show.onWalls(ctx, function (c, w) {
-			if (w !== 1) return;
-			show.slam(c, 'PIECE FIXED!', W / 2, 230, 96, rs - 0.2, { font: TITLE_FONT, exact: true, fill: here.main });
-			show.slam(c, n + ' OF ' + ROOMS, W / 2, 330, 60, rs - 0.6, { font: TITLE_FONT, exact: true, fill: 'white' });
+		const a = 1 - between(rs, COLOUR_LEN - 0.4, COLOUR_LEN);
+		show.onWalls(ctx, function (c) {
+			show.slam(c, 'PIECE FIXED!', W / 2, 420, 110, rs - 0.5, { font: TITLE_FONT, exact: true, fill: 'white', alpha: a });
+			show.slam(c, n + ' OF ' + ROOMS, W / 2, 540, 64, rs - 0.9, { font: TITLE_FONT, exact: true, fill: 'white', alpha: a });
 		});
 	}
 
