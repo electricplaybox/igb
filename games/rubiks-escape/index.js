@@ -548,6 +548,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	// where it has them, its main colour elsewhere); broken, the hypercolour.
 	const ROOM_GLSL = `
 		uniform float uKind, uGlitch, uTime, uOpen, uFlash, uAspect, uDoorGlitch, uHot, uBack, uDim, uDepth;
+		uniform vec2 uSize;   // the surface in world units
 		uniform vec3 uColor, uDoorColor, uRoomO;
 		varying vec2 vUv; varying vec3 vW; varying vec3 vN;
 		${GLITCH_GLSL}
@@ -567,13 +568,15 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				c = base * shade * (0.3 + 0.7 * d) * uDim;
 				c *= 0.92 + 0.08 * step(0.5, fract(d * 5.0));
 				// black where it meets the next surface, like the plastic between a cube's stickers
-				c = mix(PLASTIC, c, smoothstep(0.035, 0.045, edge));
+				// a rounded panel set in black, like the plastic between a cube's stickers
+				float sdS = sdRound((vUv - 0.5) * uSize, uSize * 0.5 - 0.025, 0.07);
+				c = mix(c, PLASTIC, smoothstep(-0.004, 0.004, sdS));
 			} else {
 				// the back: a lit pane in a dark frame
 				vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
 				c = base * (1.05 - 0.3 * length(p)) * uDim;
 				// a sticker: a rounded pane set in black plastic
-				float sd = sdRound(p, vec2(uAspect * 0.5 - 0.05, 0.45), 0.09);
+				float sd = sdRound(p, vec2(uAspect * 0.5 - 0.05, 0.45), 0.13);
 				c = mix(c, PLASTIC, smoothstep(-0.004, 0.004, sd));
 				if (uKind > 1.5) {
 					// the core: sealed, humming
@@ -618,21 +621,21 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			uKind: { value: 0 }, uColor: { value: new THREE.Color('#ffffff') }, uGlitch: { value: 1 }, uTime: { value: 0 }, uDim: { value: 1 }, uDepth: { value: DEPTH },
 			uOpen: { value: 0 }, uFlash: { value: 0 }, uDoorColor: { value: new THREE.Color('#ffffff') }, uDoorGlitch: { value: 1 }, uHot: { value: 0 }, uRoomO: { value: ROOM_O },
 		};
-		const mat = (back, aspect) => new THREE.ShaderMaterial({ uniforms: Object.assign({}, U, { uBack: { value: back }, uAspect: { value: aspect } }), vertexShader: ROOM_VS, fragmentShader: ROOM_GLSL });
+		const mat = (back, w, h) => new THREE.ShaderMaterial({ uniforms: Object.assign({}, U, { uBack: { value: back }, uAspect: { value: w / h }, uSize: { value: new THREE.Vector2(w, h) } }), vertexShader: ROOM_VS, fragmentShader: ROOM_GLSL });
 		const g = new THREE.Group();
 		if (f.flat) {
 			// the ceiling and floor (seen only on the way through a hatch)
-			f.mat = mat(1, 1);
+			f.mat = mat(1, 2, 2);
 			const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), f.mat);
 			m.position.set(0, f.v[1] * RY, 0);
 			m.rotation.set(...f.flat);
 			g.add(m);
 		} else {
-			f.mat = mat(1, 2 / (RY * 2));
+			f.mat = mat(1, 2, RY * 2);
 			const back = new THREE.Mesh(new THREE.PlaneGeometry(2, RY * 2), f.mat);
 			back.position.set(0, 0, -(1 + DEPTH));
 			g.add(back);
-			const side = mat(0, DEPTH / (RY * 2)), lid = mat(0, 2 / DEPTH);
+			const side = mat(0, DEPTH, RY * 2), lid = mat(0, 2, DEPTH);
 			const zc = -(1 + DEPTH / 2);
 			const l = new THREE.Mesh(new THREE.PlaneGeometry(DEPTH, RY * 2), side); l.position.set(-1, 0, zc); l.rotation.y = Math.PI / 2; g.add(l);
 			const r = new THREE.Mesh(new THREE.PlaneGeometry(DEPTH, RY * 2), side); r.position.set(1, 0, zc); r.rotation.y = -Math.PI / 2; g.add(r);
@@ -2359,18 +2362,20 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		}
 		return { ok: best.near, i: best.i };
 	}
-	function tap(at) {
+	// desk: a real mouse click on the walls always counts (the simulated players may be anywhere);
+	// a touch from the box (or the simulator's own touch) only counts from someone within reach
+	function tap(at, desk) {
 		if (!at || at.x < 0 || at.x > 3 * W) return;
 		if (show.paused) return;
 		if (phase !== 'play' || roomState !== 'puzzle' || !here || here.solved) return;
 		const r = reachable(at.x);
-		if (!r.ok) return;
+		if (!r.ok && !desk) return;
 		const P = PUZ[here.type];
 		const w = clamp(Math.floor(at.x / W), 0, 2), cx = wallX(w);
 		const x = cx + (at.x - cx) / FILL, y = PB.y + (at.y - PB.y) / FILL;
 		if (P.tap) P.tap(here.p, clamp(x, w * W + 1, (w + 1) * W - 1), y, r.i);
 	}
-	stage.$el.on('pointerdown.rubiks-escape', (e) => tap(IGB.toWorld(e)));
+	stage.$el.on('pointerdown.rubiks-escape', (e) => tap(IGB.toWorld(e), e.isTrusted && e.pointerType === 'mouse'));
 
 	/* ---------- debug ---------- */
 
@@ -2397,6 +2402,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	});
 
 	self.test = {
+		tap(x, y, desk = true) { tap({ x, y }, desk); return self.state().scores; },
 		type(ty) { if (here && !here.solved) { here.type = ty; here.p = PUZ[ty].make(); here.limit = here.left = PUZ[ty].limit || ROOM_LIMIT; } },
 		skipTo(id) { show.go(id); },
 		jump(id) { show.go(id); },
