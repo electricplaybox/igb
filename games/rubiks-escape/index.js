@@ -428,6 +428,20 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	}
 	let cubeYaw = 0.4, cubeSpin = 0.25, spinBoost = 0, cubeMode = 'spin';
 
+	// the minimap: while you're inside, a little live view of the real cube in the corner of the
+	// right wall (fixed pieces in their colours, broken ones scrambled), the piece you're in
+	// outlined; the outline is on its own layer, seen only by the minimap's camera
+	const MINI = { x: 3 * W - 185 - 262, y: H - 115 - 262, s: 250 };
+	const miniCam = new THREE.PerspectiveCamera(28, 1, 0.1, 200);
+	miniCam.position.set(7.2, 6.2, 9.6);
+	miniCam.lookAt(0, 0, 0);
+	miniCam.layers.enable(1);
+	scene.add(miniCam);
+	const miniMark = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.12, 1.12, 1.12)), new THREE.LineBasicMaterial({ color: new THREE.Color(3, 3, 3) }));
+	miniMark.layers.set(1);
+	miniMark.visible = false;
+	cubeG.add(miniMark);
+
 	/* the cube's turns */
 
 	const AX = ['x', 'y', 'z'];
@@ -2286,6 +2300,14 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		glitchFx = Math.max(0, glitchFx - step * 1.2);
 		if (escaped) show.setTimeLeft(finishedAt);   // (the clock stops when you escape)
 		const views = wallRig.views(renderer.domElement.width, renderer.domElement.height);
+		const mini = phase === 'play' && cam.room && here;
+		miniMark.visible = !!mini;
+		if (mini) {
+			miniMark.position.set(here.slot[0], here.slot[1], here.slot[2]);
+			miniMark.material.color.setScalar(2 + Math.sin(rt * 6));
+			const k = renderer.domElement.width / WIDTH, a = roomState === 'travel' ? 0 : 1;
+			if (a) views.push({ camera: miniCam, x: Math.round(MINI.x * k), y: Math.round((H - MINI.y - MINI.s) * k), width: Math.round(MINI.s * k), height: Math.round(MINI.s * k) });
+		}
 		post.render(views);
 		show.frame(ctx, dt, drawWorld);
 		stepAuto();
