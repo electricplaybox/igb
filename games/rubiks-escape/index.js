@@ -1763,7 +1763,11 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					const lit = st.mode === 'show' ? st.pat.has(i) : st.found.has(i);
 					ctx.save();
 					if (!lit) ctx.globalAlpha *= 0.35;
-					sticker2D(ctx, x, y, s, col, { glitch: !lit, seed: i * 1.7 });
+					// the pattern to remember: bright and glowing
+					const show = lit && st.mode === 'show';
+					if (show) { ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 50; }
+					sticker2D(ctx, x, y, s, show ? '#ffffff' : col, { glitch: !lit, seed: i * 1.7 });
+					if (show) { ctx.shadowBlur = 0; ctx.globalAlpha *= 0.35 + 0.15 * Math.sin(rt * 10); ctx.fillStyle = col; ctx.fillRect(x - s * 0.45, y - s * 0.45, s * 0.9, s * 0.9); }
 					ctx.restore();
 					if (i === st.wrong && st.wrongT > 0) { ctx.save(); ctx.globalAlpha *= st.wrongT; ctx.fillStyle = 'rgba(255,64,96,0.7)'; ctx.fillRect(x - s * 0.45, y - s * 0.45, s * 0.9, s * 0.9); ctx.restore(); }
 				});
