@@ -1120,7 +1120,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		},
 		echo: {
 			name: 'ECHO', caption: 'WATCH THE STICKERS LIGHT UP ROUND THE ROOM, THEN TAP THEM BACK IN ORDER',
-			make() { return { round: 0, seq: this.seq(4), mode: 'show', t: -0.9, shown: 0, idx: 0, lit: new Array(6).fill(0) }; },
+			make() { return { round: 0, seq: this.seq(5), mode: 'show', t: -0.9, shown: 0, idx: 0, lit: new Array(6).fill(0) }; },
 			seq(n) { const s = []; while (s.length < n) { const k = Math.floor(Math.random() * 6); if (k !== s[s.length - 1]) s.push(k); } return s; },
 			beep(k) { show.fx('climb', 0.55, [1, 1.12, 1.26, 1.33, 1.5, 1.68][k]); },
 			update(st, dt) {
@@ -1141,7 +1141,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					if (++st.idx >= st.seq.length) {
 						st.round++;
 						show.fx('correct', 0.6);
-						if (st.round < 2) { st.seq = this.seq(5); st.mode = 'show'; st.t = -1.1; st.shown = 0; }
+						if (st.round < 1) { st.seq = this.seq(5); st.mode = 'show'; st.t = -1.1; st.shown = 0; }
 						else st.mode = 'done';
 					}
 				} else {
@@ -1149,11 +1149,10 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					st.mode = 'show'; st.t = -1.3; st.shown = 0;
 				}
 			},
-			done: (st) => st.round >= 2,
+			done: (st) => st.round >= 1,
 			draw(ctx, st) {
 				const msg = st.mode === 'show' ? 'WATCH...' : st.mode === 'input' ? 'YOUR TURN  ' + st.idx + ' / ' + st.seq.length : 'DONE!';
 				for (let w = 0; w < 3; w++) {
-					label(ctx, 'ROUND ' + Math.min(2, st.round + 1) + ' OF 2', wallX(w), PB.y - 272, 30, '#cfd6ff');
 					label(ctx, msg, wallX(w), PB.y + 272, 36, st.mode === 'input' ? GOLD : 'white');
 				}
 				mEach(3, 2, (i, x, y, s) => {
@@ -1542,11 +1541,11 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					st.found[w] = true;
 					award(who, 10);
 					show.fx('correct', 0.6);
-					if (st.found.every(Boolean) && ++st.round < 2) Object.assign(st, this.deal(st.round));
+					if (st.found.every(Boolean)) st.round = 1;
 				} else { st.wrong = c; st.wrongT = 1; show.fx('wrong', 0.35); }
 			},
 			update(st, dt) { st.wrongT = Math.max(0, st.wrongT - dt * 2.5); },
-			done: (st) => st.round >= 2,
+			done: (st) => st.round >= 1,
 			draw(ctx, st) {
 				mEach(15, 5, (c, x, y, s) => {
 					const w = Math.floor((c % 15) / 5), i = Math.floor(c / 15) * 5 + (c % 5);
@@ -1554,7 +1553,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					sticker2D(ctx, x, y, s, odd ? st.alt[w] : st.base[i], { lit: odd && st.found[w] ? 1 : 0 });
 					if (c === st.wrong && st.wrongT > 0) { ctx.save(); ctx.globalAlpha *= st.wrongT; ctx.fillStyle = 'rgba(255,64,96,0.7)'; ctx.fillRect(x - s * 0.45, y - s * 0.45, s * 0.9, s * 0.9); ctx.restore(); }
 				}, 450);
-				for (let w = 0; w < 3; w++) label(ctx, st.found[w] ? 'FOUND!' : 'ROUND ' + (st.round + 1) + ' OF 2', wallX(w), PB.y + 262, 28, st.found[w] ? GOLD : '#cfd6ff');
+				for (let w = 0; w < 3; w++) if (st.found[w]) label(ctx, 'FOUND!', wallX(w), PB.y + 262, 28, GOLD);
 			},
 		},
 		path: {
@@ -1713,7 +1712,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		},
 		snapshot: {
 			name: 'SNAPSHOT', caption: 'A PATTERN FLASHES ROUND THE ROOM. REMEMBER IT, THEN TAP IT BACK. THREE MISSES AND IT FLASHES AGAIN',
-			make() { return Object.assign({ round: 0 }, this.deal(8)); },
+			make() { return Object.assign({ round: 0 }, this.deal(10)); },
 			deal(n) { return { pat: new Set(shuffle([...Array(48).keys()]).slice(0, n)), found: new Set(), mode: 'show', t: -0.4, strikes: 0, wrong: -1, wrongT: 0 }; },
 			update(st, dt) {
 				st.t += dt;
@@ -1728,14 +1727,14 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					st.found.add(c);
 					award(who, 4);
 					show.fx('pop', 0.55, 1 + st.found.size * 0.05);
-					if (st.found.size === st.pat.size) { show.fx('correct', 0.6); if (++st.round < 2) Object.assign(st, this.deal(11)); }
+					if (st.found.size === st.pat.size) { show.fx('correct', 0.6); st.round = 1; }
 				} else {
 					st.wrong = c; st.wrongT = 1;
 					show.fx('wrong', 0.4);
 					if (++st.strikes >= 3) { st.mode = 'show'; st.t = 0; st.strikes = 0; st.found = new Set(); }
 				}
 			},
-			done: (st) => st.round >= 2,
+			done: (st) => st.round >= 1,
 			draw(ctx, st, col) {
 				mEach(12, 4, (i, x, y, s) => {
 					const lit = st.mode === 'show' ? st.pat.has(i) : st.found.has(i);
