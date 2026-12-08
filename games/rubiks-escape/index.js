@@ -674,7 +674,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	}
 	const neighbourOf = (s, w) => {
 		const n = s.map((v, k) => v + w[k]);
-		return n.some((v) => Math.abs(v) > 1) || n.every((v) => v === 0) ? null : rooms[slotKey(n)];
+		return n.some((v) => Math.abs(v) > 1) ? null : rooms[slotKey(n)];   // (the core is a room too)
 	};
 	const slotPos = (s) => new THREE.Vector3(s[0], s[1], s[2]);
 	const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -683,7 +683,12 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		rooms = {};
 		for (const c of cubies) {
 			const s = [0, 1, 2].map((k) => Math.round(c.g.position.getComponent(k)));
-			if (s.every((v) => v === 0)) continue;   // (the core: no room)
+			// the core, in the very middle: a room you can walk into from any face's centre piece and
+			// out to any of them; nothing to fix (it has no stickers), so it's a way through
+			if (s.every((v) => v === 0)) {
+				rooms[slotKey(s)] = { slot: s, cubie: c, colors: {}, main: '#2a2840', core: true, solved: true, type: null, p: null, left: ROOM_LIMIT, limit: ROOM_LIMIT, pane: 0, visited: false };
+				continue;
+			}
 			const colors = {};
 			for (const st of c.stickers) {
 				const n = st.n.clone().applyQuaternion(c.g.quaternion);
@@ -1863,7 +1868,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		escaped = false;
 		finishedAt = 0;
 		unused = shuffle(TYPES.slice());
-		for (const k in rooms) Object.assign(rooms[k], { solved: false, type: null, p: null, visited: false, pane: 1, doorsRolled: false });
+		for (const k in rooms) Object.assign(rooms[k], { solved: !!rooms[k].core, type: null, p: null, visited: false, pane: 1, doorsRolled: false });
 		for (const c of cubies) c.glitchT = 1;
 		here = pick(Object.values(rooms).filter((r) => r.slot[2] !== 0));
 		t = 0;
@@ -1921,7 +1926,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		}
 	}
 
-	const solvedCount = () => Object.values(rooms).filter((r) => r.solved).length;
+	const solvedCount = () => Object.values(rooms).filter((r) => r.solved && !r.core).length;
 
 	function solveRoom() {
 		here.solved = true;
@@ -2088,6 +2093,19 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		if (!dir || !goThrough(dir)) show.fx('wrong', 0.25);
 	}
 	let doorVis = 0;   // (how far the doors have appeared: they come in as the room's colour floods in)
+	// an arrow seen in perspective: from its tail to its tip it narrows (tip < 1: pointing away,
+	// into the wall, ceiling or floor) or widens (tip > 1: coming toward you); angle 0 points up
+	function perspArrow(ctx, x, y, angle, len, w, tip) {
+		const s = (t) => 1 + (tip - 1) * t, L = len / 2, y1 = L - len * 0.55, sw = w * 0.22, hw = w * 0.5;
+		const t1 = 0.55;
+		const pts = [[-sw * s(0), L], [-sw * s(t1), y1], [-hw * s(t1), y1], [0, -L], [hw * s(t1), y1], [sw * s(t1), y1], [sw * s(0), L]];
+		ctx.save();
+		ctx.translate(x, y); ctx.rotate(angle);
+		ctx.beginPath(); pts.forEach(([px, py], k) => (k ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.closePath();
+		ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.save(); ctx.translate(0, 6); ctx.fill(); ctx.restore();
+		ctx.fillStyle = '#ffffff'; ctx.fill();
+		ctx.restore();
+	}
 	function drawPortals(ctx) {
 		if (doorVis <= 0.01) return;
 		for (const q of portals()) {
@@ -2099,11 +2117,19 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			ctx.beginPath(); ctx.arc(q.x, q.y, PORTAL_R * 0.84 * (0.6 + 0.4 * doorVis), 0, Math.PI * 2);
 			if (to.solved) { ctx.fillStyle = to.main; ctx.fill(); }
 			else { ctx.fillStyle = '#1a1a26'; ctx.fill(); }   // (a broken piece beyond: plain dark, no scrambled colours)
-			// which way it goes
-			ctx.fillStyle = 'white';
-			ctx.translate(q.x, q.y);
-			ctx.rotate(d === 'up' ? 0 : d === 'down' ? Math.PI : q.x < W ? -Math.PI / 2 : Math.PI / 2);
-			ctx.beginPath(); ctx.moveTo(0, -34); ctx.lineTo(30, 14); ctx.lineTo(-30, 14); ctx.closePath(); ctx.fill();
+			// which way it goes: up and down away from you, back toward you (it widens as it comes)
+			if (d === 'up') perspArrow(ctx, q.x, q.y, 0, 110, 96, 0.5);
+			else if (d === 'down') perspArrow(ctx, q.x, q.y, Math.PI, 110, 96, 0.5);
+			else perspArrow(ctx, q.x, q.y, q.x < W ? -Math.PI / 2 : Math.PI / 2, 110, 70, 1.6);
+			ctx.restore();
+		}
+		// the doors in the walls: an arrow on each, pointing on through it
+		for (const e of exitsOf(here)) {
+			const w = e.dir === 'left' ? 0 : e.dir === 'right' ? 2 : e.dir === 'front' ? 1 : -1;
+			if (w < 0) continue;
+			ctx.save();
+			ctx.globalAlpha *= doorVis;
+			perspArrow(ctx, wallX(w), H / 2 + 20, 0, 170, 140, 0.45);
 			ctx.restore();
 		}
 	}
@@ -2604,6 +2630,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	});
 
 	self.test = {
+		enter(key, from = 'sticker') { if (rooms[key]) enterRoom(rooms[key], from); },
+		door(dir) { return goThrough(dir); },
 		// for the menu icon (tools/rubiks-escape-icon.mjs): the whole solved cube, lit, square on the front wall, nothing else drawn
 		icon() {
 			iconMode = true;
