@@ -2371,7 +2371,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		latest = players;
 	};
 
-	// taps: on any wall, but only from someone standing within reach of that spot.
+	// taps: on any wall. Every touch counts (the puzzles are all within reach by design; gating
+	// on tracking dropped real touches); the nearest player gets the points.
 	// Along a wall: left wall pz, front px, right 1 - pz; out from it: px, 1 - pz, 1 - px
 	function reachable(x) {
 		const w = clamp(Math.floor(x / W), 0, 2), u = (x - w * W) / W, who = trackedPlayers();
@@ -2383,20 +2384,17 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		}
 		return { ok: best.near, i: best.i };
 	}
-	// desk: a real mouse click on the walls always counts (the simulated players may be anywhere);
-	// a touch from the box (or the simulator's own touch) only counts from someone within reach
-	function tap(at, desk) {
+	function tap(at) {
 		if (!at || at.x < 0 || at.x > 3 * W) return;
 		if (show.paused) return;
 		if (phase !== 'play' || roomState !== 'puzzle' || !here || here.solved) return;
 		const r = reachable(at.x);
-		if (!r.ok && !desk) return;
 		const P = PUZ[here.type];
 		const w = clamp(Math.floor(at.x / W), 0, 2), cx = wallX(w);
 		const x = cx + (at.x - cx) / FILL, y = PB.y + (at.y - PB.y) / FILL;
 		if (P.tap) P.tap(here.p, clamp(x, w * W + 1, (w + 1) * W - 1), y, r.i);
 	}
-	stage.$el.on('pointerdown.rubiks-escape', (e) => tap(IGB.toWorld(e), e.isTrusted && e.pointerType === 'mouse'));
+	stage.$el.on('pointerdown.rubiks-escape', (e) => tap(IGB.toWorld(e)));
 
 	/* ---------- debug ---------- */
 
@@ -2423,7 +2421,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	});
 
 	self.test = {
-		tap(x, y, desk = true) { tap({ x, y }, desk); return self.state().scores; },
+		tap(x, y) { tap({ x, y }); return self.state().scores; },
 		type(ty) { if (here && !here.solved) { here.type = ty; here.p = PUZ[ty].make(); here.limit = here.left = PUZ[ty].limit || ROOM_LIMIT; } },
 		skipTo(id) { show.go(id); },
 		jump(id) { show.go(id); },
