@@ -1372,11 +1372,12 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 						path.push(n);
 					}
 				} while (path.length < FG + 2);
-				return { path, prog: 0, mode: 'show', t: -0.6, cells: {}, fail: 0 };
+				return { path, prog: 0, mode: 'show', t: -0.6, cells: {}, fail: 0, vis: new Array(FG * FG).fill(false), was: new Array(FG * FG).fill(false), flip: new Array(FG * FG).fill(0) };
 			},
 			update(st, dt) {
 				st.t += dt;
 				st.fail = Math.max(0, st.fail - dt * 2);
+				for (let i = 0; i < st.flip.length; i++) st.flip[i] = Math.max(0, st.flip[i] - dt / 0.45);
 				if (st.mode === 'show') { if (st.t > st.path.length * 0.42 + 1.2) { st.mode = 'walk'; st.prog = 0; } return; }
 				for (const q of trackedPlayers()) {
 					const was = st.cells[q.i] === undefined ? -2 : st.cells[q.i];
@@ -1394,23 +1395,34 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			done: (st) => st.prog >= st.path.length,
 			draw(ctx, st, col) {
 				const shown = st.mode === 'show' ? Math.max(0, Math.min(st.path.length, Math.floor(st.t / 0.42) + 1)) : 0;
-				// the floor in perspective from each wall, as in Floor Flip: black tiles, the path lighting up
+				// the floor in perspective from each wall, as in Floor Flip: black tiles, flipping over to
+				// light up as the path is shown and walked (and back again when it's hidden)
 				const half = (1 - 2 * FIN) / FG / 2 - 0.006;
+				const lit = [], newest = [];
+				for (let i = 0; i < FG * FG; i++) {
+					const k = st.path.indexOf(i);
+					lit[i] = (k >= 0 && k < shown) || (k >= 0 && k < st.prog);
+					newest[i] = lit[i] && (st.mode === 'show' ? k === shown - 1 : k === st.prog - 1);
+					if (lit[i] !== st.vis[i]) { st.was[i] = st.vis[i]; st.vis[i] = lit[i]; st.flip[i] = 1; }
+				}
+				const order = [...Array(FG * FG).keys()].sort((m, n) => (st.flip[m] > 0) - (st.flip[n] > 0));
 				for (let w = 0; w < 3; w++) {
 					const P3 = floorPersp(w);
 					P3.platform(ctx, col);
-					for (let i = 0; i < FG * FG; i++) {
+					for (const i of order) {
 						const c = floorCentre(i), ca = along(c, w), cb = away(c, w);
-						const k = st.path.indexOf(i);
-						const lit = (k >= 0 && k < shown) || (k >= 0 && k < st.prog);
-						const newest = lit && (st.mode === 'show' ? k === shown - 1 : k === st.prog - 1);
-						const pts = [P3.at(ca - half, cb - half), P3.at(ca + half, cb - half), P3.at(ca + half, cb + half), P3.at(ca - half, cb + half)];
+						const f = 1 - st.flip[i], th = Math.PI * f;
+						const face = f < 0.5 ? st.was[i] : lit[i];
+						const db = half * Math.cos(th), hf = st.flip[i] > 0 ? 2 * half * Math.sin(th) : 0;
+						const pts = [P3.at(ca - half, cb - db, hf), P3.at(ca + half, cb - db, hf), P3.at(ca + half, cb + db, 0), P3.at(ca - half, cb + db, 0)];
+						const shade = 0.55 + 0.45 * Math.abs(Math.cos(th));
 						ctx.save();
 						ctx.beginPath(); pts.forEach((p, j) => (j ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath();
-						if (lit) { ctx.fillStyle = newest ? 'white' : col; ctx.shadowColor = col; ctx.shadowBlur = newest ? 30 : 18; }
+						if (face) { ctx.fillStyle = newest[i] && f >= 0.5 ? '#ffffff' : col; ctx.shadowColor = col; ctx.shadowBlur = 18; }
 						else ctx.fillStyle = st.fail > 0 ? 'rgba(255,64,96,' + (0.15 + 0.5 * st.fail) + ')' : '#08080d';
 						ctx.fill();
 						ctx.shadowBlur = 0;
+						if (shade < 1) { ctx.fillStyle = 'rgba(0,0,0,' + (1 - shade) + ')'; ctx.fill(); }
 						ctx.restore();
 					}
 					P3.players(ctx);
