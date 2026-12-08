@@ -33,7 +33,7 @@
  * the rooms, the puzzles in 2D over the front wall.
  */
 import * as THREE from '../../lib/three/three.module.min.js';
-import { createWallComposer, createWallRig, environmentFromShader, canvasTexture } from '../../lib/three/walls.js';
+import { createWallComposer, createWallRig, environmentFromShader, canvasTexture, toScreen } from '../../lib/three/walls.js';
 
 IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 
@@ -649,7 +649,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	// the flood of colour as it's fixed), a standard material with the colour worked out per point
 	const wallMat = () => {
 		const U = { uColor: { value: new THREE.Color('#ffffff') }, uGlitch: { value: 1 }, uTime: { value: 0 }, uWipe: { value: 0 }, uRoomO: { value: new THREE.Vector3() } };
-		const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
+		const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0, side: THREE.FrontSide });   // (from outside, the near walls fall away)
 		m.onBeforeCompile = (sh) => {
 			Object.assign(sh.uniforms, U);
 			sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n\tvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -722,7 +722,29 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		return { g, mat, covers, room };
 	}
 	let modules = [];   // the room you're in first, then the rooms next door
+	// every other room, very faint (seen once the camera draws back out of a cleared room)
+	const ghostG = new THREE.Group();
+	roomG.add(ghostG);
+	const GHOST_BOX = new THREE.BoxGeometry(2 * ROOM_S, 2 * RY, 2 * ROOM_S), GHOST_EDGES = new THREE.EdgesGeometry(GHOST_BOX);
+	function layoutGhosts(room) {
+		ghostG.children.slice().forEach((o) => { ghostG.remove(o); o.material.dispose(); });
+		const map = roomDirs(room.slot);
+		for (const key in rooms) {
+			const r = rooms[key];
+			if (r === room) continue;
+			const d = [0, 1, 2].map((i) => r.slot[i] - room.slot[i]);
+			const off = new THREE.Vector3();
+			for (const name in FACES) { const k = dot3(map[name], d); if (k > 0) off.addScaledVector(V(FACES[name].v), k * pitchOf(name)); }
+			const col = new THREE.Color(r.solved && !r.core ? r.main : '#9a98b8');
+			const fill = new THREE.Mesh(GHOST_BOX, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0, depthWrite: false }));
+			const edge = new THREE.LineSegments(GHOST_EDGES, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0, depthWrite: false }));
+			fill.position.copy(off); edge.position.copy(off);
+			fill.userData.ghost = 0.03; edge.userData.ghost = 0.16;
+			ghostG.add(fill, edge);
+		}
+	}
 	function layoutRooms(room) {
+		layoutGhosts(room);
 		for (const m of modules) { roomG.remove(m.g); m.mat.dispose(); m.g.traverse((o) => { if (o.geometry && !Object.values(GEO).includes(o.geometry) && !Object.values(GEO.wallSeam).concat(Object.values(GEO.flatSeam)).includes(o.geometry) && !Object.values(tunnelGeos).includes(o.geometry)) o.geometry.dispose(); if (o.material && o.material.isMeshBasicMaterial) o.material.dispose(); }); }
 		modules = [buildModule(room, new THREE.Vector3())];
 		const map = roomDirs(room.slot);
@@ -978,11 +1000,23 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			cam.pitch = lerp(p0, l.pitch, k);
 		};
 	}
+	// once a room is cleared, the camera draws back out behind and above it, to see the whole room
+	// and all its doors (the near walls cut away), the other rooms faint round it
+	let zoomT = 0, zoomK = 0;
+	const ZOOM_POS = new THREE.Vector3(0, 1.3, 2.75), ZOOM_AIM = new THREE.Vector3(0, -0.12, 0);
+	const ZOOM_LOOK = look(ZOOM_POS, ZOOM_AIM);
+	const _zp = new THREE.Vector3();
 	function applyCam() {
 		rig.position.copy(cam.pos);
+		let pitch = cam.pitch, yaw = cam.yaw;
+		if (cam.room && zoomK > 0) {
+			rig.position.lerp(ZOOM_POS, zoomK);
+			pitch = lerp(cam.pitch, ZOOM_LOOK.pitch, zoomK);
+			yaw = angLerp(cam.yaw, ZOOM_LOOK.yaw, zoomK);
+		}
 		if (cam.room) rig.position.add(ROOM_O);
 		const sh = shake3 * 0.012;
-		rig.rotation.set(cam.pitch + (sh ? rand(-sh, sh) : 0), cam.yaw + (sh ? rand(-sh, sh) : 0), sh ? rand(-sh, sh) * 0.5 : 0, 'YXZ');
+		rig.rotation.set(pitch + (sh ? rand(-sh, sh) : 0), yaw + (sh ? rand(-sh, sh) : 0), sh ? rand(-sh, sh) * 0.5 : 0, 'YXZ');
 		roomG.visible = cam.room;
 	}
 
@@ -2168,6 +2202,13 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		return out;
 	};
 	function navTap(at) {
+		if (zoomK > 0.5) {
+			// drawn back out: the door nearest the tap
+			let best = null;
+			for (const q of zoomDoors()) { const d = Math.hypot(at.x - q.x, at.y - q.y); if (d < 190 && (!best || d < best.d)) best = { d, q }; }
+			if (!best || !goThrough(best.q.e.dir)) show.fx('wrong', 0.25);
+			return;
+		}
 		const p = portals().find((q) => Math.hypot(at.x - q.x, at.y - q.y) < PORTAL_R + 30);
 		if (p) { goThrough(p.e.dir); return; }
 		const w = clamp(Math.floor(at.x / W), 0, 2);
@@ -2189,8 +2230,34 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		ctx.fillStyle = '#ffffff'; ctx.fill();
 		ctx.restore();
 	}
+	// (drawn back out: where each of this room's doors is seen, on whichever wall shows it)
+	function zoomDoors() {
+		const out = [], c0 = _zp.copy(ROOM_O);
+		const centre = (() => { for (let i = 0; i < 3; i++) { const q = toScreen(c0, wallRig.cameras[i], i * W, 0, W, H); if (q && q.inside) return q; } return null; })();
+		for (const e of exitsOf(here)) {
+			const f = FACES[e.dir], p = _zp.set(f.v[0] * f.d0, f.v[1] * f.d0, f.v[2] * f.d0).add(ROOM_O);
+			for (let i = 0; i < 3; i++) {
+				const q = toScreen(p, wallRig.cameras[i], i * W, 0, W, H);
+				if (q && q.inside) { out.push({ e, x: q.x, y: q.y, cx: centre ? centre.x : q.x, cy: centre ? centre.y : q.y }); break; }
+			}
+		}
+		return out;
+	}
 	function drawPortals(ctx) {
 		if (doorVis <= 0.01) return;
+		if (zoomK > 0.05) {
+			for (const q of zoomDoors()) {
+				const dx = q.x - q.cx, dy = q.y - q.cy;
+				const ang = Math.hypot(dx, dy) < 30 ? (q.e.dir === 'back' ? Math.PI : 0) : Math.atan2(dx, -dy);
+				ctx.save();
+				ctx.globalAlpha *= doorVis * zoomK;
+				perspArrow(ctx, q.x, q.y, ang, 90, 76, 0.6);
+				ctx.restore();
+			}
+			if (zoomK > 0.95) return;
+		}
+		ctx.save();
+		ctx.globalAlpha *= 1 - zoomK;
 		for (const q of portals()) {
 			const to = q.e.to, d = q.e.dir;
 			ctx.save();
@@ -2210,6 +2277,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			perspArrow(ctx, wallX(w), H / 2 + 20, 0, 170, 140, 0.45);
 			ctx.restore();
 		}
+		ctx.restore();
 	}
 
 	function award(i, n) { if (i >= 0 && i < count) scores[i] += n; }
@@ -2334,6 +2402,12 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 
 		// (the doors come in a beat into the colour flood, once most of the walls have turned)
 		if (here) doorVis += ((here.solved && roomState !== 'solved' && !(roomState === 'colour' && rs < 1.2) ? 1 : 0) - doorVis) * Math.min(1, dt * 2.5);
+		const zoomOn = !!(here && here.solved && roomState === 'nav' && phase === 'play');
+		zoomT = clamp(zoomT + (zoomOn ? dt / 1.6 : -dt / 0.7), 0, 1);
+		zoomK = easeInOut(zoomT);
+		modules.forEach((m, k) => { if (k > 0) m.g.visible = zoomK < 0.35; });
+		ghostG.visible = zoomK > 0.01;
+		for (const o of ghostG.children) o.material.opacity = o.userData.ghost * zoomK;
 		shake3 = Math.max(0, shake3 - dt * 1.6);
 		applyCam();
 	}
@@ -2352,7 +2426,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		glitchFx = Math.max(0, glitchFx - step * 1.2);
 		if (escaped) show.setTimeLeft(finishedAt);   // (the clock stops when you escape)
 		const views = wallRig.views(renderer.domElement.width, renderer.domElement.height);
-		miniG.visible = !!(phase === 'play' && cam.room && here && roomState !== 'travel');
+		miniG.visible = !!(phase === 'play' && cam.room && here && roomState !== 'travel' && zoomK < 0.05);
 		if (miniG.visible) {
 			miniMark.position.set(here.slot[0], here.slot[1], here.slot[2]);
 			miniMark.material.color.set(here.core ? '#ffffff' : here.main);
