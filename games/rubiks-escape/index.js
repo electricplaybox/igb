@@ -617,14 +617,15 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	}
 	// the cube's black seams: thin bands of plastic round every edge of a recess (where its back meets
 	// its sides, and round its rim where it meets the next wall), everything else one coloured surface
-	const SEAM = 0.02;   // (each side's band: a seam is two of them)
+	const SEAM = 0.045;   // (each side's band: a seam is two of them)
+	const PANEL_R = 0.14;   // the rounding of each coloured panel's corners, inside its seams
 	function seamRing(ow, oh, orr, iw, ih, ir, depth) {
 		const shape = roundRectPath(new THREE.Shape(), ow, oh, orr);
 		shape.holes.push(roundRectPath(new THREE.Path(), iw, ih, ir));
 		return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 8 });
 	}
 	const seamGeo = (hw, hh) => ({
-		back: seamRing(hw + 0.01, hh + 0.01, CORNER + 0.01, hw - SEAM, hh - SEAM, CORNER * 0.5, 0.003),
+		back: seamRing(hw + 0.01, hh + 0.01, CORNER + 0.01, hw - SEAM, hh - SEAM, PANEL_R, 0.003),
 	});
 	function paneGeo(hw, hh, holes) {
 		const shape = roundRectPath(new THREE.Shape(), hw + 0.004, hh + 0.004, CORNER);
