@@ -1018,31 +1018,38 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const at = (a, b, h = 0) => { const z = Z(b); return { x: cx + (a - 0.5) * WN / z, y: HY + (HN - h * 600) / z }; };
 		return {
 			at,
-			platform(ctx, col) {
-				const m = 0.04, c = [at(-m, -m), at(1 + m, -m), at(1 + m, 1 + m), at(-m, 1 + m)];
-				const d = [at(-m, 1 + m), at(1 + m, 1 + m), at(1 + m, 1 + m, -0.08), at(-m, 1 + m, -0.08)];
-				ctx.save();
-				// the platform's front edge (its thickness), then its top
-				ctx.beginPath(); d.forEach((p, k) => (k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath();
-				ctx.fillStyle = '#15132e'; ctx.fill();
-				ctx.beginPath(); c.forEach((p, k) => (k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath();
-				const g = ctx.createLinearGradient(0, c[0].y, 0, c[3].y);
-				g.addColorStop(0, '#1d1a3c'); g.addColorStop(1, '#2a2650');
-				ctx.fillStyle = g; ctx.fill();
-				ctx.restore();
-				const t = at(0.5, -m);
-				label(ctx, 'THIS WALL', t.x, t.y - 16, 18, '#9aa3c8', { outlineWidth: 4 });
+			// (no platform: the tiles float on the wall; just which side is the wall)
+			platform(ctx) {
+				const t = at(0.5, -0.04);
+				label(ctx, 'THIS WALL', t.x, t.y - 16, 18, '#000000', { outline: null, outlineWidth: 0 });
 			},
+			// each player a little cube standing on the floor, in their colour
 			players(ctx) {
-				for (const q of trackedPlayers()) {
-					const a = clamp(along(q.p, w), 0, 1), b = clamp(away(q.p, w), 0, 1), z = Z(b);
-					const g = at(a, b), h = at(a, b, 0.09);
-					art.ellipse(ctx, g.x, g.y, 26 / z, 9 / z, { fill: 'rgba(0,0,0,0.5)' });
-					ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(g.x, g.y); ctx.lineTo(h.x, h.y); ctx.stroke(); ctx.restore();
-					art.circle(ctx, h.x, h.y, 22 / z, { fill: PLAYER_COLORS[q.i % PLAYER_COLORS.length] });
-				}
+				const list = trackedPlayers().map((q) => ({ q, a: clamp(along(q.p, w), 0, 1), b: clamp(away(q.p, w), 0, 1) })).sort((m, n) => m.b - n.b);
+				for (const { q, a, b } of list) drawCube(ctx, at, a, b, PLAYER_COLORS[q.i % PLAYER_COLORS.length]);
 			},
 		};
+	}
+	// a little cube on the floor at (a, b) of a perspective view: its far side, the side facing
+	// the middle, the near face and the top, each a shade of its colour
+	function drawCube(ctx, at, a, b, col) {
+		const e = 0.045, h = 0.12;
+		const A = [a - e, b - e], B = [a + e, b - e], C = [a + e, b + e], D = [a - e, b + e];
+		const P = (c, up) => at(c[0], c[1], up ? h : 0);
+		const face = (pts, dark) => {
+			ctx.beginPath(); pts.forEach((p, k) => (k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath();
+			ctx.fillStyle = col; ctx.fill();
+			if (dark) { ctx.fillStyle = 'rgba(0,0,0,' + dark + ')'; ctx.fill(); }
+		};
+		ctx.save();
+		// its shadow
+		const s0 = at(a - e * 1.3, b - e * 1.3), s1 = at(a + e * 1.3, b + e * 1.3);
+		ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse((s0.x + s1.x) / 2, (s0.y + s1.y) / 2 + 4, Math.abs(s1.x - s0.x) / 2, Math.abs(s1.y - s0.y) / 2 + 4, 0, 0, Math.PI * 2); ctx.fill();
+		if (a < 0.5) face([P(B), P(C), P(C, 1), P(B, 1)], 0.38);
+		else face([P(A), P(D), P(D, 1), P(A, 1)], 0.38);
+		face([P(D), P(C), P(C, 1), P(D, 1)], 0.2);
+		face([P(A, 1), P(B, 1), P(C, 1), P(D, 1)], 0);
+		ctx.restore();
 	}
 	// picture cross: a 5 x 5 grid on each wall, its numbers to the left and above
 	const pcGeom = (w) => ({ cell: 66, x0: wallX(w) - 2.5 * 66 + 50, y0: PB.y - 2.5 * 66 + 60 });
@@ -2158,7 +2165,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	function planPlayers(ctx, x0, y0, S, w = 1) {
 		for (const q of trackedPlayers()) {
 			const x = x0 + clamp(along(q.p, w), 0, 1) * S, y = y0 + clamp(away(q.p, w), 0, 1) * S;
-			art.circle(ctx, x, y, 17, { fill: PLAYER_COLORS[q.i % PLAYER_COLORS.length], stroke: 'white', lineWidth: 4 });
+			ctx.fillStyle = PLAYER_COLORS[q.i % PLAYER_COLORS.length]; ctx.fillRect(x - 15, y - 15, 30, 30);
 		}
 	}
 
@@ -2241,8 +2248,16 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			ctx.beginPath(); ctx.rect(px0, py0, pw, ph); ctx.clip();
 			ctx.translate(dx, 0);
 			// the room's time along the top, and the one instruction
-			ctx.fillStyle = warn ? (Math.sin(rt * 12) > 0 ? '#ff4060' : 'white') : col; ctx.fillRect(px0, py0, pw * k, 8);
-			if (!here.solved) fitLabel(ctx, HINTS[here.type] || '', cx, py0 + 54, 32, '#000000', pw - 100, { outline: null, outlineWidth: 0 });
+			// the room's time: a little digital clock in the top corner
+			{
+				const tx = px0 + pw - 40, ty = py0 + 50, digits = fmt(here.left);
+				ctx.save();
+				ctx.font = '46px "Share Tech Mono", monospace'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+				ctx.fillStyle = 'rgba(0,0,0,0.13)'; ctx.fillText(digits.replace(/\d/g, '8'), tx, ty);   // (the unlit segments)
+				ctx.fillStyle = warn ? (Math.sin(rt * 12) > 0 ? '#ff2040' : '#000000') : '#000000'; ctx.fillText(digits, tx, ty);
+				ctx.restore();
+			}
+			if (!here.solved) fitLabel(ctx, HINTS[here.type] || '', cx, py0 + 50, 32, '#000000', pw - 360, { outline: null, outlineWidth: 0 });
 			// the puzzle, this wall's part of it, scaled about the wall's middle
 			ctx.save();
 			ctx.beginPath(); ctx.rect(px0, py0 + 10, pw, ph - 10); ctx.clip();
