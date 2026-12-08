@@ -708,13 +708,12 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			const u = FACES[name].mat.uniforms, w = map[name];
 			u.uOpen.value = 0;
 			u.uDoorVis.value = room.solved ? 1 : 0;
+			// fixed, every wall of the room is the piece's one colour
+			u.uColor.value.set(room.main);
+			u.uDim.value = 1;
 			if (dot3(room.slot, w) > 0) {
 				u.uKind.value = 0;
-				u.uColor.value.set(room.colors[dirKey(w)]);
-				u.uDim.value = 1;
 			} else {
-				u.uColor.value.set(room.main);
-				u.uDim.value = 0.6;
 				const nb = neighbourOf(room.slot, w);
 				u.uKind.value = nb ? 1 : 2;   // (2: the sealed core)
 				if (nb) u.uDoorColor.value.set(nb.main);
@@ -1884,7 +1883,14 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			banner = null;
 			show.fx('roundStart', 0.6);
 		}
-		if (s === 'nav') { banner = null; show.fx('reveal', 0.5); }
+		if (s === 'nav') {
+			banner = null;
+			show.fx('reveal', 0.5);
+			// (where everyone already stands doesn't count: a player only votes for a door once
+			// they've walked into its zone after the doors appear)
+			vote = { dir: null, hold: 0, start: {} };
+			for (const q of trackedPlayers()) vote.start[q.i] = zoneOf(q.p);
+		}
 	}
 
 	const solvedCount = () => Object.values(rooms).filter((r) => r.solved).length;
@@ -1978,7 +1984,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				if (rs >= IN_LEN) enterRoom(here, 'sticker');
 				break;
 			case 'nav':
-				stepVote(dt);
+				// (doors open with a tap: navTap; walking into a zone does nothing)
 				break;
 			case 'travel':
 				if (rs >= TRAVEL_LEN) {
@@ -2007,7 +2013,13 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	function stepVote(dt) {
 		const exits = exitsOf(here), who = trackedPlayers();
 		const tally = {};
-		for (const q of who) { const z = zoneOf(q.p); if (z) tally[z] = (tally[z] || 0) + 1; }
+		const start = vote.start || {};
+		for (const q of who) {
+			const z = zoneOf(q.p);
+			if (z !== start[q.i]) start[q.i] = undefined;   // (moved: from now on, where they stand counts)
+			if (z && start[q.i] === undefined) tally[z] = (tally[z] || 0) + 1;
+		}
+		vote.start = start;
 		const need = Math.max(1, Math.ceil(who.length / 2));
 		let best = null;
 		for (const e of exits) { const n = tally[zoneFor(e.dir)] || 0; if (n >= need && (!best || n > best.n)) best = { e, n }; }
@@ -2354,7 +2366,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const exits = exitsOf(here);
 		const has = (d) => exits.find((e) => e.dir === d);
 		label(ctx, 'PICK A DOOR', wallX(1), 168, 60, CYAN, { font: TITLE_FONT, weight: 400 });
-		fitLabel(ctx, 'TAP A DOOR ON THE MAP OR A SIDE WALL, OR STAND IN ITS ZONE TOGETHER', wallX(1), 222, 28, 'white', W - 260);
+		fitLabel(ctx, 'TAP A DOOR ON THE MAP, OR TAP A SIDE WALL', wallX(1), 222, 28, 'white', W - 260);
 		const { S, x0, y0 } = navMap();
 		panel(ctx, x0 - 40, y0 - 50, S + 80, S + 80, CYAN);
 		floorPlan(ctx, x0, y0, S);
@@ -2383,7 +2395,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			const h = HATCH[d], hx = x0 + h.x * S, hy = y0 + (1 - h.z) * S;
 			zone(d, () => { ctx.beginPath(); ctx.arc(hx, hy, HATCH.r * S, 0, Math.PI * 2); }, hx, hy, d === 'up' ? '⇧ UP' : '⇩ DOWN');
 		}
-		planPlayers(ctx, x0, y0, S);
 		if (vote.dir) {
 			const k = clamp(vote.hold / VOTE_HOLD, 0, 1);
 			ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(x0, y0 + S + 18, S, 12);
@@ -2394,7 +2405,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			const e = has(d), cx = w * W + W / 2;
 			if (e) {
 				label(ctx, d === 'left' ? '◀ GO LEFT' : 'GO RIGHT ▶', cx, 230, 64, 'white', { font: TITLE_FONT, weight: 400 });
-				label(ctx, 'TAP THIS WALL, OR STAND BY IT', cx, 300, 30, '#cfd6ff');
+				label(ctx, 'TAP THIS WALL', cx, 300, 30, '#cfd6ff');
 				label(ctx, e.to.solved ? 'THAT PIECE IS FIXED' : 'THAT PIECE IS BROKEN', cx, 820, 34, e.to.solved ? 'white' : MAGENTA);
 			}
 		};
