@@ -66,7 +66,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	const PULSE_LEN = 1.4;
 	const COLOUR_LEN = 2.2;       // fixed: the walls flood with the piece's colours, staying in the room        // the piece snaps to flat colour
 	const IN_LEN = 0.9;          // and straight back in
-	const TRAVEL_LEN = 0.5;       // through a door
+	const TRAVEL_LEN = 0.9;       // through a door
 	const VOTE_HOLD = 1.1;        // seconds in a door's zone, together, to go through
 
 	/* ---------- little helpers ---------- */
@@ -570,119 +570,134 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		bitMesh.instanceColor.needsUpdate = true;
 	}
 
-	/* the rooms: the inside of a piece */
+	/* the rooms: the inside of a piece, in real 3D */
 
-	// Every wall of a room is a deep, lit alcove (the opening fills that wall's view
-	// exactly, so the alcove recedes into the wall in perspective): its sides shaded,
-	// its back a glowing pane. Fixed, they're the piece's own colours (its stickers
-	// where it has them, its main colour elsewhere); broken, the hypercolour.
-	const ROOM_GLSL = `
-		uniform float uKind, uGlitch, uTime, uOpen, uFlash, uAspect, uDoorGlitch, uHot, uBack, uDim, uDepth, uDoorVis, uWipe;
-		uniform vec2 uSize;   // the surface in world units
-		uniform vec3 uColor, uDoorColor, uRoomO;
-		varying vec2 vUv; varying vec3 vW; varying vec3 vN;
+	// A room is a module of real geometry: each of its six walls is a recess in black plastic
+	// (rounded, lit by a light in the room's middle), its back a pane in the piece's colour
+	// (the hypercolour while it's broken). A wall with a neighbour beyond it has a square hole
+	// through its pane (a short tunnel to the next room's pane, back to back), closed by a
+	// cover until the room is cleared. The rooms next door are built too, where they really
+	// are, so you see straight into them through the holes, and walking through a door is a
+	// real move into the next room.
+	const RY = 0.625;    // the room's half height (each wall's camera sees exactly one opening)
+	const DEPTH = 0.3;   // how deep each wall's recess goes (the puzzle panels sit exactly over its back)
+	const WALL_T = 0.05; // half the thickness between two rooms' panes (the tunnel through a door)
+	const LIP = 0.03, CORNER = 0.08;   // the black lip round each recess, and its corners' rounding
+	const HOLE = 0.56;   // a door's size (square)
+	const FACES = {
+		front: { v: [0, 0, -1], rot: [0, 0, 0], d0: 1, hw: 1, hh: RY },
+		back: { v: [0, 0, 1], rot: [0, Math.PI, 0], d0: 1, hw: 1, hh: RY },
+		left: { v: [-1, 0, 0], rot: [0, Math.PI / 2, 0], d0: 1, hw: 1, hh: RY },
+		right: { v: [1, 0, 0], rot: [0, -Math.PI / 2, 0], d0: 1, hw: 1, hh: RY },
+		up: { v: [0, 1, 0], rot: [Math.PI / 2, 0, 0], d0: RY, hw: 1, hh: 1 },
+		down: { v: [0, -1, 0], rot: [-Math.PI / 2, 0, 0], d0: RY, hw: 1, hh: 1 },
+	};
+	// how far apart two rooms' middles are, through a face
+	const pitchOf = (name) => 2 * (FACES[name].d0 + DEPTH + WALL_T);
+	const roundRectPath = (p, hw, hh, r) => {
+		p.moveTo(-hw + r, -hh); p.lineTo(hw - r, -hh); p.quadraticCurveTo(hw, -hh, hw, -hh + r);
+		p.lineTo(hw, hh - r); p.quadraticCurveTo(hw, hh, hw - r, hh); p.lineTo(-hw + r, hh);
+		p.quadraticCurveTo(-hw, hh, -hw, hh - r); p.lineTo(-hw, -hh + r); p.quadraticCurveTo(-hw, -hh, -hw + r, -hh);
+		return p;
+	};
+	const squareHole = (s, r = 0.04) => roundRectPath(new THREE.Path(), s / 2, s / 2, r);
+	function frameGeo(hw, hh) {
+		const shape = new THREE.Shape();
+		shape.moveTo(-hw - 0.01, -hh - 0.01); shape.lineTo(hw + 0.01, -hh - 0.01); shape.lineTo(hw + 0.01, hh + 0.01); shape.lineTo(-hw - 0.01, hh + 0.01); shape.lineTo(-hw - 0.01, -hh - 0.01);
+		shape.holes.push(roundRectPath(new THREE.Path(), hw - LIP, hh - LIP, CORNER));
+		return new THREE.ExtrudeGeometry(shape, { depth: DEPTH, bevelEnabled: false, curveSegments: 8 });
+	}
+	function paneGeo(hw, hh, door) {
+		const shape = roundRectPath(new THREE.Shape(), hw - LIP + 0.005, hh - LIP + 0.005, CORNER);
+		if (door) shape.holes.push(squareHole(HOLE));
+		return new THREE.ShapeGeometry(shape, 8);
+	}
+	const GEO = {
+		wallFrame: frameGeo(1, RY), flatFrame: frameGeo(1, 1),
+		wallPane: paneGeo(1, RY, false), wallPaneDoor: paneGeo(1, RY, true),
+		flatPane: paneGeo(1, 1, false), flatPaneDoor: paneGeo(1, 1, true),
+		tunnel: (() => {
+			const shape = roundRectPath(new THREE.Shape(), HOLE / 2 + 0.06, HOLE / 2 + 0.06, 0.06);
+			shape.holes.push(squareHole(HOLE));
+			return new THREE.ExtrudeGeometry(shape, { depth: 2 * WALL_T + 0.004, bevelEnabled: false, curveSegments: 6 });
+		})(),
+		cover: (() => { const s = roundRectPath(new THREE.Shape(), HOLE / 2 + 0.01, HOLE / 2 + 0.01, 0.04); return new THREE.ShapeGeometry(s, 6); })(),
+	};
+	const PLASTIC = new THREE.MeshStandardMaterial({ color: 0x0b0b10, roughness: 0.32, metalness: 0.15 });
+	// a room's panes: its colour, or the hypercolour while it's broken, and the flood of colour as it's fixed
+	const PANE_FS = `
+		uniform float uGlitch, uTime, uWipe;
+		uniform vec3 uColor, uRoomO;
+		varying vec3 vW;
 		${GLITCH_GLSL}
-		float sdRound(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
-		const vec3 PLASTIC = vec3(0.008, 0.008, 0.012);   // the cube's black, in every seam
 		void main() {
 			vec3 lp = vW - uRoomO;
-			// fixing: the colour floods out from the middle of the room, a bright edge leading it
 			float field = (length(lp) - 0.9) / 0.85 + 0.06 * sin(lp.x * 7.0 + lp.y * 5.0 + lp.z * 6.0);
 			float gl = uGlitch * (1.0 - smoothstep(field - 0.04, field + 0.04, uWipe));
-			vec3 base = mix(uColor, hyper(lp * 1.4, uTime), gl);
-			base += vec3(1.6) * exp(-pow((uWipe - field) * 14.0, 2.0)) * step(0.001, uWipe) * step(uWipe, 1.2);
-			vec2 e = min(vUv, 1.0 - vUv);
-			float edge = min(e.x * uAspect, e.y);
-			vec3 n = normalize(vN);
-			float shade = 0.5 + 0.35 * max(0.0, dot(n, normalize(vec3(0.3, -0.9, 0.4)) * -1.0)) + 0.2 * max(0.0, dot(n, normalize(vec3(-0.5, -0.2, 0.6))));
-			vec3 c;
-			if (uBack < 0.5) {
-				// a side of the alcove, brighter toward the glowing back
-				float d = clamp((max(abs(lp.x), abs(lp.z)) - 1.0) / uDepth, 0.0, 1.0);
-				c = base * shade * (0.3 + 0.7 * d) * uDim;
-				c *= 0.92 + 0.08 * step(0.5, fract(d * 5.0));
-				// black where it meets the next surface, like the plastic between a cube's stickers
-				// a rounded panel set in black, like the plastic between a cube's stickers
-				// (round where it meets the back pane, nearly sharp at the front, where it meets the room)
-				float dIn = (max(abs(lp.x), abs(lp.z)) - 1.0) / uDepth;
-				float rad = dIn > 0.5 ? min(0.13, min(uSize.x, uSize.y) * 0.5 - 0.01) : 0.02;
-				float sdS = sdRound((vUv - 0.5) * uSize, uSize * 0.5 - 0.008, rad);
-				c = mix(c, PLASTIC, smoothstep(-0.004, 0.004, sdS));
-			} else {
-				// the back: a lit pane in a dark frame
-				vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
-				c = base * (1.05 - 0.3 * length(p)) * uDim;
-				// a sticker: a rounded pane set in black plastic
-				float sd = sdRound(p, vec2(uAspect * 0.5 - 0.014, 0.486), 0.1);
-				c = mix(c, PLASTIC, smoothstep(-0.004, 0.004, sd));
-				if (uKind > 1.5) {
-					// the core: sealed, humming
-					float r = length(p);
-					c *= 0.35;
-					c += vec3(0.5, 0.08, 0.45) * smoothstep(0.02, 0.0, abs(fract(r * 6.0 - uTime * 0.3) - 0.5) - 0.46) * smoothstep(0.42, 0.1, r) * 0.6;
-					c += vec3(0.6, 0.1, 0.5) * smoothstep(0.08, 0.0, r) * (0.6 + 0.4 * sin(uTime * 3.0));
-				} else if (uKind > 0.5) {
-					// a door: an iris, opening onto the next piece (hidden, just the pane, until the room is cleared)
-					vec3 plain = c;
-					float r = length(p), R = 0.3;
-					vec3 doorCol = mix(uDoorColor, hyper(lp * 1.4 + 3.0, uTime), uDoorGlitch);
-					float blades = fract(atan(p.y, p.x) / 6.2831853 * 6.0 + r * 1.6);
-					float hole = smoothstep(uOpen * R * 0.94 + 0.004, uOpen * R * 0.94 - 0.004, r);
-					vec3 iris = vec3(0.03, 0.035, 0.05) + vec3(0.05) * step(0.94, blades);
-					vec3 inner = doorCol * (0.75 + 0.35 * sin(r * 40.0 - uTime * 6.0)) * (1.0 + uHot * 1.8);
-					c = mix(c, mix(iris, inner, hole), step(r, R));
-					c += mix(vec3(0.16, 0.18, 0.26), doorCol * 2.4, uOpen) * smoothstep(0.014, 0.0, abs(r - R));
-					c = mix(plain, c, uDoorVis);
-				}
-			}
-			c += vec3(uFlash);
+			vec3 c = mix(uColor, hyper(lp * 1.4, uTime), gl);
+			c += vec3(1.6) * exp(-pow((uWipe - field) * 14.0, 2.0)) * step(0.001, uWipe) * step(uWipe, 1.2);
+			c *= 1.0 - 0.18 * smoothstep(1.0, 1.7, length(lp));   // (a little darker toward the corners)
 			gl_FragColor = vec4(c, 1.0);
 		}
 	`;
-	const ROOM_VS = 'varying vec2 vUv; varying vec3 vW; varying vec3 vN; void main() { vUv = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
-	const RY = 0.625;   // the room's half height (each wall's camera sees exactly one opening)
-	const DEPTH = 0.3;  // how deep the alcoves go (shallow: the puzzle panels sit exactly over their backs)
-	const FACES = {
-		front: { v: [0, 0, -1], rot: [0, 0, 0] },
-		back: { v: [0, 0, 1], rot: [0, Math.PI, 0] },
-		left: { v: [-1, 0, 0], rot: [0, Math.PI / 2, 0] },
-		right: { v: [1, 0, 0], rot: [0, -Math.PI / 2, 0] },
-		up: { v: [0, 1, 0], flat: [Math.PI / 2, 0, 0] },
-		down: { v: [0, -1, 0], flat: [-Math.PI / 2, 0, 0] },
-	};
+	const PANE_VS = 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
+	const paneMat = () => new THREE.ShaderMaterial({
+		uniforms: { uColor: { value: new THREE.Color('#ffffff') }, uGlitch: { value: 1 }, uTime: { value: 0 }, uWipe: { value: 0 }, uRoomO: { value: new THREE.Vector3() } },
+		vertexShader: PANE_VS, fragmentShader: PANE_FS, side: THREE.DoubleSide,
+	});
 	const roomG = new THREE.Group();
 	roomG.position.copy(ROOM_O);
 	roomG.visible = false;
 	scene.add(roomG);
-	for (const name in FACES) {
-		const f = FACES[name];
-		const U = {
-			uKind: { value: 0 }, uColor: { value: new THREE.Color('#ffffff') }, uGlitch: { value: 1 }, uTime: { value: 0 }, uDim: { value: 1 }, uDepth: { value: DEPTH },
-			uOpen: { value: 0 }, uDoorVis: { value: 0 }, uWipe: { value: 0 }, uFlash: { value: 0 }, uDoorColor: { value: new THREE.Color('#ffffff') }, uDoorGlitch: { value: 1 }, uHot: { value: 0 }, uRoomO: { value: ROOM_O },
-		};
-		const mat = (back, w, h) => new THREE.ShaderMaterial({ uniforms: Object.assign({}, U, { uBack: { value: back }, uAspect: { value: w / h }, uSize: { value: new THREE.Vector2(w, h) } }), vertexShader: ROOM_VS, fragmentShader: ROOM_GLSL });
+	// one room's module, its middle at offset (room-local)
+	function buildModule(room, offset) {
 		const g = new THREE.Group();
-		if (f.flat) {
-			// the ceiling and floor (seen only on the way through a hatch)
-			f.mat = mat(1, 2, 2);
-			const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), f.mat);
-			m.position.set(0, f.v[1] * RY, 0);
-			m.rotation.set(...f.flat);
-			g.add(m);
-		} else {
-			f.mat = mat(1, 2, RY * 2);
-			const back = new THREE.Mesh(new THREE.PlaneGeometry(2, RY * 2), f.mat);
-			back.position.set(0, 0, -(1 + DEPTH));
-			g.add(back);
-			const side = mat(0, DEPTH, RY * 2), lid = mat(0, 2, DEPTH);
-			const zc = -(1 + DEPTH / 2);
-			const l = new THREE.Mesh(new THREE.PlaneGeometry(DEPTH, RY * 2), side); l.position.set(-1, 0, zc); l.rotation.y = Math.PI / 2; g.add(l);
-			const r = new THREE.Mesh(new THREE.PlaneGeometry(DEPTH, RY * 2), side); r.position.set(1, 0, zc); r.rotation.y = -Math.PI / 2; g.add(r);
-			const t = new THREE.Mesh(new THREE.PlaneGeometry(2, DEPTH), lid); t.position.set(0, RY, zc); t.rotation.x = Math.PI / 2; g.add(t);
-			const b = new THREE.Mesh(new THREE.PlaneGeometry(2, DEPTH), lid); b.position.set(0, -RY, zc); b.rotation.x = -Math.PI / 2; g.add(b);
-			g.rotation.set(...f.rot);
+		g.position.copy(offset);
+		const mat = paneMat();
+		mat.uniforms.uColor.value.set(room.main);
+		mat.uniforms.uRoomO.value.copy(ROOM_O).add(offset);
+		const covers = {};
+		const map = roomDirs(room.slot);
+		for (const name in FACES) {
+			const f = FACES[name], flat = name === 'up' || name === 'down';
+			const door = !!neighbourOf(room.slot, map[name]);
+			const fg = new THREE.Group();
+			fg.rotation.set(...f.rot);
+			const frame = new THREE.Mesh(flat ? GEO.flatFrame : GEO.wallFrame, PLASTIC);
+			frame.position.z = -f.d0 - DEPTH;
+			fg.add(frame);
+			const pane = new THREE.Mesh(door ? (flat ? GEO.flatPaneDoor : GEO.wallPaneDoor) : (flat ? GEO.flatPane : GEO.wallPane), mat);
+			pane.position.z = -f.d0 - DEPTH;
+			fg.add(pane);
+			if (door) {
+				const tunnel = new THREE.Mesh(GEO.tunnel, PLASTIC);
+				tunnel.position.z = -f.d0 - DEPTH - 2 * WALL_T - 0.002;
+				fg.add(tunnel);
+				const cover = new THREE.Mesh(GEO.cover, mat);
+				cover.position.z = -f.d0 - DEPTH + 0.003;
+				fg.add(cover);
+				covers[name] = cover;
+			}
+			g.add(fg);
 		}
+		const light = new THREE.PointLight(0xffffff, 2.2, 4.5, 1.2);
+		g.add(light);
 		roomG.add(g);
+		return { g, mat, covers, room };
+	}
+	let modules = [];   // the room you're in first, then the rooms next door
+	function layoutRooms(room) {
+		for (const m of modules) { roomG.remove(m.g); m.mat.dispose(); }
+		modules = [buildModule(room, new THREE.Vector3())];
+		const map = roomDirs(room.slot);
+		for (const name in FACES) {
+			const nb = neighbourOf(room.slot, map[name]);
+			if (!nb) continue;
+			const v = FACES[name].v, p = pitchOf(name);
+			const m = buildModule(nb, new THREE.Vector3(v[0] * p, v[1] * p, v[2] * p));
+			m.back = Object.keys(FACES).find((n) => dot3(FACES[n].v, v) === -1);   // (its wall facing back into this room)
+			modules.push(m);
+		}
 	}
 	// which way each of a room's faces points in the cube, for the piece at slot s: the
 	// front wall faces out of the cube along z (so you look out through the sticker)
@@ -738,23 +753,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		return out;
 	}
 	function setupRoom(room) {
-		const map = roomDirs(room.slot);
-		for (const name in FACES) {
-			const u = FACES[name].mat.uniforms, w = map[name];
-			u.uOpen.value = 0;
-			u.uDoorVis.value = room.solved ? 1 : 0;
-			doorVis = room.solved ? 1 : 0;
-			// fixed, every wall of the room is the piece's one colour
-			u.uColor.value.set(room.main);
-			u.uDim.value = 1;
-			if (dot3(room.slot, w) > 0) {
-				u.uKind.value = 0;
-			} else {
-				const nb = neighbourOf(room.slot, w);
-				u.uKind.value = nb ? 1 : 2;   // (2: the sealed core)
-				if (nb) u.uDoorColor.value.set(nb.main);
-			}
-		}
+		doorVis = room.solved ? 1 : 0;
+		layoutRooms(room);
 	}
 
 	/* ---------- the camera ---------- */
@@ -873,16 +873,17 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	}
 	function travelShot(face) {
 		let s = 0;
-		const v = FACES[face].v, to = new THREE.Vector3(v[0] * 1.05, v[1] * RY * 1.05, v[2] * 1.05);
+		const v = FACES[face].v, p = pitchOf(face), to = new THREE.Vector3(v[0] * p, v[1] * p, v[2] * p);
 		return (dt) => {
 			s += dt;
 			cam.room = true;
-			cam.pos.copy(to).multiplyScalar(easeIn(between(s, 0, TRAVEL_LEN)));
+			cam.pos.copy(to).multiplyScalar(easeInOut(between(s, 0, TRAVEL_LEN)));
 			cam.yaw = 0;
 			cam.pitch = 0;
-			flash = Math.max(flash, between(s, TRAVEL_LEN - 0.18, TRAVEL_LEN));
 		};
 	}
+	// standing in the middle of the room (after walking in through a door)
+	const holdShot = () => () => { cam.room = true; cam.pos.set(0, 0, 0); cam.yaw = 0; cam.pitch = 0; };
 	// out through the sticker, then turning round to see the whole cube, drifting
 	function outShot(room) {
 		let s = 0;
@@ -1950,8 +1951,11 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			const E = roomFrame(room.slot).E, map = roomDirs(room.slot);
 			entry = Object.keys(map).find((n) => dot3(map[n], E) === 1) || 'back';
 		}
-		if (entry === 'back' || entry === 'left' || entry === 'right') arriveLen = ARRIVE_SIDE;
-		setShot(entry === 'front' || entry === 'up' || entry === 'down' ? arriveEntryShot(entry) : arriveSideShot(entry));
+		if (from === 'door') { arriveLen = 0.35; setShot(holdShot()); }
+		else {
+			if (entry === 'back' || entry === 'left' || entry === 'right') arriveLen = ARRIVE_SIDE;
+			setShot(entry === 'front' || entry === 'up' || entry === 'down' ? arriveEntryShot(entry) : arriveSideShot(entry));
+		}
 	}
 
 	function toState(s) {
@@ -2065,12 +2069,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				// (doors open with a tap: navTap; walking into a zone does nothing)
 				break;
 			case 'travel':
-				if (rs >= TRAVEL_LEN) {
-					const map = roomDirs(travel.to.slot), w = roomDirs(here.slot)[travel.dir];
-					// in through the face of the new room that looks back the way we came
-					const entry = Object.keys(map).find((n) => dot3(map[n], w) === -1);
-					enterRoom(travel.to, entry);
-				}
+				// (you've walked right into the next room: it becomes this one, seamlessly)
+				if (rs >= TRAVEL_LEN) enterRoom(travel.to, 'door');
 				break;
 		}
 	}
@@ -2281,27 +2281,23 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		}
 		if (anyBit) bitMesh.instanceMatrix.needsUpdate = true;
 
-		// the room
-		if (cam.room && here) {
-			const exits = exitsOf(here);
-			for (const name in FACES) {
-				const u = FACES[name].mat.uniforms;
+		// the room you're in, and the rooms next door
+		if (cam.room && here && modules.length) {
+			const wipe = roomState === 'colour' ? easeInOut(between(rs, 0, 1.5)) * 1.25 : 0;
+			const cv = Math.max(0.001, 1 - doorVis);
+			modules.forEach((m, k) => {
+				const u = m.mat.uniforms;
 				u.uTime.value = rt;
-				u.uFlash.value = 0;
-				// broken: every wall flows with the hypercolour; fixed, it settles into the piece's colours
-				u.uGlitch.value = here.pane;
-				u.uWipe.value = roomState === 'colour' ? easeInOut(between(rs, 0, 1.5)) * 1.25 : 0;
-				if (u.uKind.value > 0.5 && u.uKind.value < 1.5) {
-					const e = exits.find((q) => q.dir === name);
-					const open = roomState === 'nav' || (roomState === 'colour' && rs >= 1.2) || (roomState === 'travel' && travel && travel.dir === name) ? 1 : 0;
-					u.uOpen.value += (open - u.uOpen.value) * Math.min(1, dt * 5);
-					// (no scrambled colours in a door: the next piece's colour if it's fixed, plain dark if not)
-					u.uDoorGlitch.value = 0;
-					if (e) u.uDoorColor.value.set(e.to.solved ? e.to.main : '#1a1a26');
-					u.uHot.value = vote.dir === name ? vote.hold / VOTE_HOLD : 0;
-					u.uDoorVis.value = doorVis;
+				u.uColor.value.set(m.room.main);
+				u.uGlitch.value = k === 0 ? here.pane : (m.room.solved ? 0 : 1);
+				u.uWipe.value = k === 0 ? wipe : 0;
+				for (const name in m.covers) {
+					// this room's doors open as it's cleared; next door, only the door back to here
+					const open = k === 0 || name === m.back ? cv : 1;
+					m.covers[name].scale.setScalar(open);
+					m.covers[name].visible = open > 0.002;
 				}
-			}
+			});
 		}
 
 		// (the doors come in a beat into the colour flood, once most of the walls have turned)
