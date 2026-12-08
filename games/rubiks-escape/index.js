@@ -581,6 +581,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	// real move into the next room.
 	const RY = 0.625;    // the room's half height (each wall's camera sees exactly one opening)
 	const DEPTH = 0;   // (no recesses: each room is a plain box in the gamebox's own proportions)
+	const ROOM_S = 1.3;   // ...but a bigger floor than the gamebox's (the same height), so floor and ceiling show
 	const WALL_T = 0.05; // half the thickness between two rooms' panes (the tunnel through a door)
 	const LIP = 0, CORNER = 0.002;   // (square corners)
 	const HOLE = 0.5;    // a door's size (square)
@@ -588,14 +589,14 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	// you can: up and down at the top and foot of the front wall, back at the back edge of each
 	// side wall; each a short tunnel to the next room's colour
 	const PHOLE = 0.24;
-	const PORTAL_SPOTS = { up: [['front', 0, 0.43]], down: [['front', 0, -0.43]], back: [['left', -0.72, 0], ['right', 0.72, 0]] };
+	const PORTAL_SPOTS = { up: [['front', 0, 0.43]], down: [['front', 0, -0.43]], back: [['left', -0.72 * ROOM_S, 0], ['right', 0.72 * ROOM_S, 0]] };
 	const FACES = {
-		front: { v: [0, 0, -1], rot: [0, 0, 0], d0: 1, hw: 1, hh: RY },
-		back: { v: [0, 0, 1], rot: [0, Math.PI, 0], d0: 1, hw: 1, hh: RY },
-		left: { v: [-1, 0, 0], rot: [0, Math.PI / 2, 0], d0: 1, hw: 1, hh: RY },
-		right: { v: [1, 0, 0], rot: [0, -Math.PI / 2, 0], d0: 1, hw: 1, hh: RY },
-		up: { v: [0, 1, 0], rot: [Math.PI / 2, 0, 0], d0: RY, hw: 1, hh: 1 },
-		down: { v: [0, -1, 0], rot: [-Math.PI / 2, 0, 0], d0: RY, hw: 1, hh: 1 },
+		front: { v: [0, 0, -1], rot: [0, 0, 0], d0: ROOM_S, hw: ROOM_S, hh: RY },
+		back: { v: [0, 0, 1], rot: [0, Math.PI, 0], d0: ROOM_S, hw: ROOM_S, hh: RY },
+		left: { v: [-1, 0, 0], rot: [0, Math.PI / 2, 0], d0: ROOM_S, hw: ROOM_S, hh: RY },
+		right: { v: [1, 0, 0], rot: [0, -Math.PI / 2, 0], d0: ROOM_S, hw: ROOM_S, hh: RY },
+		up: { v: [0, 1, 0], rot: [Math.PI / 2, 0, 0], d0: RY, hw: ROOM_S, hh: ROOM_S },
+		down: { v: [0, -1, 0], rot: [-Math.PI / 2, 0, 0], d0: RY, hw: ROOM_S, hh: ROOM_S },
 	};
 	// how far apart two rooms' middles are, through a face
 	const pitchOf = (name) => 2 * (FACES[name].d0 + DEPTH + WALL_T);
@@ -641,7 +642,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		return tunnelGeos[key];
 	}
 	const coverGeo = (size) => new THREE.ShapeGeometry(roundRectPath(new THREE.Shape(), size / 2 + 0.01, size / 2 + 0.01, 0.04), 6);
-	const GEO = { wallSeam: seamGeo(1, RY), flatSeam: seamGeo(1, 1), cover: coverGeo(HOLE), pcover: coverGeo(PHOLE) };
+	const GEO = { wallSeam: seamGeo(ROOM_S, RY), flatSeam: seamGeo(ROOM_S, ROOM_S), cover: coverGeo(HOLE), pcover: coverGeo(PHOLE) };
 	const PLASTIC = new THREE.MeshStandardMaterial({ color: 0x08080b, roughness: 0.55, metalness: 0, envMapIntensity: 0.35 });
 	// a room's walls: real lit surfaces in the room's colour (the hypercolour while it's broken, and
 	// the flood of colour as it's fixed), a standard material with the colour worked out per point
@@ -2159,7 +2160,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		for (const e of exitsOf(here)) {
 			// (where each portal hole is seen: a face-local spot on the pane, 1 + DEPTH away)
 			for (const [face, x, y] of PORTAL_SPOTS[e.dir] || []) {
-				const w = face === 'left' ? 0 : face === 'right' ? 2 : 1, d = 1 + DEPTH;
+				const w = face === 'left' ? 0 : face === 'right' ? 2 : 1, d = ROOM_S;   // (the walls are ROOM_S away)
 				out.push({ e, x: wallX(w) + (x / d) * (W / 2), y: H / 2 - (y / d) / RY * (H / 2) });
 			}
 		}
@@ -2531,7 +2532,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		if (solved && rs >= DOOR[0] && !here.doorsRolled) { here.doorsRolled = true; show.fx('curtain', 0.7, 0.8); show.fx('rumble', 0.5, 1.4); show.fx('slide', 0.5, 0.6); }
 		// the door covers the back of its wall's alcove exactly (seen at 1 / (1 + DEPTH) of the wall)
 		// (the pane, inside its black lip, seen 1 + DEPTH away)
-		const pw = W / (1 + DEPTH), ph = H / (1 + DEPTH), py0 = (H - ph) / 2;
+		const pw = W / ROOM_S, ph = H / ROOM_S, py0 = (H - ph) / 2;   // (the wall, ROOM_S away)
 		for (let w = 0; w < 3; w++) {
 			const cx = wallX(w), px0 = w * W + (W - pw) / 2;
 			const dir = w === 0 ? -1 : 1, dx = dir * open * (pw + 30);
@@ -2541,7 +2542,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			ctx.beginPath(); ctx.rect(px0, py0, pw, ph); ctx.clip();
 			ctx.translate(dx, 0);
 			// the room's time along the top, and the one instruction
-			if (!here.solved) fitLabel(ctx, HINTS[here.type] || '', cx, py0 + 105, 32, '#000000', pw - 100, { outline: null, outlineWidth: 0 });
+			if (!here.solved) fitLabel(ctx, HINTS[here.type] || '', cx, py0 + 45, 30, '#000000', pw - 100, { outline: null, outlineWidth: 0 });
 			// the puzzle, this wall's part of it, scaled about the wall's middle
 			ctx.save();
 			ctx.beginPath(); ctx.rect(px0, py0 + 10, pw, ph - 10); ctx.clip();
