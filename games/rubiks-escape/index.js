@@ -2144,6 +2144,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const views = wallRig.views(renderer.domElement.width, renderer.domElement.height);
 		post.render(views);
 		show.frame(ctx, dt, drawWorld);
+		stepAuto();
 	};
 
 	const label = (ctx, str, x, y, size, fill = 'white', o = {}) => art.text(ctx, str, x, y, Object.assign({ size, weight: 800, font: FONT, fill, outline: INK, outlineWidth: Math.max(4, size * 0.16) }, o));
@@ -2436,6 +2437,26 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 
 	/* ---------- debug ---------- */
 
+	// off the box: an AUTOCOMPLETE button beside the controls (right-hand column) that finishes
+	// the room's puzzle, shown only while one is being played
+	let $auto = null, autoShown = false;
+	if (!window.vuplex && document.querySelector('igb-side')) {
+		$auto = $('<button type="button">AUTO<br>COMPLETE</button>').css({
+			pointerEvents: 'auto', cursor: 'pointer', border: 0, color: '#07061a', background: CYAN,
+			font: '800 calc(20 * var(--u)) Lexend, sans-serif', lineHeight: 1.1, letterSpacing: '0.04em',
+			padding: 'calc(16 * var(--u)) calc(14 * var(--u))', borderRadius: 'calc(18 * var(--u)) 0 0 calc(18 * var(--u))',
+		}).hide().appendTo('igb-side');
+		$auto.on('pointerdown mousedown', (e) => e.stopPropagation()).on('click', (e) => {
+			e.stopPropagation();
+			if (show.beat === 'play' && roomState === 'puzzle' && here && !here.solved) solveRoom();
+		});
+	}
+	function stepAuto() {
+		if (!$auto) return;
+		const want = show.beat === 'play' && roomState === 'puzzle' && !show.paused;
+		if (want !== autoShown) { autoShown = want; $auto.toggle(want); }
+	}
+
 	if (show.menu && show.menu.drow) {
 		const $row = show.menu.drow('CUBE');
 		show.menu.dbutton('SOLVE ROOM', function () {
@@ -2467,6 +2488,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	};
 
 	self.fini = function () {
+		if ($auto) $auto.remove();
 		stage.$el.off('.rubiks-escape');
 		unlisten();
 		show.fini();
