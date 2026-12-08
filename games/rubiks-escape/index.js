@@ -431,16 +431,34 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	// the minimap: while you're inside, a little live view of the real cube in the corner of the
 	// right wall (fixed pieces in their colours, broken ones scrambled), the piece you're in
 	// outlined; the outline is on its own layer, seen only by the minimap's camera
-	const MINI = { x: 3 * W - 185 - 262, y: H - 115 - 262, s: 250 };
+	const MINI = { x: 2 * W + 185 + 12, y: H - 115 - 262, s: 250 };   // (bottom left of the right wall, clear of the desk controls)
 	const miniCam = new THREE.PerspectiveCamera(28, 1, 0.1, 200);
 	miniCam.position.set(7.2, 6.2, 9.6);
 	miniCam.lookAt(0, 0, 0);
-	miniCam.layers.enable(1);
+	miniCam.layers.set(1);   // (it sees only the minimap's own wireframe)
 	scene.add(miniCam);
-	const miniMark = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.12, 1.12, 1.12)), new THREE.LineBasicMaterial({ color: new THREE.Color(3, 3, 3) }));
+	// a wireframe of the 3 x 3 x 3 cube, always the same way round, and the piece you're in, solid
+	const miniG = new THREE.Group();
+	miniG.position.set(0, 80, 0);   // (out of every other camera's way)
+	scene.add(miniG);
+	{
+		const pts = [];
+		for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) {
+			const u = a - 1.5, v = b - 1.5;
+			pts.push(-1.5, u, v, 1.5, u, v, u, -1.5, v, u, 1.5, v, u, v, -1.5, u, v, 1.5);
+		}
+		const geo = new THREE.BufferGeometry();
+		geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+		const wire = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: new THREE.Color(0.55, 0.6, 0.8) }));
+		wire.layers.set(1);
+		miniG.add(wire);
+	}
+	const miniMark = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.94, 0.94), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.2, 2.2) }));
 	miniMark.layers.set(1);
 	miniMark.visible = false;
-	cubeG.add(miniMark);
+	miniG.add(miniMark);
+	miniCam.position.add(miniG.position);
+	miniCam.lookAt(miniG.position);
 
 	/* the cube's turns */
 
@@ -2304,7 +2322,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		miniMark.visible = !!mini;
 		if (mini) {
 			miniMark.position.set(here.slot[0], here.slot[1], here.slot[2]);
-			miniMark.material.color.setScalar(2 + Math.sin(rt * 6));
+			miniMark.material.color.set(here.core ? '#ffffff' : here.main).multiplyScalar(1.6 + 0.4 * Math.sin(rt * 6));
 			const k = renderer.domElement.width / WIDTH, a = roomState === 'travel' ? 0 : 1;
 			if (a) views.push({ camera: miniCam, x: Math.round(MINI.x * k), y: Math.round((H - MINI.y - MINI.s) * k), width: Math.round(MINI.s * k), height: Math.round(MINI.s * k) });
 		}
