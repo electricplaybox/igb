@@ -1235,7 +1235,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				const cols = shuffle(Object.values(FACE)).slice(0, 3);
 				const target = [0, 1, 2, 0, 1, 2, 0, 1, 2];   // a colour a wall
 				let g;
-				do { g = target.slice(); for (let k = 0; k < 3; k++) { const n = Math.floor(Math.random() * 3); if (Math.random() < 0.5) shiftRow(g, n); else shiftCol(g, n); } } while (g.every((v, i) => v === target[i]));
+				do { g = target.slice(); for (let k = 0; k < 3; k++) { const n = Math.floor(Math.random() * 3); if (Math.random() < 0.5) shiftRow(g, n); else shiftCol(g, n); } } while (PUZ.shift.done({ g }));
 				return { g, target, cols, hot: null, hotT: 0 };
 			},
 			tap(st, x, y, who) {
@@ -1253,7 +1253,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				st.hotT = Math.max(0, st.hotT - dt * 3);
 				if (st.anim && (st.anim.t += dt / 0.28) >= 1) st.anim = null;
 			},
-			done: (st) => !st.anim && st.g.every((v, i) => v === st.target[i]),
+			// (any colour on any wall: each wall's column just has to be one colour)
+			done: (st) => !st.anim && [0, 1, 2].every((c) => st.g[c] === st.g[3 + c] && st.g[c] === st.g[6 + c]),
 			draw(ctx, st) {
 				const A = st.anim, e = A ? easeInOut(A.t) : 1;
 				for (let i = 0; i < 9; i++) {
@@ -1274,12 +1275,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					if (a.kind === 'row') { const d = a.dir; ctx.moveTo(a.x - 18 * d, a.y - 26); ctx.lineTo(a.x + 22 * d, a.y); ctx.lineTo(a.x - 18 * d, a.y + 26); }
 					else { const d = a.dir; ctx.moveTo(a.x - 26, a.y - 18 * d); ctx.lineTo(a.x, a.y + 22 * d); ctx.lineTo(a.x + 26, a.y - 18 * d); }
 					ctx.fill();
-				}
-				// the pattern: each wall's column all one colour
-				for (let w = 0; w < 3; w++) {
-					const mx = wallX(w) + 300, my = TW.y0 + 1.5 * TW.c;
-					label(ctx, 'MATCH', mx, my - 34, 20, '#000000', { outline: null, outlineWidth: 0 });
-					sticker2D(ctx, mx, my + 10, 50, st.cols[w]);
 				}
 			},
 		},
@@ -1797,7 +1792,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	// the one line each puzzle shows: only what you need to know
 	const HINTS = {
 		lights: 'TAP TO FLIP A + SHAPE. LIGHT THEM ALL', echo: 'WATCH, THEN TAP THEM IN THE SAME ORDER',
-		pipes: 'TURN THE PIPES TO JOIN THE SPARK TO THE CORE', shift: 'TURN ROWS AND COLUMNS: ONE COLOUR PER WALL',
+		pipes: 'TURN THE PIPES TO JOIN THE SPARK TO THE CORE', shift: 'ONE COLOUR PER WALL',
 		pairs: 'FIND THE PAIRS', floorlights: 'STEP ON SQUARES TO FLIP THEM. LIGHT THEM ALL',
 		glass: 'WATCH THE PATH, THEN WALK IT FROM THE BACK', flow: 'TAP A DOT, THEN THE SQUARES TO JOIN ITS PAIR',
 		mirror: 'MIRROR THE PATTERN', odd: 'FIND THE ODD STICKER ON EACH WALL', path: 'ONE LINE THROUGH EVERY SQUARE',
