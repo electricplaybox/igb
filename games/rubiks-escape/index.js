@@ -551,6 +551,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		uniform vec3 uColor, uDoorColor, uRoomO;
 		varying vec2 vUv; varying vec3 vW; varying vec3 vN;
 		${GLITCH_GLSL}
+		float sdRound(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+		const vec3 PLASTIC = vec3(0.008, 0.008, 0.012);   // the cube's black, in every seam
 		void main() {
 			vec3 lp = vW - uRoomO;
 			vec3 base = mix(uColor, hyper(lp * 1.4, uTime), uGlitch);
@@ -564,12 +566,15 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				float d = clamp((max(abs(lp.x), abs(lp.z)) - 1.0) / uDepth, 0.0, 1.0);
 				c = base * shade * (0.3 + 0.7 * d) * uDim;
 				c *= 0.92 + 0.08 * step(0.5, fract(d * 5.0));
-				c *= 0.55 + 0.45 * smoothstep(0.0, 0.03, edge);
+				// black where it meets the next surface, like the plastic between a cube's stickers
+				c = mix(PLASTIC, c, smoothstep(0.035, 0.045, edge));
 			} else {
 				// the back: a lit pane in a dark frame
 				vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
 				c = base * (1.05 - 0.3 * length(p)) * uDim;
-				c = mix(c * 0.25, c, smoothstep(0.015, 0.05, edge));
+				// a sticker: a rounded pane set in black plastic
+				float sd = sdRound(p, vec2(uAspect * 0.5 - 0.05, 0.45), 0.09);
+				c = mix(c, PLASTIC, smoothstep(-0.004, 0.004, sd));
 				if (uKind > 1.5) {
 					// the core: sealed, humming
 					float r = length(p);
@@ -637,18 +642,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		}
 		roomG.add(g);
 	}
-	// little broken bits floating in the room (they give it depth as you turn and move)
-	const MOTES = 26;
-	const moteMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.035, 0.035, 0.035), new THREE.MeshBasicMaterial({ color: 0xffffff }), MOTES);
-	moteMesh.frustumCulled = false;
-	roomG.add(moteMesh);
-	const motes = Array.from({ length: MOTES }, () => {
-		let p;
-		do { p = new THREE.Vector3(rand(-0.85, 0.85), rand(-0.5, 0.5), rand(-0.85, 0.85)); } while (p.length() < 0.45);
-		return { p, ph: Math.random() * 6, sp: rand(0.2, 0.6) };
-	});
-	for (let i = 0; i < MOTES; i++) moteMesh.setColorAt(i, _col.set(pick(GLITCH.slice(0, 7))).multiplyScalar(1.6));
-
 	// which way each of a room's faces points in the cube, for the piece at slot s: the
 	// front wall faces out of the cube along z (so you look out through the sticker)
 	// A room faces out through its piece's sideways sticker (along z if it has one,
@@ -1028,7 +1021,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				const g = ctx.createLinearGradient(0, c[0].y, 0, c[3].y);
 				g.addColorStop(0, '#1d1a3c'); g.addColorStop(1, '#2a2650');
 				ctx.fillStyle = g; ctx.fill();
-				ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.shadowColor = col; ctx.shadowBlur = 16; ctx.stroke();
 				ctx.restore();
 				const t = at(0.5, -m);
 				label(ctx, 'THIS WALL', t.x, t.y - 16, 18, '#9aa3c8', { outlineWidth: 4 });
@@ -1039,7 +1031,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					const g = at(a, b), h = at(a, b, 0.09);
 					art.ellipse(ctx, g.x, g.y, 26 / z, 9 / z, { fill: 'rgba(0,0,0,0.5)' });
 					ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(g.x, g.y); ctx.lineTo(h.x, h.y); ctx.stroke(); ctx.restore();
-					art.circle(ctx, h.x, h.y, 22 / z, { fill: PLAYER_COLORS[q.i % PLAYER_COLORS.length], stroke: 'white', lineWidth: 4 });
+					art.circle(ctx, h.x, h.y, 22 / z, { fill: PLAYER_COLORS[q.i % PLAYER_COLORS.length] });
 				}
 			},
 		};
@@ -1175,7 +1167,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				const end = st.r1 * PC + PC - 1, live = lit.has(end) && (st.m[end] & BIT.E);
 				mEach(PC, PR, (i, x, y, s) => {
 					ctx.fillStyle = 'rgba(255,255,255,0.06)';
-					ctx.beginPath(); ctx.roundRect(x - s / 2 + 6, y - s / 2 + 6, s - 12, s - 12, 16); ctx.fill();
+					ctx.fillRect(x - s / 2 + 5, y - s / 2 + 5, s - 10, s - 10);
 					ctx.save();
 					ctx.translate(x, y); ctx.rotate(st.lag[i]);
 					const on = lit.has(i);
@@ -1200,7 +1192,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				}
 				const sy = g.y0 + (st.r0 + 0.5) * g.cell, ey = g.y0 + (st.r1 + 0.5) * g.cell;
 				art.circle(ctx, g.x0(0) - 26, sy, 24, { fill: GOLD, shadow: { color: GOLD, blur: 30 } });
-				art.circle(ctx, g.x0(2) + 3 * g.cell + 28, ey, 28, { fill: live ? col : '#2a2d3a', stroke: 'white', lineWidth: 5, shadow: live ? { color: col, blur: 40 } : null });
+				art.circle(ctx, g.x0(2) + 3 * g.cell + 28, ey, 28, { fill: live ? col : '#4d5266' });
 			},
 		},
 		shift: {
@@ -1226,7 +1218,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				mEach(3, 3, (i, x, y, s) => sticker2D(ctx, x, y, s, st.cols[st.g[i]]), SHIFT_S);
 				for (const a of shiftArrows()) {
 					const hot = st.hot && st.hot.kind === a.kind && st.hot.n === a.n ? st.hotT : 0;
-					art.circle(ctx, a.x, a.y, 40, { fill: hot ? 'white' : 'rgba(255,255,255,0.12)', stroke: 'white', lineWidth: 4 });
+					art.circle(ctx, a.x, a.y, 40, { fill: hot ? 'white' : 'rgba(255,255,255,0.22)' });
 					ctx.fillStyle = hot ? INK : 'white';
 					ctx.beginPath();
 					if (a.kind === 'row') { ctx.moveTo(a.x - 12, a.y - 18); ctx.lineTo(a.x + 18, a.y); ctx.lineTo(a.x - 12, a.y + 18); }
@@ -1314,7 +1306,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 						else ctx.fillStyle = '#08080d';
 						ctx.fill();
 						ctx.shadowBlur = 0;
-						ctx.strokeStyle = face ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.14)'; ctx.lineWidth = 2; ctx.stroke();
 						ctx.restore();
 					}
 					P3.players(ctx);
@@ -1376,7 +1367,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 						else ctx.fillStyle = st.fail > 0 ? 'rgba(255,64,96,' + (0.15 + 0.5 * st.fail) + ')' : '#08080d';
 						ctx.fill();
 						ctx.shadowBlur = 0;
-						ctx.strokeStyle = lit ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.14)'; ctx.lineWidth = 2; ctx.stroke();
 						ctx.restore();
 					}
 					P3.players(ctx);
@@ -1429,7 +1419,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			done(st) { for (let k = 0; k < 4; k++) if (!this.complete(st, k)) return false; return true; },
 			draw(ctx, st) {
 				const pos = [];
-				mEach(12, 4, (i, x, y, s) => { pos[i] = [x, y, s]; ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.beginPath(); ctx.roundRect(x - s / 2 + 4, y - s / 2 + 4, s - 8, s - 8, 12); ctx.fill(); });
+				mEach(12, 4, (i, x, y, s) => { pos[i] = [x, y, s]; ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fillRect(x - s / 2 + 4, y - s / 2 + 4, s - 8, s - 8); });
 				st.lines.forEach((L, k) => {
 					if (L.length < 2) return;
 					ctx.save();
@@ -1440,7 +1430,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					ctx.stroke();
 					ctx.restore();
 				});
-				st.ends.forEach((e, k) => e.forEach((i) => { const [x, y, s] = pos[i]; art.circle(ctx, x, y, s * 0.3, { fill: st.cols[k], stroke: 'white', lineWidth: 5 }); }));
+				st.ends.forEach((e, k) => e.forEach((i) => { const [x, y, s] = pos[i]; art.circle(ctx, x, y, s * 0.3, { fill: st.cols[k] }); }));
 			},
 		},
 		mirror: {
@@ -1517,7 +1507,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					const w = Math.floor((c % 15) / 5), i = Math.floor(c / 15) * 5 + (c % 5);
 					const odd = i === st.odd[w];
 					sticker2D(ctx, x, y, s, odd ? st.alt[w] : st.base[i], { lit: odd && st.found[w] ? 1 : 0 });
-					if (c === st.wrong && st.wrongT > 0) { ctx.save(); ctx.globalAlpha *= st.wrongT; ctx.strokeStyle = '#ff4060'; ctx.lineWidth = 8; ctx.strokeRect(x - s / 2, y - s / 2, s, s); ctx.restore(); }
+					if (c === st.wrong && st.wrongT > 0) { ctx.save(); ctx.globalAlpha *= st.wrongT; ctx.fillStyle = 'rgba(255,64,96,0.7)'; ctx.fillRect(x - s * 0.45, y - s * 0.45, s * 0.9, s * 0.9); ctx.restore(); }
 				}, 450);
 				for (let w = 0; w < 3; w++) label(ctx, st.found[w] ? 'FOUND!' : 'ROUND ' + (st.round + 1) + ' OF 2', wallX(w), PB.y + 262, 28, st.found[w] ? GOLD : '#cfd6ff');
 			},
@@ -1556,7 +1546,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					pos[i] = [x, y, s];
 					if (!st.open.has(i)) { ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(x - s / 2 + 2, y - s / 2 + 2, s - 4, s - 4); return; }
 					ctx.fillStyle = st.line.includes(i) ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.06)';
-					ctx.beginPath(); ctx.roundRect(x - s / 2 + 5, y - s / 2 + 5, s - 10, s - 10, 14); ctx.fill();
+					ctx.fillRect(x - s / 2 + 5, y - s / 2 + 5, s - 10, s - 10);
 				});
 				ctx.save();
 				ctx.strokeStyle = col; ctx.lineWidth = pos[0][2] * 0.3; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.shadowColor = col; ctx.shadowBlur = 18;
@@ -1565,7 +1555,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				ctx.stroke();
 				ctx.restore();
 				const [sx, sy, ss] = pos[st.line[0]];
-				art.circle(ctx, sx, sy, ss * 0.22, { fill: GOLD, stroke: 'white', lineWidth: 4 });
+				art.circle(ctx, sx, sy, ss * 0.22, { fill: GOLD });
 				const [ex, ey, es] = pos[st.line[st.line.length - 1]];
 				art.circle(ctx, ex, ey, es * (0.2 + 0.05 * Math.sin(rt * 8)), { fill: 'white' });
 				for (let w = 0; w < 3; w++) label(ctx, st.line.length + ' / ' + st.open.size, wallX(w), PB.y + 262, 28, '#cfd6ff');
@@ -1670,8 +1660,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				});
 				if (st.sel >= 0) {
 					const q = mPos(st.sel, 9, 3, PIC_S);
-					ctx.save(); ctx.strokeStyle = 'white'; ctx.lineWidth = 8; ctx.shadowColor = 'white'; ctx.shadowBlur = 20;
-					ctx.strokeRect(q.x - s / 2 + 4, q.y - s / 2 + 4, s - 8, s - 8);
+					ctx.save(); ctx.globalAlpha *= 0.4 + 0.15 * Math.sin(rt * 10); ctx.fillStyle = 'white';
+					ctx.fillRect(q.x - s / 2 + 2, q.y - s / 2 + 2, s - 4, s - 4);
 					ctx.restore();
 				}
 			},
@@ -1708,7 +1698,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					if (!lit) ctx.globalAlpha *= 0.35;
 					sticker2D(ctx, x, y, s, col, { glitch: !lit, seed: i * 1.7 });
 					ctx.restore();
-					if (i === st.wrong && st.wrongT > 0) { ctx.save(); ctx.globalAlpha *= st.wrongT; ctx.strokeStyle = '#ff4060'; ctx.lineWidth = 8; ctx.strokeRect(x - s / 2, y - s / 2, s, s); ctx.restore(); }
+					if (i === st.wrong && st.wrongT > 0) { ctx.save(); ctx.globalAlpha *= st.wrongT; ctx.fillStyle = 'rgba(255,64,96,0.7)'; ctx.fillRect(x - s * 0.45, y - s * 0.45, s * 0.9, s * 0.9); ctx.restore(); }
 				});
 				const msg = st.mode === 'show' ? 'REMEMBER THIS...' : 'TAP THEM BACK  ' + st.found.size + ' / ' + st.pat.size + (st.strikes ? '   ' + '✕'.repeat(st.strikes) : '');
 				for (let w = 0; w < 3; w++) label(ctx, msg, wallX(w), PB.y + 262, 28, st.mode === 'show' ? 'white' : GOLD);
@@ -1742,8 +1732,9 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			draw(ctx, st) {
 				st.stacks.forEach((s, j) => {
 					const p = this.at(j), T = 100;
-					ctx.save(); ctx.strokeStyle = st.sel === j ? 'white' : 'rgba(255,255,255,0.35)'; ctx.lineWidth = st.sel === j ? 6 : 4;
-					ctx.beginPath(); ctx.roundRect(p.x - 70, p.y - 2 * T - 30, 140, 4 * T + 50, 26); ctx.stroke(); ctx.restore();
+					// (each stack stands on a flat base)
+					ctx.fillStyle = st.sel === j ? 'white' : 'rgba(255,255,255,0.3)';
+					ctx.fillRect(p.x - 60, p.y + 2 * T + 22, 120, 10);
 					s.forEach((v, k) => {
 						const lift = st.sel === j && k === s.length - 1 ? -60 : 0;
 						sticker2D(ctx, p.x, p.y + 1.5 * T - k * T + lift + 10, T, st.cols[v], { lit: lift ? 1 : 0 });
@@ -2068,13 +2059,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					u.uHot.value = vote.dir === name ? vote.hold / VOTE_HOLD : 0;
 				}
 			}
-			for (let i = 0; i < MOTES; i++) {
-				const m = motes[i], ph = rt * m.sp + m.ph;
-				_s.set(m.p.x + Math.sin(ph) * 0.05, m.p.y + Math.sin(ph * 1.3) * 0.05, m.p.z + Math.cos(ph) * 0.05);
-				_q.setFromEuler(new THREE.Euler(ph, ph * 0.7, 0));
-				moteMesh.setMatrixAt(i, _mm.compose(_s, _q, new THREE.Vector3(1, 1, 1)));
-			}
-			moteMesh.instanceMatrix.needsUpdate = true;
 		}
 
 		shake3 = Math.max(0, shake3 - dt * 1.6);
@@ -2125,26 +2109,12 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		ctx.fillStyle = g;
 		ctx.fillRect(x, y, w, h);
 	}
+	// a tile: a flat square, a little gap round it, no border or shine; lit, it brightens
 	function sticker2D(ctx, x, y, s, fill, { glitch = false, seed = 0, lit = 0 } = {}) {
-		ctx.save();
-		ctx.fillStyle = '#05050a';
-		ctx.beginPath(); ctx.roundRect(x - s / 2, y - s / 2, s, s, s * 0.18); ctx.fill();
-		const w = s * 0.86;
-		ctx.beginPath(); ctx.roundRect(x - w / 2, y - w / 2, w, w, w * 0.16);
-		ctx.save();
-		ctx.clip();
+		const w = s * 0.9;
 		if (glitch) glitchFill(ctx, x - w / 2, y - w / 2, w, w, seed);
 		else { ctx.fillStyle = fill; ctx.fillRect(x - w / 2, y - w / 2, w, w); }
-		ctx.fillStyle = 'rgba(255,255,255,0.18)';
-		ctx.beginPath(); ctx.ellipse(x - w * 0.16, y - w * 0.22, w * 0.42, w * 0.18, -0.45, 0, Math.PI * 2); ctx.fill();
-		ctx.restore();
-		if (lit > 0) {
-			ctx.globalAlpha *= lit;
-			ctx.shadowColor = glitch ? 'white' : fill; ctx.shadowBlur = 36;
-			ctx.strokeStyle = 'white'; ctx.lineWidth = 6;
-			ctx.beginPath(); ctx.roundRect(x - w / 2, y - w / 2, w, w, w * 0.16); ctx.stroke();
-		}
-		ctx.restore();
+		if (lit > 0) { ctx.save(); ctx.globalAlpha *= lit * 0.45; ctx.fillStyle = 'white'; ctx.fillRect(x - w / 2, y - w / 2, w, w); ctx.restore(); }
 	}
 	function symbol(ctx, k, x, y, r) {
 		const col = [FACE.px, FACE.nx, '#e0a800', FACE.pz, FACE.nz, '#9b3dff'][k];
@@ -2256,36 +2226,17 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		for (let w = 0; w < 3; w++) {
 			const cx = wallX(w), px0 = w * W + (W - pw) / 2;
 			const dir = w === 0 ? -1 : 1, dx = dir * open * (pw + 30);
-			// the rail it hangs from (it stays)
-			ctx.save();
-			ctx.fillStyle = '#2b2950'; ctx.fillRect(px0 - 24, py0 - 20, pw + 48, 12);
-			ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(px0 - 24, py0 - 20, pw + 48, 3);
-			ctx.restore();
 			if (open >= 1) continue;
-			// the door, sliding (clipped to the opening, so it rolls away into the wall)
+			// the wall's puzzle, sliding aside (clipped to the opening, so it rolls away into the wall)
 			ctx.save();
-			ctx.beginPath(); ctx.rect(px0, py0 - 26, pw, ph + 26); ctx.clip();
+			ctx.beginPath(); ctx.rect(px0, py0, pw, ph); ctx.clip();
 			ctx.translate(dx, 0);
-			// its rollers on the rail
-			for (const rx of [px0 + 70, px0 + pw - 70]) { art.circle(ctx, rx, py0 - 14, 13, { fill: '#55597a', stroke: '#9aa3c8', lineWidth: 3 }); ctx.fillStyle = '#55597a'; ctx.fillRect(rx - 4, py0 - 14, 8, 18); }
-			// the plate: solid, bevelled, edged in the piece's colour
-			ctx.fillStyle = '#0c0b1d'; ctx.fillRect(px0, py0, pw, ph);
-			ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fillRect(px0, py0, pw, 4); ctx.fillRect(px0, py0, 4, ph);
-			ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(px0, py0 + ph - 5, pw, 5); ctx.fillRect(px0 + pw - 5, py0, 5, ph);
-			ctx.save();
-			ctx.strokeStyle = solved ? 'white' : col; ctx.lineWidth = 6; ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 24;
-			ctx.strokeRect(px0 + 10, py0 + 10, pw - 20, ph - 20);
-			ctx.restore();
-			// the handle, on its leading edge
-			const hx = dir < 0 ? px0 + pw - 34 : px0 + 26;
-			ctx.fillStyle = '#3a3866'; ctx.beginPath(); ctx.roundRect(hx, PB.y - 70, 10, 140, 5); ctx.fill();
 			// the room's time along the top, and the one instruction
-			ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(px0 + 14, py0 + 14, pw - 28, 10);
-			ctx.fillStyle = warn ? (Math.sin(rt * 12) > 0 ? '#ff4060' : 'white') : col; ctx.fillRect(px0 + 14, py0 + 14, (pw - 28) * k, 10);
+			ctx.fillStyle = warn ? (Math.sin(rt * 12) > 0 ? '#ff4060' : 'white') : col; ctx.fillRect(px0, py0, pw * k, 8);
 			if (!here.solved) fitLabel(ctx, HINTS[here.type] || '', cx, py0 + 54, 30, 'white', pw - 100);
 			// the puzzle, this wall's part of it, scaled about the wall's middle
 			ctx.save();
-			ctx.beginPath(); ctx.rect(px0 + 10, py0 + 26, pw - 20, ph - 36); ctx.clip();
+			ctx.beginPath(); ctx.rect(px0, py0 + 10, pw, ph - 10); ctx.clip();
 			if (here.solved) ctx.globalAlpha *= 1 - between(rs, 0.1, 0.5) * 0.5;
 			ctx.translate(cx, PB.y); ctx.scale(FILL, FILL); ctx.translate(-cx, -PB.y);
 			P.draw(ctx, here.p, col);
