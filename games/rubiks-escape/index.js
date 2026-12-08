@@ -1078,21 +1078,21 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	// turn the picture / jigsaw swap: one picture over all three walls, 9 x 3 pieces of 150
 	const PIC_S = 450;
 	function makePicture() {
+		// no words or shapes: just colour, running round the room in hue and from light at the
+		// top to dark at the bottom, so every piece has one place and one way up; faint stripes
+		// run on from piece to piece
 		const c = document.createElement('canvas');
 		c.width = 1350; c.height = 450;
 		const g = c.getContext('2d');
 		const h0 = Math.random() * 360;
-		const bg = g.createLinearGradient(0, 0, 1350, 450);
-		for (let k = 0; k <= 4; k++) bg.addColorStop(k / 4, 'hsl(' + ((h0 + k * 55) % 360) + ', 85%, 50%)');
+		const bg = g.createLinearGradient(0, 0, 1350, 0);
+		for (let k = 0; k <= 6; k++) bg.addColorStop(k / 6, 'hsl(' + ((h0 + k * 50) % 360) + ', 90%, 52%)');
 		g.fillStyle = bg; g.fillRect(0, 0, 1350, 450);
-		g.fillStyle = 'rgba(255,255,255,0.14)';
+		const shade = g.createLinearGradient(0, 0, 0, 450);
+		shade.addColorStop(0, 'rgba(255,255,255,0.5)'); shade.addColorStop(0.5, 'rgba(255,255,255,0)'); shade.addColorStop(1, 'rgba(0,0,0,0.55)');
+		g.fillStyle = shade; g.fillRect(0, 0, 1350, 450);
+		g.fillStyle = 'rgba(255,255,255,0.12)';
 		for (let k = -10; k < 30; k++) { g.beginPath(); g.moveTo(k * 70, 0); g.lineTo(k * 70 + 35, 0); g.lineTo(k * 70 - 415, 450); g.lineTo(k * 70 - 450, 450); g.fill(); }
-		// a sun, so up is plain
-		g.fillStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(1150, 95, 60, 0, Math.PI * 2); g.fill();
-		g.font = '220px Bungee, Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-		g.lineWidth = 16; g.strokeStyle = '#07061a';
-		const word = pick(['ESCAPE', 'CUBED!']);
-		[...word].forEach((ch, k) => { const x = 112 + k * 225; g.strokeText(ch, x, 230); g.fillStyle = 'white'; g.fillText(ch, x, 230); });
 		return c;
 	}
 
