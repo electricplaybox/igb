@@ -1780,31 +1780,55 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				} while (stacks.some((s) => s.length === 4 && s.every((v) => v === s[0])));
 				// (the empty stacks go one on each side wall, so things travel round the room)
 				stacks = [stacks[0], stacks[4], stacks[1], stacks[2], stacks[5], stacks[3]];
-				return { cols, stacks, sel: -1 };
+				return { cols, stacks, sel: -1, lift: 0, liftJ: -1, fly: null };
 			},
 			at: (j) => ({ x: wallX(Math.floor(j / 2)) + (j % 2 ? 125 : -125), y: PB.y }),
+			// where tile k of stack j sits
+			spot(j, k) { const p = this.at(j); return { x: p.x, y: p.y + 160 - k * 100 }; },
 			tap(st, x, y, who) {
 				const j = [0, 1, 2, 3, 4, 5].find((k) => { const p = this.at(k); return Math.abs(x - p.x) < 95 && Math.abs(y - p.y) < 250; });
 				if (j === undefined) return;
-				if (st.sel < 0) { if (st.stacks[j].length) { st.sel = j; show.fx('pick', 0.5); } return; }
+				st.fly = null;   // (a tap mid-flight lands it at once)
+				if (st.sel < 0) { if (st.stacks[j].length) { st.sel = j; st.liftJ = j; show.fx('pick', 0.5); } return; }
 				if (st.sel === j) { st.sel = -1; return; }
 				const from = st.stacks[st.sel], to = st.stacks[j], v = from[from.length - 1];
-				if (to.length < 4 && (!to.length || to[to.length - 1] === v)) { to.push(from.pop()); award(who, 3); show.fx('lockIn', 0.5); }
-				else show.fx('wrong', 0.35);
+				if (to.length < 4 && (!to.length || to[to.length - 1] === v)) {
+					// it flies over from where it was held, in an arc, landing on top
+					const a = this.spot(st.sel, from.length - 1), b = this.spot(j, to.length);
+					to.push(from.pop());
+					st.fly = { v, j, x0: a.x, y0: a.y - 60 * st.lift, x1: b.x, y1: b.y, t: 0 };
+					st.lift = 0;
+					award(who, 3);
+					show.fx('lockIn', 0.5);
+				} else show.fx('wrong', 0.35);
 				st.sel = -1;
 			},
-			done: (st) => st.stacks.every((s) => !s.length || (s.length === 4 && s.every((v) => v === s[0]))),
+			update(st, dt) {
+				const want = st.sel >= 0 ? 1 : 0;
+				st.lift += (want - st.lift) * Math.min(1, dt * 14);
+				if (st.fly && (st.fly.t += dt / 0.38) >= 1) st.fly = null;
+			},
+			done: (st) => !st.fly && st.stacks.every((s) => !s.length || (s.length === 4 && s.every((v) => v === s[0]))),
 			draw(ctx, st) {
+				const T = 100;
+				const tile = (x, y, rot, v) => { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); sticker2D(ctx, 0, 0, T, st.cols[v]); ctx.restore(); };
 				st.stacks.forEach((s, j) => {
-					const p = this.at(j), T = 100;
+					const p = this.at(j);
 					// (each stack stands on a flat base)
 					ctx.fillStyle = st.sel === j ? 'white' : 'rgba(255,255,255,0.3)';
 					ctx.fillRect(p.x - 60, p.y + 2 * T + 22, 120, 10);
 					s.forEach((v, k) => {
-						const lift = st.sel === j && k === s.length - 1 ? -60 : 0;
-						sticker2D(ctx, p.x, p.y + 1.5 * T - k * T + lift + 10, T, st.cols[v], { lit: lift ? 1 : 0 });
+						const top = k === s.length - 1;
+						if (top && st.fly && st.fly.j === j) return;   // (still on its way)
+						const q = this.spot(j, k), l = top && j === st.liftJ ? st.lift : 0;
+						// lifted: up a little, and tilted
+						tile(q.x, q.y - 60 * l, 0.16 * l, v);
 					});
 				});
+				if (st.fly) {
+					const f = st.fly, e = easeInOut(f.t);
+					tile(lerp(f.x0, f.x1, e), lerp(f.y0, f.y1, e) - Math.sin(Math.PI * e) * 140, 0.16 * (1 - e) + Math.sin(Math.PI * e) * 0.25, f.v);
+				}
 			},
 		},
 	};
