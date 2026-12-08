@@ -55,8 +55,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 
 	const OPEN_LEN = 3.4;         // the opening, out of deep space (quick: a rush in and a hit)
 	const OPEN_HIT = 2.4;         // when the camera lands on the cube
-	const SCRAMBLE = { slow: [4, 0.8], fast: [10, 0.24], frantic: [34, 0.05] };   // moves, seconds each
-	const SCRAMBLE_LEN = 12.5;
+	const SCRAMBLE = { slow: [3, 0.4], fast: [8, 0.15], frantic: [26, 0.04] };   // moves, seconds each (about 3.5 s in all)
+	const SCRAMBLE_LEN = 6.2;
 	const DIVE_LEN = 2.6;         // from the orbit into the first piece
 	const ARRIVE_FRONT = 0.85;     // in through the sticker, turning round to face it
 	const ARRIVE_SIDE = 0.5;      // in through a door
@@ -186,7 +186,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				if (show.cue(g0 + 0.9)) { show.fx('villainReveal', 0.9); show.fx('alarm', 0.35); flash = 0.5; }
 			},
 			draw(ctx, bt) {
-				const at = SCRAMBLE_LEN - 3.6;
+				const at = SCRAMBLE_LEN - 2.6;
 				if (bt < at) return;
 				const a = 1 - between(bt, SCRAMBLE_LEN - 0.4, SCRAMBLE_LEN);
 				show.onWalls(ctx, function (c) {
@@ -515,6 +515,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		return { m, t: 9, life: 1, to: 6 };
 	});
 	function shock(pos, hex, size = 6, delay = 0) {
+		return;   // (no pulses: the user asked for them gone)
 		const r = rings.find((q) => q.t > q.life) || rings[0];
 		r.m.position.copy(pos);
 		r.m.material.color.set(hex).multiplyScalar(4);
@@ -570,14 +571,14 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				c *= 0.92 + 0.08 * step(0.5, fract(d * 5.0));
 				// black where it meets the next surface, like the plastic between a cube's stickers
 				// a rounded panel set in black, like the plastic between a cube's stickers
-				float sdS = sdRound((vUv - 0.5) * uSize, uSize * 0.5 - 0.025, 0.07);
+				float sdS = sdRound((vUv - 0.5) * uSize, uSize * 0.5 - 0.008, 0.05);
 				c = mix(c, PLASTIC, smoothstep(-0.004, 0.004, sdS));
 			} else {
 				// the back: a lit pane in a dark frame
 				vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
 				c = base * (1.05 - 0.3 * length(p)) * uDim;
 				// a sticker: a rounded pane set in black plastic
-				float sd = sdRound(p, vec2(uAspect * 0.5 - 0.05, 0.45), 0.13);
+				float sd = sdRound(p, vec2(uAspect * 0.5 - 0.014, 0.486), 0.1);
 				c = mix(c, PLASTIC, smoothstep(-0.004, 0.004, sd));
 				if (uKind > 1.5) {
 					// the core: sealed, humming
@@ -2013,11 +2014,11 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			c.pulse = Math.max(0, c.pulse - dt * 1.3);
 			c.pop = Math.max(0, c.pop - dt * 1.8);
 						c.inner.position.set(0, 0, 0);
-			c.inner.scale.setScalar(1 + 0.22 * Math.sin(c.pop * Math.PI));
+			c.inner.scale.setScalar(1);
 			for (const s of c.stickers) {
 				const u = s.mat.uniforms;
 				u.uGlitch.value = c.glitch;
-				u.uPulse.value = c.pulse;
+				u.uPulse.value = 0;   // (no pulses)
 				u.uTime.value = rt;
 				u.uDim.value = stickerDim;
 			}
