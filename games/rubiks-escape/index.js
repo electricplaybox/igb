@@ -1550,10 +1550,18 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				mEach(15, 5, (c, x, y, s) => {
 					const w = Math.floor((c % 15) / 5), i = Math.floor(c / 15) * 5 + (c % 5);
 					const odd = i === st.odd[w];
-					sticker2D(ctx, x, y, s, odd ? st.alt[w] : st.base[i], { lit: odd && st.found[w] ? 1 : 0 });
+					sticker2D(ctx, x, y, s, odd ? st.alt[w] : st.base[i]);
+					// found: a tick on it
+					if (odd && st.found[w]) {
+						ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+						for (const [col, lw] of [['#000000', s * 0.2], ['#ffffff', s * 0.11]]) {
+							ctx.strokeStyle = col; ctx.lineWidth = lw;
+							ctx.beginPath(); ctx.moveTo(x - s * 0.24, y + s * 0.02); ctx.lineTo(x - s * 0.06, y + s * 0.2); ctx.lineTo(x + s * 0.26, y - s * 0.18); ctx.stroke();
+						}
+						ctx.restore();
+					}
 					if (c === st.wrong && st.wrongT > 0) { ctx.save(); ctx.globalAlpha *= st.wrongT; ctx.fillStyle = 'rgba(255,64,96,0.7)'; ctx.fillRect(x - s * 0.45, y - s * 0.45, s * 0.9, s * 0.9); ctx.restore(); }
 				}, 450);
-				for (let w = 0; w < 3; w++) if (st.found[w]) label(ctx, 'FOUND!', wallX(w), PB.y + 262, 28, GOLD);
 			},
 		},
 		path: {
