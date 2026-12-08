@@ -548,7 +548,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	// its back a glowing pane. Fixed, they're the piece's own colours (its stickers
 	// where it has them, its main colour elsewhere); broken, the hypercolour.
 	const ROOM_GLSL = `
-		uniform float uKind, uGlitch, uTime, uOpen, uFlash, uAspect, uDoorGlitch, uHot, uBack, uDim, uDepth;
+		uniform float uKind, uGlitch, uTime, uOpen, uFlash, uAspect, uDoorGlitch, uHot, uBack, uDim, uDepth, uDoorVis;
 		uniform vec2 uSize;   // the surface in world units
 		uniform vec3 uColor, uDoorColor, uRoomO;
 		varying vec2 vUv; varying vec3 vW; varying vec3 vN;
@@ -586,7 +586,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					c += vec3(0.5, 0.08, 0.45) * smoothstep(0.02, 0.0, abs(fract(r * 6.0 - uTime * 0.3) - 0.5) - 0.46) * smoothstep(0.42, 0.1, r) * 0.6;
 					c += vec3(0.6, 0.1, 0.5) * smoothstep(0.08, 0.0, r) * (0.6 + 0.4 * sin(uTime * 3.0));
 				} else if (uKind > 0.5) {
-					// a door: an iris, opening onto the next piece
+					// a door: an iris, opening onto the next piece (hidden, just the pane, until the room is cleared)
+					vec3 plain = c;
 					float r = length(p), R = 0.3;
 					vec3 doorCol = mix(uDoorColor, hyper(lp * 1.4 + 3.0, uTime), uDoorGlitch);
 					float blades = fract(atan(p.y, p.x) / 6.2831853 * 6.0 + r * 1.6);
@@ -595,6 +596,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					vec3 inner = doorCol * (0.75 + 0.35 * sin(r * 40.0 - uTime * 6.0)) * (1.0 + uHot * 1.8);
 					c = mix(c, mix(iris, inner, hole), step(r, R));
 					c += mix(vec3(0.16, 0.18, 0.26), doorCol * 2.4, uOpen) * smoothstep(0.014, 0.0, abs(r - R));
+					c = mix(plain, c, uDoorVis);
 				}
 			}
 			c += vec3(uFlash);
@@ -620,7 +622,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const f = FACES[name];
 		const U = {
 			uKind: { value: 0 }, uColor: { value: new THREE.Color('#ffffff') }, uGlitch: { value: 1 }, uTime: { value: 0 }, uDim: { value: 1 }, uDepth: { value: DEPTH },
-			uOpen: { value: 0 }, uFlash: { value: 0 }, uDoorColor: { value: new THREE.Color('#ffffff') }, uDoorGlitch: { value: 1 }, uHot: { value: 0 }, uRoomO: { value: ROOM_O },
+			uOpen: { value: 0 }, uDoorVis: { value: 0 }, uFlash: { value: 0 }, uDoorColor: { value: new THREE.Color('#ffffff') }, uDoorGlitch: { value: 1 }, uHot: { value: 0 }, uRoomO: { value: ROOM_O },
 		};
 		const mat = (back, w, h) => new THREE.ShaderMaterial({ uniforms: Object.assign({}, U, { uBack: { value: back }, uAspect: { value: w / h }, uSize: { value: new THREE.Vector2(w, h) } }), vertexShader: ROOM_VS, fragmentShader: ROOM_GLSL });
 		const g = new THREE.Group();
@@ -696,6 +698,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		for (const name in FACES) {
 			const u = FACES[name].mat.uniforms, w = map[name];
 			u.uOpen.value = 0;
+			u.uDoorVis.value = room.solved ? 1 : 0;
 			if (dot3(room.slot, w) > 0) {
 				u.uKind.value = 0;
 				u.uColor.value.set(room.colors[dirKey(w)]);
@@ -1010,7 +1013,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	// the floor in perspective from wall w: along (0..1 across the wall) and away (0 at the wall, the
 	// far edge, 1 at the back of the room, the near edge), and a height above the floor
 	function floorPersp(w) {
-		const cx = wallX(w), WN = 820, HN = 750, HY = PB.y - 500, Z = (b) => 1 + (1 - b) * 1.5;
+		const cx = wallX(w), WN = 820, HN = 1200, HY = PB.y - 950, Z = (b) => 1 + (1 - b) * 0.6;   // (gentle perspective: the far edge 1 / 1.6 of the near)
 		const at = (a, b, h = 0) => { const z = Z(b); return { x: cx + (a - 0.5) * WN / z, y: HY + (HN - h * 600) / z }; };
 		return {
 			at,
@@ -2061,6 +2064,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					u.uOpen.value += (open - u.uOpen.value) * Math.min(1, dt * 5);
 					u.uDoorGlitch.value = e && e.to.solved ? 0 : 1;
 					u.uHot.value = vote.dir === name ? vote.hold / VOTE_HOLD : 0;
+					u.uDoorVis.value += ((here.solved ? 1 : 0) - u.uDoorVis.value) * Math.min(1, dt * 2.5);
 				}
 			}
 		}
@@ -2097,10 +2101,10 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		[...str].forEach((ch, i) => { ctx.fillText(ch, cx, y); cx += widths[i]; });
 		ctx.restore();
 	}
-	function fitLabel(ctx, str, x, y, size, fill, maxW) {
+	function fitLabel(ctx, str, x, y, size, fill, maxW, o = {}) {
 		ctx.save(); ctx.font = `800 ${size}px ${FONT}`;
 		const w = ctx.measureText(str).width; ctx.restore();
-		label(ctx, str, x, y, w > maxW ? size * maxW / w : size, fill);
+		label(ctx, str, x, y, w > maxW ? size * maxW / w : size, fill, o);
 	}
 
 	function glitchFill(ctx, x, y, w, h, seed) {
@@ -2237,7 +2241,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			ctx.translate(dx, 0);
 			// the room's time along the top, and the one instruction
 			ctx.fillStyle = warn ? (Math.sin(rt * 12) > 0 ? '#ff4060' : 'white') : col; ctx.fillRect(px0, py0, pw * k, 8);
-			if (!here.solved) fitLabel(ctx, HINTS[here.type] || '', cx, py0 + 54, 30, 'white', pw - 100);
+			if (!here.solved) fitLabel(ctx, HINTS[here.type] || '', cx, py0 + 54, 32, '#000000', pw - 100, { outline: null, outlineWidth: 0 });
 			// the puzzle, this wall's part of it, scaled about the wall's middle
 			ctx.save();
 			ctx.beginPath(); ctx.rect(px0, py0 + 10, pw, ph - 10); ctx.clip();
