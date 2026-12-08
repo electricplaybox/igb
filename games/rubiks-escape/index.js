@@ -53,7 +53,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 
 	/* ---------- tuning: the cinematics ---------- */
 
-	const OPEN_LEN = 8.2;         // the opening, out of deep space
+	const OPEN_LEN = 3.4;         // the opening, out of deep space (quick: a rush in and a hit)
+	const OPEN_HIT = 2.4;         // when the camera lands on the cube
 	const SCRAMBLE = { slow: [4, 0.8], fast: [10, 0.24], frantic: [34, 0.05] };   // moves, seconds each
 	const SCRAMBLE_LEN = 12.5;
 	const DIVE_LEN = 2.6;         // from the orbit into the first piece
@@ -142,11 +143,11 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			length: OPEN_LEN,
 			enter() { setShot(openingShot()); },
 			update(dt, bt) {
-				lightK = easeInOut(between(bt, 1.5, 5.5));
-				stickerDim = easeInOut(between(bt, 2.0, 6.0));
-				if (show.cue(0.2)) show.fx('riser', 0.5, 0.8, 6.4);
-				if (show.cue(4.9)) show.fx('whooshLong', 0.7, 0.8);
-				if (show.cue(6.5)) {
+				lightK = easeInOut(between(bt, 0.3, 2.2));
+				stickerDim = easeInOut(between(bt, 0.5, 2.3));
+				if (show.cue(0.05)) show.fx('riser', 0.5, 1, OPEN_HIT);
+				if (show.cue(OPEN_HIT - 1.1)) show.fx('whooshLong', 0.7, 0.9);
+				if (show.cue(OPEN_HIT)) {
 					show.fx('villainReveal', 0.8); show.fx('boom', 0.6);
 					flash = 0.55; shake3 = 1;
 					for (const c of cubies) c.pulse = 1;
@@ -155,8 +156,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				}
 			},
 			draw(ctx, bt) {
-				const bar = 120 * (1 - easeInOut(between(bt, 6.6, 7.8)));
-				const a = between(bt, 1.0, 1.8) * (1 - between(bt, 4.2, 5.0));
+				const bar = 120 * (1 - easeInOut(between(bt, OPEN_HIT, OPEN_HIT + 0.7)));
+				const a = between(bt, 0.1, 0.5) * (1 - between(bt, 1.6, 2.1));
 				show.onWalls(ctx, function (c, w) {
 					if (bar > 0) { c.fillStyle = '#000'; c.fillRect(0, 0, W, bar); c.fillRect(0, H - bar, W, bar); }
 					if (w === 1 && a > 0) spaced(c, 'SOMEWHERE IN DEEP SPACE', W / 2, H - 200, 38, 'rgba(220,235,255,' + a + ')', 16);
@@ -742,9 +743,9 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		return (dt) => {
 			s += dt;
 			cam.room = false;
-			const u = between(s, 0.4, 6.6);
+			const u = between(s, 0.05, OPEN_HIT);
 			const k = 1 - Math.pow(1 - u, 2.6);
-			if (s > 6.6) orbitStep(dt);
+			if (s > OPEN_HIT) orbitStep(dt);
 			orbitPos(end);
 			const a = (1 - k) * (1 - k), b = 2 * (1 - k) * k, c = k * k;
 			cam.pos.set(a * A.x + b * B.x + c * end.x, a * A.y + b * B.y + c * end.y, a * A.z + b * B.z + c * end.z);
