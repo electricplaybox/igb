@@ -571,7 +571,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				c *= 0.92 + 0.08 * step(0.5, fract(d * 5.0));
 				// black where it meets the next surface, like the plastic between a cube's stickers
 				// a rounded panel set in black, like the plastic between a cube's stickers
-				float sdS = sdRound((vUv - 0.5) * uSize, uSize * 0.5 - 0.008, 0.05);
+				float sdS = sdRound((vUv - 0.5) * uSize, uSize * 0.5 - 0.008, min(0.13, min(uSize.x, uSize.y) * 0.5 - 0.01));
 				c = mix(c, PLASTIC, smoothstep(-0.004, 0.004, sdS));
 			} else {
 				// the back: a lit pane in a dark frame
