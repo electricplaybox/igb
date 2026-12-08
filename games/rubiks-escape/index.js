@@ -428,37 +428,32 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	}
 	let cubeYaw = 0.4, cubeSpin = 0.25, spinBoost = 0, cubeMode = 'spin';
 
-	// the minimap: while you're inside, a little live view of the real cube in the corner of the
-	// right wall (fixed pieces in their colours, broken ones scrambled), the piece you're in
-	// outlined; the outline is on its own layer, seen only by the minimap's camera
-	const MINI = { x: 2 * W + 185 + 12, y: H - 115 - 262, s: 250 };   // (bottom left of the right wall, clear of the desk controls)
-	const miniCam = new THREE.PerspectiveCamera(28, 1, 0.1, 200);
-	miniCam.position.set(7.2, 6.2, 9.6);
-	miniCam.lookAt(0, 0, 0);
-	miniCam.layers.set(1);   // (it sees only the minimap's own wireframe)
-	scene.add(miniCam);
-	// a wireframe of the 3 x 3 x 3 cube, always the same way round, and the piece you're in, solid
+	// the minimap: while you're inside, a little black wireframe of the 3 x 3 x 3 cube floats in
+	// front of the right wall, low on its left, always the same way round (the cube as it sits
+	// in space, seen from the front right and a little above), the piece you're in solid
 	const miniG = new THREE.Group();
-	miniG.position.set(0, 80, 0);   // (out of every other camera's way)
+	miniG.position.copy(ROOM_O).add(new THREE.Vector3(0.95, -0.3, -0.57));
+	miniG.scale.setScalar(0.064);
+	{
+		const D = new THREE.Vector3(7.2, 6.2, 9.6);
+		const yaw = -Math.PI / 2 - Math.atan2(D.x, D.z), tilt = Math.atan2(D.y, Math.hypot(D.x, D.z));
+		miniG.rotation.set(0, yaw, tilt, 'ZYX');
+	}
+	miniG.visible = false;
 	scene.add(miniG);
 	{
-		const pts = [];
+		const bar = new THREE.BoxGeometry(1, 1, 1), black = new THREE.MeshBasicMaterial({ color: 0x000000 }), T = 0.07;
 		for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) {
 			const u = a - 1.5, v = b - 1.5;
-			pts.push(-1.5, u, v, 1.5, u, v, u, -1.5, v, u, 1.5, v, u, v, -1.5, u, v, 1.5);
+			for (const [pos, size] of [[[0, u, v], [3 + T, T, T]], [[u, 0, v], [T, 3 + T, T]], [[u, v, 0], [T, T, 3 + T]]]) {
+				const m = new THREE.Mesh(bar, black);
+				m.position.set(...pos); m.scale.set(...size);
+				miniG.add(m);
+			}
 		}
-		const geo = new THREE.BufferGeometry();
-		geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-		const wire = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: new THREE.Color(0.55, 0.6, 0.8) }));
-		wire.layers.set(1);
-		miniG.add(wire);
 	}
-	const miniMark = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.94, 0.94), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.2, 2.2) }));
-	miniMark.layers.set(1);
-	miniMark.visible = false;
+	const miniMark = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), new THREE.MeshBasicMaterial({ color: 0xffffff }));
 	miniG.add(miniMark);
-	miniCam.position.add(miniG.position);
-	miniCam.lookAt(miniG.position);
 
 	/* the cube's turns */
 
@@ -1688,12 +1683,12 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					for (let r = 0; r < 5; r++) {
 						const want = runs(pic.slice(r * 5, r * 5 + 5)), have = runs(grid.slice(r * 5, r * 5 + 5));
 						const ok = want.join() === have.join();
-						art.text(ctx, want.join(' '), g.x0 - 16, g.y0 + (r + 0.5) * g.cell, { size: 26, weight: 800, font: FONT, fill: ok ? '#6b7088' : 'white', align: 'right' });
+						art.text(ctx, want.join(' '), g.x0 - 16, g.y0 + (r + 0.5) * g.cell, { size: 26, weight: 800, font: FONT, fill: '#000000', alpha: ok ? 0.35 : 1, align: 'right' });
 					}
 					for (let c = 0; c < 5; c++) {
 						const colOf = (a) => [0, 1, 2, 3, 4].map((r) => a[r * 5 + c]);
 						const want = runs(colOf(pic)), ok = want.join() === runs(colOf(grid)).join();
-						want.forEach((n, j) => label(ctx, String(n), g.x0 + (c + 0.5) * g.cell, g.y0 - 18 - (want.length - 1 - j) * 28, 24, ok ? '#6b7088' : 'white'));
+						want.forEach((n, j) => label(ctx, String(n), g.x0 + (c + 0.5) * g.cell, g.y0 - 18 - (want.length - 1 - j) * 28, 24, null, { alpha: ok ? 0.35 : 1 }));
 					}
 					if (solvedWall) label(ctx, 'DONE!', wallX(w), PB.y + 280, 28, GOLD);
 				}
@@ -2318,20 +2313,18 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		glitchFx = Math.max(0, glitchFx - step * 1.2);
 		if (escaped) show.setTimeLeft(finishedAt);   // (the clock stops when you escape)
 		const views = wallRig.views(renderer.domElement.width, renderer.domElement.height);
-		const mini = phase === 'play' && cam.room && here;
-		miniMark.visible = !!mini;
-		if (mini) {
+		miniG.visible = !!(phase === 'play' && cam.room && here && roomState !== 'travel');
+		if (miniG.visible) {
 			miniMark.position.set(here.slot[0], here.slot[1], here.slot[2]);
-			miniMark.material.color.set(here.core ? '#ffffff' : here.main).multiplyScalar(1.6 + 0.4 * Math.sin(rt * 6));
-			const k = renderer.domElement.width / WIDTH, a = roomState === 'travel' ? 0 : 1;
-			if (a) views.push({ camera: miniCam, x: Math.round(MINI.x * k), y: Math.round((H - MINI.y - MINI.s) * k), width: Math.round(MINI.s * k), height: Math.round(MINI.s * k) });
+			miniMark.material.color.set(here.core ? '#ffffff' : here.main);
 		}
 		post.render(views);
 		show.frame(ctx, dt, drawWorld);
 		stepAuto();
 	};
 
-	const label = (ctx, str, x, y, size, fill = 'white', o = {}) => art.text(ctx, str, x, y, Object.assign({ size, weight: 800, font: FONT, fill, outline: INK, outlineWidth: Math.max(4, size * 0.16) }, o));
+	// (all the text in the rooms is plain black: the fill a caller asks for is ignored)
+	const label = (ctx, str, x, y, size, fill, o = {}) => art.text(ctx, str, x, y, Object.assign({ size, weight: 800, font: FONT }, o, { fill: '#000000', outline: null, outlineWidth: 0 }));
 	function spaced(ctx, str, x, y, size, fill, gap) {
 		ctx.save();
 		ctx.font = `500 ${size}px ${FONT}`;
@@ -2520,7 +2513,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			ctx.restore();
 			ctx.restore();
 		}
-		if (solved) for (let w = 0; w < 3; w++) show.slam(ctx, 'SOLVED!', wallX(w), PB.y, 130, rs, { font: TITLE_FONT, exact: true, fill: 'white', alpha: 1 - between(rs, DOOR[0] + 0.3, DOOR[1]) });
+		if (solved) for (let w = 0; w < 3; w++) show.slam(ctx, 'SOLVED!', wallX(w), PB.y, 130, rs, { font: TITLE_FONT, exact: true, plain: true, fill: '#000000', alpha: 1 - between(rs, DOOR[0] + 0.3, DOOR[1]) });
 	}
 
 	function drawNav(ctx) {
@@ -2595,8 +2588,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		if (age > 2.6) { banner = null; return; }
 		if (!banner.warn) return;   // (puzzle names show in the room itself)
 		const a = 1 - between(age, 2.1, 2.6);
-		for (let w = 0; w < 3; w++) show.slam(ctx, banner.title, wallX(w), PB.y - 40, 110, age, { font: TITLE_FONT, exact: true, fill: '#ff4060', alpha: a });
-		for (let w = 0; w < 3; w++) show.slam(ctx, banner.sub, wallX(w), PB.y + 60, 40, age - 0.3, { exact: true, fill: 'white', alpha: a });
+		for (let w = 0; w < 3; w++) show.slam(ctx, banner.title, wallX(w), PB.y - 40, 110, age, { font: TITLE_FONT, exact: true, plain: true, fill: '#000000', alpha: a });
+		for (let w = 0; w < 3; w++) show.slam(ctx, banner.sub, wallX(w), PB.y + 60, 40, age - 0.3, { exact: true, plain: true, fill: '#000000', alpha: a });
 	}
 
 	function drawFinale(ctx, bt) {
