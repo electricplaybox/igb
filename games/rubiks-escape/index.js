@@ -442,7 +442,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	miniG.visible = false;
 	scene.add(miniG);
 	{
-		const bar = new THREE.BoxGeometry(1, 1, 1), black = new THREE.MeshBasicMaterial({ color: 0x000000 }), T = 0.07;
+		const bar = new THREE.BoxGeometry(1, 1, 1), black = new THREE.MeshBasicMaterial({ color: 0x000000 }), T = 0.035;
 		for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) {
 			const u = a - 1.5, v = b - 1.5;
 			for (const [pos, size] of [[[0, u, v], [3 + T, T, T]], [[u, 0, v], [T, 3 + T, T]], [[u, v, 0], [T, T, 3 + T]]]) {
