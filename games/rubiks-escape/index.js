@@ -1993,13 +1993,32 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		if (best && vote.dir === best.e.dir) vote.hold += dt;
 		else if (best) { vote.dir = best.e.dir; vote.hold = dt; show.fx('lockIn', 0.4); }
 		else { vote.hold = Math.max(0, vote.hold - dt * 2); if (vote.hold <= 0) vote.dir = null; }
-		if (vote.dir && vote.hold >= VOTE_HOLD) {
-			const e = exits.find((q) => q.dir === vote.dir);
-			travel = { dir: e.dir, to: e.to };
-			toState('travel');
-			setShot(travelShot(e.dir));
-			show.fx('whoosh', 0.8, 1.1);
+		if (vote.dir && vote.hold >= VOTE_HOLD) goThrough(vote.dir);
+	}
+	function goThrough(dir) {
+		const e = exitsOf(here).find((q) => q.dir === dir);
+		if (!e || roomState !== 'nav') return false;
+		travel = { dir: e.dir, to: e.to };
+		toState('travel');
+		setShot(travelShot(e.dir));
+		show.fx('whoosh', 0.8, 1.1);
+		return true;
+	}
+	// choosing a door by touch: a side wall's door itself, or a door's zone on the front wall's map
+	const NAV_S = 470, navMap = () => ({ x0: wallX(1) - NAV_S / 2, y0: PB.y - NAV_S / 2 + 20, S: NAV_S });
+	function navTap(at) {
+		const w = clamp(Math.floor(at.x / W), 0, 2);
+		if (w === 1) {
+			const m = navMap();
+			const p = { px: (at.x - m.x0) / m.S, pz: 1 - (at.y - m.y0) / m.S };
+			if (p.px < 0 || p.px > 1 || p.pz < 0 || p.pz > 1) return;
+			const z = zoneOf(p);
+			if (z && goThrough(z)) return;
+			show.fx('wrong', 0.25);
+			return;
 		}
+		// the side walls: anywhere on the wall picks its door
+		if (!goThrough(w === 0 ? 'left' : 'right')) show.fx('wrong', 0.25);
 	}
 
 	function award(i, n) { if (i >= 0 && i < count) scores[i] += n; }
@@ -2313,8 +2332,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const exits = exitsOf(here);
 		const has = (d) => exits.find((e) => e.dir === d);
 		label(ctx, 'PICK A DOOR', wallX(1), 168, 60, CYAN, { font: TITLE_FONT, weight: 400 });
-		fitLabel(ctx, 'MORE THAN HALF OF YOU: STAND IN A DOOR\'S ZONE TOGETHER', wallX(1), 222, 28, 'white', W - 260);
-		const S = 470, x0 = wallX(1) - S / 2, y0 = PB.y - S / 2 + 20;
+		fitLabel(ctx, 'TAP A DOOR ON THE MAP OR A SIDE WALL, OR STAND IN ITS ZONE TOGETHER', wallX(1), 222, 28, 'white', W - 260);
+		const { S, x0, y0 } = navMap();
 		panel(ctx, x0 - 40, y0 - 50, S + 80, S + 80, CYAN);
 		floorPlan(ctx, x0, y0, S);
 		const zone = (d, path, lx, ly, arrow) => {
@@ -2353,7 +2372,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			const e = has(d), cx = w * W + W / 2;
 			if (e) {
 				label(ctx, d === 'left' ? '◀ GO LEFT' : 'GO RIGHT ▶', cx, 230, 64, 'white', { font: TITLE_FONT, weight: 400 });
-				label(ctx, 'STAND BY THIS WALL', cx, 300, 30, '#cfd6ff');
+				label(ctx, 'TAP THIS WALL, OR STAND BY IT', cx, 300, 30, '#cfd6ff');
 				label(ctx, e.to.solved ? 'THAT PIECE IS FIXED' : 'THAT PIECE IS BROKEN', cx, 820, 34, e.to.solved ? 'white' : MAGENTA);
 			}
 		};
@@ -2426,6 +2445,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	function tap(at) {
 		if (!at || at.x < 0 || at.x > 3 * W) return;
 		if (show.paused) return;
+		if (phase === 'play' && roomState === 'nav' && here) { navTap(at); return; }
 		if (phase !== 'play' || roomState !== 'puzzle' || !here || here.solved) return;
 		const r = reachable(at.x);
 		const P = PUZ[here.type];
