@@ -2098,7 +2098,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			ctx.fillStyle = '#05050a'; ctx.fill();
 			ctx.beginPath(); ctx.arc(q.x, q.y, PORTAL_R * 0.84 * (0.6 + 0.4 * doorVis), 0, Math.PI * 2);
 			if (to.solved) { ctx.fillStyle = to.main; ctx.fill(); }
-			else { ctx.save(); ctx.clip(); glitchFill(ctx, q.x - PORTAL_R, q.y - PORTAL_R, PORTAL_R * 2, PORTAL_R * 2, d.length); ctx.restore(); }
+			else { ctx.fillStyle = '#1a1a26'; ctx.fill(); }   // (a broken piece beyond: plain dark, no scrambled colours)
 			// which way it goes
 			ctx.fillStyle = 'white';
 			ctx.translate(q.x, q.y);
@@ -2224,7 +2224,9 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					const e = exits.find((q) => q.dir === name);
 					const open = roomState === 'nav' || roomState === 'colour' || (roomState === 'travel' && travel && travel.dir === name) ? 1 : 0;
 					u.uOpen.value += (open - u.uOpen.value) * Math.min(1, dt * 5);
-					u.uDoorGlitch.value = e && e.to.solved ? 0 : 1;
+					// (no scrambled colours in a door: the next piece's colour if it's fixed, plain dark if not)
+					u.uDoorGlitch.value = 0;
+					if (e) u.uDoorColor.value.set(e.to.solved ? e.to.main : '#1a1a26');
 					u.uHot.value = vote.dir === name ? vote.hold / VOTE_HOLD : 0;
 					u.uDoorVis.value = doorVis;
 				}
