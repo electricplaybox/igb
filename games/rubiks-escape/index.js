@@ -1039,8 +1039,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			at,
 			// (no platform: the tiles float on the wall; just which side is the wall)
 			platform(ctx) {
-				const t = at(0.5, -0.04);
-				label(ctx, 'THIS WALL', t.x, t.y - 16, 18, '#000000', { outline: null, outlineWidth: 0 });
 			},
 			// each player a little cube standing on the floor, in their colour
 			players(ctx) {
@@ -1151,7 +1149,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			},
 			done: (st) => st.round >= 1,
 			draw(ctx, st) {
-				const msg = st.mode === 'show' ? 'WATCH...' : st.mode === 'input' ? 'YOUR TURN  ' + st.idx + ' / ' + st.seq.length : 'DONE!';
+				const msg = st.mode === 'show' ? 'WATCH...' : st.mode === 'input' ? 'YOUR TURN' : 'DONE!';
 				for (let w = 0; w < 3; w++) {
 					label(ctx, msg, wallX(w), PB.y + 272, 36, st.mode === 'input' ? GOLD : 'white');
 				}
@@ -1427,7 +1425,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					}
 					P3.players(ctx);
 				}
-				for (let w = 0; w < 3; w++) label(ctx, st.mode === 'show' ? 'WATCH THE PATH...' : 'WALK IT! ' + st.prog + ' / ' + st.path.length, wallX(w), PB.y - 262, 26, st.mode === 'show' ? 'white' : GOLD);
+				for (let w = 0; w < 3; w++) label(ctx, st.mode === 'show' ? 'WATCH THE PATH...' : 'WALK IT!', wallX(w), PB.y - 262, 26, st.mode === 'show' ? 'white' : GOLD);
 			},
 		},
 		flow: {
@@ -1622,7 +1620,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				art.circle(ctx, sx, sy, ss * 0.22, { fill: GOLD });
 				const [ex, ey, es] = pos[st.line[st.line.length - 1]];
 				art.circle(ctx, ex, ey, es * (0.2 + 0.05 * Math.sin(rt * 8)), { fill: 'white' });
-				for (let w = 0; w < 3; w++) label(ctx, st.line.length + ' / ' + st.open.size, wallX(w), PB.y + 262, 28, '#cfd6ff');
 			},
 		},
 		picross: {
@@ -1764,7 +1761,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					ctx.restore();
 					if (i === st.wrong && st.wrongT > 0) { ctx.save(); ctx.globalAlpha *= st.wrongT; ctx.fillStyle = 'rgba(255,64,96,0.7)'; ctx.fillRect(x - s * 0.45, y - s * 0.45, s * 0.9, s * 0.9); ctx.restore(); }
 				});
-				const msg = st.mode === 'show' ? 'REMEMBER THIS...' : 'TAP THEM BACK  ' + st.found.size + ' / ' + st.pat.size + (st.strikes ? '   ' + '✕'.repeat(st.strikes) : '');
+				const msg = st.mode === 'show' ? 'REMEMBER THIS...' : 'TAP THEM BACK';
 				for (let w = 0; w < 3; w++) label(ctx, msg, wallX(w), PB.y + 262, 28, st.mode === 'show' ? 'white' : GOLD);
 			},
 		},
@@ -2248,7 +2245,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 8;
 		ctx.beginPath(); ctx.moveTo(x0, y0 + S); ctx.lineTo(x0, y0); ctx.lineTo(x0 + S, y0); ctx.lineTo(x0 + S, y0 + S); ctx.stroke();
 		ctx.restore();
-		label(ctx, 'THIS WALL', x0 + S / 2, y0 - 2, 18, '#9aa3c8', { outlineWidth: 4 });
 	}
 	function planPlayers(ctx, x0, y0, S, w = 1) {
 		for (const q of trackedPlayers()) {
@@ -2411,7 +2407,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const a = 1 - between(rs, COLOUR_LEN - 0.4, COLOUR_LEN);
 		show.onWalls(ctx, function (c) {
 			show.slam(c, 'PIECE FIXED!', W / 2, 420, 110, rs - 0.5, { font: TITLE_FONT, exact: true, fill: 'white', alpha: a });
-			show.slam(c, n + ' OF ' + ROOMS, W / 2, 540, 64, rs - 0.9, { font: TITLE_FONT, exact: true, fill: 'white', alpha: a });
 		});
 	}
 
