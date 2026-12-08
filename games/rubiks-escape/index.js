@@ -695,8 +695,11 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		if (s[0]) return { F: [s[0], 0, 0], E: [s[0], 0, 0], entry: 'front' };
 		return { F: [0, 0, 1], E: [0, s[1], 0], entry: s[1] > 0 ? 'up' : 'down' };
 	}
+	// Every room faces the same way in the cube: you always look along -z (the way you dived in),
+	// +x on your right, so the cube never turns round you as you go, and the minimap matches
+	const VIEW_F = [0, 0, -1];
 	function roomDirs(s) {
-		const F = roomFrame(s).F, R = [-F[2], 0, F[0]];
+		const F = VIEW_F, R = [-F[2], 0, F[0]];
 		return { front: F, back: F.map((v) => -v), right: R, left: R.map((v) => -v), up: [0, 1, 0], down: [0, -1, 0] };
 	}
 	const neighbourOf = (s, w) => {
@@ -1903,7 +1906,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		// the first room: the centre piece of the face turned toward the camera, so the dive goes
 		// straight in through the sticker in front of us (no swinging round the cube)
 		const d = cam.room ? new THREE.Vector3(0, 0, 1) : cam.pos;
-		const face = Math.abs(d.x) > Math.abs(d.z) ? [Math.sign(d.x) || 1, 0, 0] : [0, 0, Math.sign(d.z) || 1];
+		const face = [0, 0, 1];   // (the front face's centre: diving in along -z, the way every room faces)
 		here = rooms[slotKey(face)];
 		t = 0;
 	}
@@ -1940,7 +1943,15 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		vote = { dir: null, hold: 0 };
 		toState('arrive');
 		arriveLen = from === 'sticker' ? ARRIVE_FRONT : ARRIVE_SIDE;
-		setShot(from === 'sticker' ? arriveEntryShot(roomFrame(room.slot).entry) : arriveSideShot(from));
+		// in through the sticker: the face of the room it is (diving in, that's the back wall, so
+		// you go straight in, still facing the same way)
+		let entry = from;
+		if (from === 'sticker') {
+			const E = roomFrame(room.slot).E, map = roomDirs(room.slot);
+			entry = Object.keys(map).find((n) => dot3(map[n], E) === 1) || 'back';
+		}
+		if (entry === 'back' || entry === 'left' || entry === 'right') arriveLen = ARRIVE_SIDE;
+		setShot(entry === 'front' || entry === 'up' || entry === 'down' ? arriveEntryShot(entry) : arriveSideShot(entry));
 	}
 
 	function toState(s) {
