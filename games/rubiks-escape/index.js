@@ -681,6 +681,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const exits = {};
 		for (const name in FACES) { const nb = neighbourOf(room.slot, map[name]); if (nb) exits[name] = nb; }
 		const addCover = (dir, m) => { (covers[dir] = covers[dir] || []).push(m); };
+		const sides = [];
 		for (const name in FACES) {
 			const f = FACES[name], flat = name === 'up' || name === 'down', fmat = flat ? mat.flat : mat.wall;
 			const holes = [];
@@ -715,13 +716,28 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				addCover(h.dir, cover);
 			}
 			g.add(fg);
+			sides.push({ name, f, flat, fg, seam, pane, holes });
 		}
 		const light = new THREE.PointLight(0xffffff, 1.4, 4.5, 1.2);
 		g.add(light);
 		roomG.add(g);
-		return { g, mat, covers, room };
+		return { g, mat, covers, room, sides, cubeK: 0 };
 	}
-	let modules = [];   // the room you're in first, then the rooms next door
+	let modules = [];
+	// a room on its way to a perfect cube (k 0 to 1): its walls rebuilt taller, so their doors stay
+	// square, and its ceiling and floor carried out to meet them
+	function reshape(m, k) {
+		if (Math.abs(m.cubeK - k) < 0.003 && !(k === 0 && m.cubeK !== 0) && !(k === 1 && m.cubeK !== 1)) return;
+		m.cubeK = k;
+		const hh = lerp(RY, ROOM_S, k);
+		for (const sd of m.sides) {
+			if (sd.flat) { sd.fg.position.y = (sd.name === 'up' ? 1 : -1) * (hh - RY); continue; }
+			sd.pane.geometry.dispose();
+			sd.pane.geometry = paneGeo(sd.f.hw, hh, sd.holes);
+			if (sd.seam.geometry !== GEO.wallSeam.back) sd.seam.geometry.dispose();
+			sd.seam.geometry = k === 0 ? GEO.wallSeam.back : seamGeo(sd.f.hw, hh).back;
+		}
+	}   // the room you're in first, then the rooms next door
 	// every other room, very faint (seen once the camera draws back out of a cleared room)
 	const ghostG = new THREE.Group();
 	roomG.add(ghostG);
@@ -2409,7 +2425,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		zoomT = clamp(zoomT + (zoomOn ? dt / 1.6 : -dt / 0.7), 0, 1);
 		zoomK = easeInOut(zoomT);
 		modules.forEach((m, k) => { if (k > 0) m.g.visible = zoomK < 0.35; });
-		if (modules[0]) modules[0].g.scale.y = cubeY();
+		if (modules[0]) reshape(modules[0], zoomK);
 		ghostG.scale.y = cubeY();
 		ghostG.visible = zoomK > 0.01;
 		for (const o of ghostG.children) o.material.opacity = o.userData.ghost * zoomK;
