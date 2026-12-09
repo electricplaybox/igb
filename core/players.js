@@ -57,6 +57,16 @@ IGB.players = (function () {
 
 	const SCRIPT_URL = document.currentScript ? document.currentScript.src : location.href;   // (to find three.js from here)
 
+	// At a desk (not in the box: no Vuplex, no ?players= from the host), WebGL canvases keep their
+	// last frame, so the simulator can copy them onto its walls whenever it draws (its GAME ON WALLS)
+	if (!window.vuplex && !new URLSearchParams(location.search).has('players')) {
+		const getContext = HTMLCanvasElement.prototype.getContext;
+		HTMLCanvasElement.prototype.getContext = function (type, opts) {
+			if (/webgl/.test(type)) opts = Object.assign({}, opts, { preserveDrawingBuffer: true });
+			return getContext.call(this, type, opts);
+		};
+	}
+
 	const SLOTS = 7;       // the tracker can report up to seven people
 	const CONTROLLABLE = 6;
 	const DEBUG_RATE = 20; // simulated updates per second
@@ -508,6 +518,43 @@ IGB.players = (function () {
 			return m;
 		});
 		const NORMALS = [P(1, 0, 0), P(0, 0, -1), P(-1, 0, 0)];
+		// The game on the walls (GAME ON WALLS: the button, or G): every canvas on the hub's walls
+		// copied into a strip, left | front | right like the world, a third of it on each wall
+		const STRIP = { w: 1536, h: 320 };
+		const strip = document.createElement('canvas');
+		strip.width = STRIP.w; strip.height = STRIP.h;
+		const sx = strip.getContext('2d');
+		const liveTex = new THREE.CanvasTexture(strip);
+		liveTex.colorSpace = THREE.SRGBColorSpace;
+		const plainMats = walls.map((m) => m.material);
+		const liveMat = new THREE.MeshBasicMaterial({ map: liveTex, side: THREE.DoubleSide, toneMapped: false });
+		walls.forEach((m, n) => { const uv = m.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, (n + uv.getX(i)) / 3); uv.needsUpdate = true; });
+		let live = false;
+		try { live = localStorage.getItem('igb-sim-live') === '1'; } catch (e) { /* (no storage) */ }
+		let layers = [], layersAt = -1e9;
+		// (which canvases, and where, is looked up a few times a second, not every frame)
+		function findLayers(now) {
+			layersAt = now; layers = [];
+			const world = document.querySelector('igb-world');
+			const box = world && world.getBoundingClientRect();
+			if (!box || !box.width) return;
+			const kx = STRIP.w / box.width, ky = STRIP.h / box.height;
+			for (const c of world.querySelectorAll('canvas')) {
+				if (!c.width || !c.height) continue;
+				const st = getComputedStyle(c);
+				if (st.display === 'none' || st.visibility === 'hidden' || +st.opacity === 0) continue;
+				const r = c.getBoundingClientRect();
+				if (r.width < 2 || r.height < 2 || r.right < box.left || r.left > box.right) continue;
+				layers.push({ c, x: (r.left - box.left) * kx, y: (r.top - box.top) * ky, w: r.width * kx, h: r.height * ky });
+			}
+		}
+		function copyWalls(now) {
+			if (now - layersAt > 400) findLayers(now);
+			sx.fillStyle = '#000';
+			sx.fillRect(0, 0, STRIP.w, STRIP.h);
+			for (const l of layers) { try { sx.drawImage(l.c, l.x, l.y, l.w, l.h); } catch (e) { /* (a canvas mid-resize) */ } }
+			liveTex.needsUpdate = true;
+		}
 		const edge = [[-1, 0, -1], [-1, HR, -1], [-1, HR, -1], [-1, HR, 1], [-1, HR, 1], [1, HR, 1], [1, HR, 1], [1, HR, -1], [1, HR, -1], [1, 0, -1], [-1, 0, 1], [-1, HR, 1], [1, 0, 1], [1, HR, 1], [-1, 0, -1], [-1, 0, 1], [-1, 0, 1], [1, 0, 1], [1, 0, 1], [1, 0, -1]];
 		scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(edge.map((e) => P(...e))), new THREE.LineBasicMaterial({ color: '#a8c4ff', transparent: true, opacity: 0.55 })));
 
@@ -569,7 +616,10 @@ IGB.players = (function () {
 			if (!simOn() || document.hidden) return;
 			const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000), ts = now / 1000;
 			last = now;
-			walls.forEach((m, n) => m.material.emissive.set(SIM.hover === n ? '#2e3f88' : '#141c44'));
+			plainMats.forEach((m, n) => m.emissive.set(SIM.hover === n ? '#2e3f88' : '#141c44'));
+			if (live) copyWalls(now);
+			const onWalls = live && layers.length > 0;   // (nothing drawn on the walls, say the menu: the plain box)
+			walls.forEach((m, n) => { const want = onWalls ? liveMat : plainMats[n]; if (m.material !== want) m.material = want; });
 			floor.material.emissive.set(SIM.hover === 3 ? '#141c40' : '#000000');
 			tokens.forEach((tk, i) => {
 				const p = players[i];
@@ -643,6 +693,11 @@ IGB.players = (function () {
 		return {
 			el: renderer.domElement,
 			foot,
+			get live() { return live; },
+			setLive(on) {
+				live = !!on; layersAt = -1e9;
+				try { localStorage.setItem('igb-sim-live', live ? '1' : '0'); } catch (e) { /* (no storage) */ }
+			},
 			// what's under the mouse: { wall (0 left, 1 front, 2 right, 3 floor), X, y, Z } in room units
 			pick(e) {
 				const r = renderer.domElement.getBoundingClientRect();
@@ -765,7 +820,7 @@ IGB.players = (function () {
 	function mountSimulator($parent) {
 		$simulator = $(`
 			<gamebox-simulator>
-				<gamebox-view><canvas></canvas></gamebox-view>
+				<gamebox-view><canvas></canvas><button sim-live title="Show the game on the box's walls (G)">GAME ON WALLS</button></gamebox-view>
 				<gamebox-panel>
 					<gamebox-player></gamebox-player>
 					<gamebox-focus>CLICK SCREEN TO ENABLE KEYBOARD</gamebox-focus>
@@ -779,6 +834,7 @@ IGB.players = (function () {
 						<span><kbd k=floor class=mouse>MOUSE ON FLOOR</kbd></span><span>MOVE</span>
 						<span><kbd k=wall class=mouse>MOUSE ON WALL</kbd></span><span>GAZE</span>
 						<span><kbd k=click class=mouse>CLICK WALL</kbd></span><span>TOUCH</span>
+						<span><kbd k=g>G</kbd></span><span>GAME ON WALLS</span>
 					</gamebox-hint>
 				</gamebox-panel>
 			</gamebox-simulator>
@@ -794,6 +850,7 @@ IGB.players = (function () {
 		import(new URL('../lib/three/three.module.min.js', SCRIPT_URL).href).then((THREE) => {
 			try {
 				sim3 = make3D(THREE, view); canvas.style.display = 'none';
+				$simulator.find('[sim-live]').addClass('ready').toggleClass('on', sim3.live);
 				$simulator.find('gamebox-panel').css({ top: 'auto', bottom: SIM.h - sim3.foot + 'px' });   // (its foot level with the box's)
 			} catch (err) { console.warn('simulator: no 3D', err); sim3 = null; }
 		}, (err) => console.warn('simulator: no three.js', err));
@@ -816,6 +873,7 @@ IGB.players = (function () {
 		});
 		$(view).on('mouseleave', () => { SIM.hover = -1; });
 		$(view).on('click', function (e) {
+			if (e.target.closest('[sim-live]')) return;   // (the GAME ON WALLS button)
 			const h = under(e);
 			if (!h || selected < 0) return;
 			e.stopPropagation();
@@ -825,6 +883,8 @@ IGB.players = (function () {
 			touch({ wall: h.wall, u: h.wall === 1 ? (h.X + 1) / 2 : h.wall === 0 ? (h.Z + 1) / 2 : (1 - h.Z) / 2, v: 1 - h.y / HR });
 		});
 
+		const toggleLive = () => { if (!sim3) return; sim3.setLive(!sim3.live); $simulator.find('[sim-live]').toggleClass('on', sim3.live); flash(sim3.live ? 'GAME ON WALLS' : 'PLAIN WALLS'); };
+		$simulator.on('click', '[sim-live]', function (e) { e.stopPropagation(); toggleLive(); });
 		$simulator.on('click', '[pip]', function (e) { e.stopPropagation(); const n = +this.getAttribute('pip'); select(n === selected ? -1 : n); });
 
 		$(document).on('keydown', function (e) {
@@ -841,6 +901,7 @@ IGB.players = (function () {
 				you.cm = HEIGHTS[n]; flash(you.cm + ' CM'); hud(); return;
 			}
 			if (k === 'h') { you.help = !you.help; hud(); return; }
+			if (k === 'g') { toggleLive(); return; }
 			if (k === 'r') { randomMove(); return; }
 			keys.add(k);
 			if (k.startsWith('arrow')) e.preventDefault();
