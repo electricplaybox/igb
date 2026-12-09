@@ -722,8 +722,11 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					veil.position.set(h.x, h.y, -f.d0 - WALL_T);
 					fg.add(veil);
 				}
-				const cg = (h.portal ? GEO.pcover : GEO.cover).clone();
-				const cover = new THREE.Mesh(cg, fmat);
+				// the wall across a door: four strips round a square opening that grows as it opens
+				const cover = new THREE.Group();
+				cover.userData.s = h.s + 0.02;
+				for (let k = 0; k < 4; k++) cover.add(new THREE.Mesh(UNIT_PLANE, fmat));
+				setOpening(cover, 0);
 				cover.position.set(h.x, h.y, -f.d0 - DEPTH + 0.003);
 				fg.add(cover);
 				addCover(h.dir, cover);
@@ -737,6 +740,18 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		return { g, mat, covers, room, sides, cubeK: 0 };
 	}
 	let modules = [];
+	const UNIT_PLANE = new THREE.PlaneGeometry(1, 1);
+	// a door's cover with an opening of fraction a (0 shut, 1 wide open) in its middle
+	function setOpening(cover, a) {
+		const S = cover.userData.s, o = S * a, t = (S - o) / 2;
+		const [top, bot, lft, rgt] = cover.children;
+		top.scale.set(S, t, 1); top.position.set(0, S / 2 - t / 2, 0);
+		bot.scale.set(S, t, 1); bot.position.set(0, -S / 2 + t / 2, 0);
+		lft.scale.set(t, Math.max(o, 0.0001), 1); lft.position.set(-S / 2 + t / 2, 0, 0);
+		rgt.scale.set(t, Math.max(o, 0.0001), 1); rgt.position.set(S / 2 - t / 2, 0, 0);
+		cover.visible = a < 0.999;
+		cover.userData.a = a;
+	}
 	// a room on its way to a perfect cube (k 0 to 1): its walls rebuilt taller, so their doors stay
 	// square, and its ceiling and floor carried out to meet them
 	const EXPLODE = 0;   // (no exploding: the sides stay put)
@@ -777,7 +792,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	}
 	function layoutRooms(room) {
 		layoutGhosts(room);
-		for (const m of modules) { roomG.remove(m.g); m.mat.dispose(); m.g.traverse((o) => { if (o.geometry && !Object.values(GEO).includes(o.geometry) && !Object.values(GEO.wallSeam).concat(Object.values(GEO.flatSeam)).includes(o.geometry) && !Object.values(tunnelGeos).includes(o.geometry)) o.geometry.dispose(); if (o.material && o.material.isMeshBasicMaterial) o.material.dispose(); }); }
+		for (const m of modules) { roomG.remove(m.g); m.mat.dispose(); m.g.traverse((o) => { if (o.geometry && !Object.values(GEO).includes(o.geometry) && !Object.values(GEO.wallSeam).concat(Object.values(GEO.flatSeam)).includes(o.geometry) && !Object.values(tunnelGeos).includes(o.geometry) && o.geometry !== UNIT_PLANE) o.geometry.dispose(); if (o.material && o.material.isMeshBasicMaterial) o.material.dispose(); }); }
 		modules = [buildModule(room, new THREE.Vector3())];
 		const map = roomDirs(room.slot);
 		for (const name in FACES) {
@@ -2453,7 +2468,9 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				for (const name in m.covers) {
 					// this room's doors open as it's cleared; next door, only the door back to here
 					const open = k === 0 || name === m.back ? cv : 1;
-					for (const c of m.covers[name]) { c.scale.setScalar(1); c.visible = open > 0.5; }   // (no shrinking: the door is simply there)
+					// (the door grows open: its opening widens from nothing to the whole door)
+					const a = easeOut(1 - open);
+					for (const c of m.covers[name]) if (Math.abs((c.userData.a ?? -1) - a) > 0.002) setOpening(c, a);
 				}
 			});
 		}
