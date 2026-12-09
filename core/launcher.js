@@ -24,9 +24,12 @@ $(function () {
 
 	/* ---------- scaling ---------- */
 
+	const STRIP_BIG = 0.6;   // (keep in step with --strip-w in launcher.css)
 	function resize() {
-		const scale = window.innerWidth / IGB.WIDTH;
-		$igb.css({ height: IGB.H * scale + 'px' });
+		// (the desk simulator's GAME ON WALLS mode, html.igb-sim-big, shrinks the walls to the top: players.js)
+		const big = document.documentElement.classList.contains('igb-sim-big');
+		const scale = window.innerWidth * (big ? STRIP_BIG : 1) / IGB.WIDTH;
+		$igb.css({ height: IGB.H * scale + 'px', width: big ? IGB.WIDTH * scale + 'px' : '' });
 		$world.css({ transform: `scale(${scale})` });
 		IGB.setScale(scale);
 	}

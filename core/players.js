@@ -448,7 +448,7 @@ IGB.players = (function () {
 	   y up, Z toward the front wall; three's z runs the other way. */
 	let sim3 = null;
 	function make3D(THREE, host) {
-		const W = SIM.w, H = SIM.h;
+		let W = SIM.w, H = SIM.h;
 		const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 		renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 		renderer.setSize(W, H);
@@ -478,8 +478,10 @@ IGB.players = (function () {
 		const camera = new THREE.PerspectiveCamera(30, W / H, 0.1, 60);
 		camera.position.copy(P(...SIM.eye));
 		camera.lookAt(P(...SIM.at));
-		// (fit the box to the canvas: widen or narrow the view, then centre it)
-		{
+		// (fit the box to the canvas: widen or narrow the view, then centre it; again whenever it's resized)
+		let foot = 0;
+		function fit() {
+			camera.fov = 30; camera.aspect = W / H; camera.clearViewOffset();
 			camera.updateMatrixWorld(); camera.updateProjectionMatrix();
 			let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
 			for (const X of [-1, 1]) for (const Z of [-1, 1]) for (const y of [0, HR]) { const v = P(X, y, Z).project(camera); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
@@ -490,10 +492,11 @@ IGB.players = (function () {
 			for (const X of [-1, 1]) for (const Z of [-1, 1]) for (const y of [0, HR]) { const v = P(X, y, Z).project(camera); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
 			camera.setViewOffset(W, H, (x0 + x1) / 2 * W / 2, -(y0 + y1) / 2 * H / 2, W, H);
 			camera.updateMatrixWorld();
+			// (where the box's foot is on the canvas, so the controls card can line up with it)
+			foot = 0;
+			for (const X of [-1, 1]) for (const Z of [-1, 1]) { const v = P(X, 0, Z).project(camera); foot = Math.max(foot, (1 - v.y) / 2 * H); }
 		}
-		// (where the box's foot is on the canvas, so the controls card can line up with it)
-		let foot = 0;
-		for (const X of [-1, 1]) for (const Z of [-1, 1]) { const v = P(X, 0, Z).project(camera); foot = Math.max(foot, (1 - v.y) / 2 * H); }
+		fit();
 		scene.add(new THREE.HemisphereLight('#c8d4ff', '#1a1a34', 1.1));
 		const sun = new THREE.DirectionalLight('#ffffff', 1.8);
 		sun.position.copy(P(-1.2, 4, -2.2)); sun.castShadow = true;
@@ -520,7 +523,7 @@ IGB.players = (function () {
 		const NORMALS = [P(1, 0, 0), P(0, 0, -1), P(-1, 0, 0)];
 		// The game on the walls (GAME ON WALLS: the button, or G): every canvas on the hub's walls
 		// copied into a strip, left | front | right like the world, a third of it on each wall
-		const STRIP = { w: 1536, h: 320 };
+		const STRIP = { w: 1536, h: 320 };   // (twice that while the box is big: resize)
 		const strip = document.createElement('canvas');
 		strip.width = STRIP.w; strip.height = STRIP.h;
 		const sx = strip.getContext('2d');
@@ -692,7 +695,14 @@ IGB.players = (function () {
 		requestAnimationFrame(frame);
 		return {
 			el: renderer.domElement,
-			foot,
+			get foot() { return foot; },
+			resize(w, h) {
+				W = Math.round(w); H = Math.round(h);
+				renderer.setSize(W, H);
+				fit();
+				const k = H > SIM.h * 1.5 ? 2 : 1;
+				if (strip.width !== 1536 * k) { STRIP.w = strip.width = 1536 * k; STRIP.h = strip.height = 320 * k; layersAt = -1e9; liveTex.dispose(); }
+			},
 			get live() { return live; },
 			setLive(on) {
 				live = !!on; layersAt = -1e9;
@@ -851,6 +861,7 @@ IGB.players = (function () {
 			try {
 				sim3 = make3D(THREE, view); canvas.style.display = 'none';
 				$simulator.find('[sim-live]').addClass('ready').toggleClass('on', sim3.live);
+				layoutBig();
 				$simulator.find('gamebox-panel').css({ top: 'auto', bottom: SIM.h - sim3.foot + 'px' });   // (its foot level with the box's)
 			} catch (err) { console.warn('simulator: no 3D', err); sim3 = null; }
 		}, (err) => console.warn('simulator: no three.js', err));
@@ -883,7 +894,30 @@ IGB.players = (function () {
 			touch({ wall: h.wall, u: h.wall === 1 ? (h.X + 1) / 2 : h.wall === 0 ? (h.Z + 1) / 2 : (1 - h.Z) / 2, v: 1 - h.y / HR });
 		});
 
-		const toggleLive = () => { if (!sim3) return; sim3.setLive(!sim3.live); $simulator.find('[sim-live]').toggleClass('on', sim3.live); flash(sim3.live ? 'GAME ON WALLS' : 'PLAIN WALLS'); };
+		const toggleLive = () => { if (!sim3) return; sim3.setLive(!sim3.live); $simulator.find('[sim-live]').toggleClass('on', sim3.live); flash(sim3.live ? 'GAME ON WALLS' : 'PLAIN WALLS'); layoutBig(); };
+		// GAME ON WALLS makes the box big: the walls' strip shrinks to the top of the window
+		// (html.igb-sim-big, --strip-w: launcher.css, launcher.js) and the box fills what's under it
+		function layoutBig() {
+			if (!sim3) return;
+			const big = sim3.live, root = document.documentElement;
+			const was = root.classList.contains('igb-sim-big');
+			root.classList.toggle('igb-sim-big', big);
+			if (big !== was) $(window).trigger('resize');   // (the launcher rescales the walls)
+			const $panel = $simulator.find('gamebox-panel');
+			let w = SIM.w, h = SIM.h;
+			if (big) {
+				const top = $simulator.parent()[0].getBoundingClientRect().top;
+				const room = Math.max(SIM.h, window.innerHeight - top - 16);
+				const across = Math.max(SIM.w, window.innerWidth - ($panel.outerWidth() || 180) - 48);
+				h = Math.min(room, across * SIM.h / SIM.w); w = h * SIM.w / SIM.h;
+			}
+			w = Math.round(w); h = Math.round(h);
+			$simulator.add($simulator.find('gamebox-view')).add($simulator.parent('igb-simulator')).css({ width: w, height: h });
+			$simulator.parent('igb-simulator').css({ marginRight: big ? ($panel.outerWidth() || 180) : '' });   // (centre the box and its card together)
+			sim3.resize(w, h);
+			$panel.css({ left: w, top: 'auto', bottom: h - sim3.foot + 'px' });
+		}
+		$(window).on('resize', () => { if (sim3 && sim3.live) setTimeout(layoutBig, 0); });
 		$simulator.on('click', '[sim-live]', function (e) { e.stopPropagation(); toggleLive(); });
 		$simulator.on('click', '[pip]', function (e) { e.stopPropagation(); const n = +this.getAttribute('pip'); select(n === selected ? -1 : n); });
 
