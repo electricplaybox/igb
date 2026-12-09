@@ -2465,7 +2465,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		glitchFx = Math.max(0, glitchFx - step * 1.2);
 		if (escaped) show.setTimeLeft(finishedAt);   // (the clock stops when you escape)
 		const views = wallRig.views(renderer.domElement.width, renderer.domElement.height);
-		miniG.visible = !!(phase === 'play' && cam.room && here && roomState !== 'travel' && zoomK < 0.05);
+		miniG.visible = false;   // (no minimap)
 		if (miniG.visible) {
 			miniMark.position.set(here.slot[0], here.slot[1], here.slot[2]);
 			miniMark.material.color.set(here.core ? '#ffffff' : here.main);
