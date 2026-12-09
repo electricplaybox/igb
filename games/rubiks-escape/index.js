@@ -726,12 +726,16 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	let modules = [];
 	// a room on its way to a perfect cube (k 0 to 1): its walls rebuilt taller, so their doors stay
 	// square, and its ceiling and floor carried out to meet them
+	const EXPLODE = 0;   // (no exploding: the sides stay put)
 	function reshape(m, k) {
 		if (Math.abs(m.cubeK - k) < 0.003 && !(k === 0 && m.cubeK !== 0) && !(k === 1 && m.cubeK !== 1)) return;
 		m.cubeK = k;
 		const hh = lerp(RY, ROOM_S, k);
 		for (const sd of m.sides) {
-			if (sd.flat) { sd.fg.position.y = (sd.name === 'up' ? 1 : -1) * (hh - RY); continue; }
+			// (each side flies out from the middle, so the exploded cube's sides and doors stand apart)
+			const v = sd.f.v, out = (sd.flat ? hh - RY : 0) + EXPLODE * k;
+			sd.fg.position.set(v[0] * out, v[1] * out, v[2] * out);
+			if (sd.flat) continue;
 			sd.pane.geometry.dispose();
 			sd.pane.geometry = paneGeo(sd.f.hw, hh, sd.holes);
 			if (sd.seam.geometry !== GEO.wallSeam.back) sd.seam.geometry.dispose();
@@ -741,7 +745,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	// every other room, very faint (seen once the camera draws back out of a cleared room)
 	const ghostG = new THREE.Group();
 	roomG.add(ghostG);
-	const GHOST_BOX = new THREE.BoxGeometry(2 * ROOM_S, 2 * RY, 2 * ROOM_S), GHOST_EDGES = new THREE.EdgesGeometry(GHOST_BOX);
+	const GHOST_BOX = new THREE.BoxGeometry(2 * ROOM_S, 2 * RY, 2 * ROOM_S);
 	function layoutGhosts(room) {
 		ghostG.children.slice().forEach((o) => { ghostG.remove(o); o.material.dispose(); });
 		const map = roomDirs(room.slot);
@@ -753,10 +757,9 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			for (const name in FACES) { const k = dot3(map[name], d); if (k > 0) off.addScaledVector(V(FACES[name].v), k * pitchOf(name)); }
 			const col = new THREE.Color(r.solved && !r.core ? r.main : '#9a98b8');
 			const fill = new THREE.Mesh(GHOST_BOX, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0, depthWrite: false }));
-			const edge = new THREE.LineSegments(GHOST_EDGES, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0, depthWrite: false }));
-			fill.position.copy(off); edge.position.copy(off);
-			fill.userData.ghost = 0.03; edge.userData.ghost = 0.16;
-			ghostG.add(fill, edge);
+			fill.position.copy(off);
+			fill.userData.ghost = 0.045;   // (no wireframe: just a faint glassy box)
+			ghostG.add(fill);
 		}
 	}
 	function layoutRooms(room) {
@@ -2254,7 +2257,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const out = [], c0 = _zp.copy(ROOM_O);
 		const centre = (() => { for (let i = 0; i < 3; i++) { const q = toScreen(c0, wallRig.cameras[i], i * W, 0, W, H); if (q && q.inside) return q; } return null; })();
 		for (const e of exitsOf(here)) {
-			const f = FACES[e.dir], p = _zp.set(f.v[0] * f.d0, f.v[1] * f.d0 * cubeY(), f.v[2] * f.d0).add(ROOM_O);
+			const f = FACES[e.dir], dd = (f.v[1] ? f.d0 * cubeY() : f.d0) + EXPLODE * zoomK, p = _zp.set(f.v[0] * dd, f.v[1] * dd, f.v[2] * dd).add(ROOM_O);
 			for (let i = 0; i < 3; i++) {
 				const q = toScreen(p, wallRig.cameras[i], i * W, 0, W, H);
 				if (q && q.inside) { out.push({ e, x: q.x, y: q.y, cx: centre ? centre.x : q.x, cy: centre ? centre.y : q.y }); break; }
@@ -2426,9 +2429,9 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		zoomK = easeInOut(zoomT);
 		modules.forEach((m, k) => { if (k > 0) m.g.visible = zoomK < 0.35; });
 		if (modules[0]) reshape(modules[0], zoomK);
-		ghostG.scale.y = cubeY();
+		ghostG.scale.set(1, cubeY(), 1);
 		ghostG.visible = zoomK > 0.01;
-		for (const o of ghostG.children) o.material.opacity = o.userData.ghost * zoomK;
+		for (const o of ghostG.children) { o.material.opacity = o.userData.ghost * zoomK; }
 		shake3 = Math.max(0, shake3 - dt * 1.6);
 		applyCam();
 	}
