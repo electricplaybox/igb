@@ -1003,7 +1003,10 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	// once a room is cleared, the camera draws back out behind and above it, to see the whole room
 	// and all its doors (the near walls cut away), the other rooms faint round it
 	let zoomT = 0, zoomK = 0;
-	const ZOOM_POS = new THREE.Vector3(0, 1.3, 2.75), ZOOM_AIM = new THREE.Vector3(0, -0.12, 0);
+	// (and as it draws back, the room grows tall into a perfect cube, the rooms round it too)
+	const CUBE_Y = ROOM_S / RY;
+	const cubeY = () => lerp(1, CUBE_Y, zoomK);
+	const ZOOM_POS = new THREE.Vector3(0, 2.35, 4.1), ZOOM_AIM = new THREE.Vector3(0, -0.1, 0);
 	const ZOOM_LOOK = look(ZOOM_POS, ZOOM_AIM);
 	const _zp = new THREE.Vector3();
 	function applyCam() {
@@ -2235,7 +2238,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const out = [], c0 = _zp.copy(ROOM_O);
 		const centre = (() => { for (let i = 0; i < 3; i++) { const q = toScreen(c0, wallRig.cameras[i], i * W, 0, W, H); if (q && q.inside) return q; } return null; })();
 		for (const e of exitsOf(here)) {
-			const f = FACES[e.dir], p = _zp.set(f.v[0] * f.d0, f.v[1] * f.d0, f.v[2] * f.d0).add(ROOM_O);
+			const f = FACES[e.dir], p = _zp.set(f.v[0] * f.d0, f.v[1] * f.d0 * cubeY(), f.v[2] * f.d0).add(ROOM_O);
 			for (let i = 0; i < 3; i++) {
 				const q = toScreen(p, wallRig.cameras[i], i * W, 0, W, H);
 				if (q && q.inside) { out.push({ e, x: q.x, y: q.y, cx: centre ? centre.x : q.x, cy: centre ? centre.y : q.y }); break; }
@@ -2406,6 +2409,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		zoomT = clamp(zoomT + (zoomOn ? dt / 1.6 : -dt / 0.7), 0, 1);
 		zoomK = easeInOut(zoomT);
 		modules.forEach((m, k) => { if (k > 0) m.g.visible = zoomK < 0.35; });
+		if (modules[0]) modules[0].g.scale.y = cubeY();
+		ghostG.scale.y = cubeY();
 		ghostG.visible = zoomK > 0.01;
 		for (const o of ghostG.children) o.material.opacity = o.userData.ghost * zoomK;
 		shake3 = Math.max(0, shake3 - dt * 1.6);
