@@ -665,6 +665,13 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		m.customProgramCacheKey = () => 'rubiks-wall';
 		return { uniforms: U, wall: m, flat: m, dispose() { m.dispose(); } };
 	};
+	// a door into a room that's still broken: a see-through veil of its rainbow across the opening
+	const VEIL = new THREE.ShaderMaterial({
+		uniforms: { uTime: { value: 0 } },
+		vertexShader: 'varying vec3 vW; varying vec2 vUv; void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+		fragmentShader: 'uniform float uTime; varying vec3 vW; varying vec2 vUv;\n' + GLITCH_GLSL + '\nvoid main() { vec3 c = hyper(vW * 1.6, uTime * 1.6); float e = 1.0 - smoothstep(0.32, 0.5, max(abs(vUv.x - 0.5), abs(vUv.y - 0.5))); gl_FragColor = vec4(c * 0.85, 0.5 + 0.25 * (1.0 - e)); }',
+		transparent: true, depthWrite: false, side: THREE.DoubleSide,
+	});
 	const roomG = new THREE.Group();
 	roomG.position.copy(ROOM_O);
 	roomG.visible = false;
@@ -708,6 +715,12 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					const end = new THREE.Mesh(new THREE.PlaneGeometry(h.s + 0.02, h.s + 0.02), new THREE.MeshBasicMaterial({ color: new THREE.Color(to.solved ? to.main : '#1a1a26') }));
 					end.position.set(h.x, h.y, -f.d0 - DEPTH - deep + 0.001);
 					fg.add(end);
+				}
+				const to = exits[h.dir];
+				if (!h.portal && to && !to.solved && !to.core) {
+					const veil = new THREE.Mesh(new THREE.PlaneGeometry(h.s, h.s), VEIL);
+					veil.position.set(h.x, h.y, -f.d0 - WALL_T);
+					fg.add(veil);
 				}
 				const cg = (h.portal ? GEO.pcover : GEO.cover).clone();
 				const cover = new THREE.Mesh(cg, fmat);
@@ -2420,6 +2433,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 
 		// the room you're in, and the rooms next door
 		if (cam.room && here && modules.length) {
+			VEIL.uniforms.uTime.value = rt;
 			const wipe = roomState === 'colour' ? easeInOut(between(rs, 0, 1.5)) * 1.25 : 0;
 			const cv = Math.max(0.001, 1 - doorVis);
 			modules.forEach((m, k) => {
