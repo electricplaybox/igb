@@ -437,7 +437,7 @@ igb-wheel {
    then Showtime's debug options when they're open, one under the other,
    right up against the wall's edge, the whole column centred top to bottom. */
 igb-side {
-	--u: calc(var(--strip-w, 100vw) / 4800);
+	--u: calc(100vw / 4800);
 	display: flex;
 	flex-direction: column;
 	align-items: flex-end;
@@ -451,7 +451,7 @@ igb-side {
 }
 
 igb-controls {
-	--u: calc(var(--strip-w, 100vw) / 4800);
+	--u: calc(100vw / 4800);
 	--panel: #2fd36b;
 	display: flex;
 	flex-direction: column;
@@ -501,7 +501,7 @@ igb-controls button svg {
 /* The readouts, under the controls and in their style: the frame rate and
    resolution, then the log (core/launcher.js). */
 igb-readout {
-	--u: calc(var(--strip-w, 100vw) / 4800);
+	--u: calc(100vw / 4800);
 	--panel: #2fd36b;
 	display: flex;
 	flex-direction: column;
@@ -570,12 +570,6 @@ igb-desk > * {
 	pointer-events: auto;
 }
 
-/* The simulator's GAME ON WALLS mode (players.js): the flat walls are hidden (still
-   laid out and drawing, at full size, for the box to copy) and the box, big, fills the window */
-html.igb-sim-big igb { opacity: 0; pointer-events: none; }
-html.igb-sim-big igb * { pointer-events: none !important; }
-html.igb-sim-big igb-desk { top: 10px; }
-
 /* The little box (drawn on a canvas by core/players.js), with a card of the
    controls beside it. */
 igb-simulator {
@@ -596,29 +590,9 @@ gamebox-simulator {
 
 gamebox-view {
 	display: block;
-	position: relative;
 	width: 300px;
 	height: 210px;
 }
-
-/* GAME ON WALLS: the game drawn on the box's walls (players.js), top left of the box */
-gamebox-view [sim-live] {
-	display: none;
-	position: absolute;
-	left: 4px;
-	top: 4px;
-	padding: 3px 8px 2px;
-	border: 1px solid rgba(220, 235, 255, 0.45);
-	border-radius: 999px;
-	background: rgba(20, 28, 68, 0.8);
-	color: #eaf2ff;
-	font: 700 9px/1.2 Rubik, sans-serif;
-	letter-spacing: 0.06em;
-	cursor: pointer;
-}
-gamebox-view [sim-live].ready { display: block; }
-gamebox-view [sim-live]:hover { border-color: #fff; }
-gamebox-view [sim-live].on { background: #ffd140; border-color: #ffd140; color: #14183a; }
 
 gamebox-simulator canvas {
 	display: block;
