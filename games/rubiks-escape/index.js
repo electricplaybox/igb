@@ -1979,7 +1979,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		snapshot: 'REMEMBER THE PATTERN, THEN TAP IT', tubes: 'SORT: ONE COLOUR PER STACK',
 	};
 	// each wall's part of the puzzle is drawn bigger, about the wall's middle, to fill its panel
-	const FILL = 1.15;
+	const FILL = 1.02;
 
 	/* ---------- the run: rooms, doors, the escape ---------- */
 
@@ -2659,7 +2659,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			ctx.beginPath(); ctx.rect(px0, py0, pw, ph); ctx.clip();
 			ctx.translate(dx, 0);
 			// the room's time along the top, and the one instruction
-			if (!here.solved) fitLabel(ctx, HINTS[here.type] || '', cx, py0 + 45, 30, '#000000', pw - 100, { outline: null, outlineWidth: 0 });
+			if (!here.solved) fitLabel(ctx, HINTS[here.type] || '', cx, py0 + 72, 30, '#000000', pw - 100, { outline: null, outlineWidth: 0 });
 			// the puzzle, this wall's part of it, scaled about the wall's middle
 			ctx.save();
 			ctx.beginPath(); ctx.rect(px0, py0 + 10, pw, ph - 10); ctx.clip();
