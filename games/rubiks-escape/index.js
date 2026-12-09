@@ -1022,7 +1022,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	// (and as it draws back, the room grows tall into a perfect cube, the rooms round it too)
 	const CUBE_Y = ROOM_S / RY;
 	const cubeY = () => lerp(1, CUBE_Y, zoomK);
-	const ZOOM_POS = new THREE.Vector3(1.35, 2.35, 3.85), ZOOM_AIM = new THREE.Vector3(0, -0.1, 0);
+	const ZOOM_POS = new THREE.Vector3(0.7, 1.35, 4.2), ZOOM_AIM = new THREE.Vector3(0, -0.1, 0);
 	const ZOOM_LOOK = look(ZOOM_POS, ZOOM_AIM);
 	const _zp = new THREE.Vector3();
 	function applyCam() {
