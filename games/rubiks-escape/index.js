@@ -584,12 +584,12 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	const ROOM_S = 1.3;   // ...but a bigger floor than the gamebox's (the same height), so floor and ceiling show
 	const WALL_T = 0.05; // half the thickness between two rooms' panes (the tunnel through a door)
 	const LIP = 0, CORNER = 0.002;   // (square corners)
-	const HOLE = 0.5;    // a door's size (square)
+	const HOLE = 0.86;   // a door's size (square)
 	// the doors behind you, up and down have no wall you can see, so their holes are cut into walls
 	// you can: up and down at the top and foot of the front wall, back at the back edge of each
 	// side wall; each a short tunnel to the next room's colour
-	const PHOLE = 0.24;
-	const PORTAL_SPOTS = { up: [['front', 0, 0.43]], down: [['front', 0, -0.43]], back: [['left', -0.72 * ROOM_S, 0], ['right', 0.72 * ROOM_S, 0]] };
+	const PHOLE = 0.4;   // (back, at the back of each side wall; up and down only from outside, through the ceiling and floor)
+	const PORTAL_SPOTS = { up: [], down: [], back: [['left', -0.92, 0], ['right', 0.92, 0]] };
 	const FACES = {
 		front: { v: [0, 0, -1], rot: [0, 0, 0], d0: ROOM_S, hw: ROOM_S, hh: RY },
 		back: { v: [0, 0, 1], rot: [0, Math.PI, 0], d0: ROOM_S, hw: ROOM_S, hh: RY },
@@ -658,7 +658,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					vec3 lp = vWP - uRoomO;
 					float field = (length(lp) - 0.9) / 0.85 + 0.06 * sin(lp.x * 7.0 + lp.y * 5.0 + lp.z * 6.0);
 					float gl = uGlitch * (1.0 - smoothstep(field - 0.04, field + 0.04, uWipe));
-					diffuseColor.rgb = mix(uColor, hyper(lp * 1.4, uTime), gl);
+					diffuseColor.rgb = mix(uColor * 0.72, hyper(lp * 1.4, uTime) * 0.3, gl);
 					wipeEdge = exp(-pow((uWipe - field) * 14.0, 2.0)) * step(0.001, uWipe) * step(uWipe, 1.2);`)
 				.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * 0.08 + vec3(1.2) * wipeEdge;');
 		};
@@ -2208,7 +2208,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	const NAV_S = 470, navMap = () => ({ x0: wallX(1) - NAV_S / 2, y0: PB.y - NAV_S / 2 + 20, S: NAV_S });
 	// the doors that point where no wall shows (behind you, up, down): round portals on the walls;
 	// back at the back edge of each side wall, up at the top of the front wall, down at its foot
-	const PORTAL_R = 92;
+	const PORTAL_R = 120;
 	const portals = () => {
 		const out = [];
 		for (const e of exitsOf(here)) {
