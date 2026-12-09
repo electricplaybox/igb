@@ -1375,9 +1375,9 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				for (let w = 0; w < 2; w++) for (let r = 0; r < PR; r++) {
 					const a = r * PC + w * 3 + 2, b = a + 1, on = lit.has(a) && lit.has(b) && (st.m[a] & BIT.E) && (st.m[b] & BIT.W);
 					const y = g.y0 + (r + 0.5) * g.cell;
-					for (const [x, dir] of [[g.x0(w) + 3 * g.cell + 22, 1], [g.x0(w + 1) - 22, 1]]) {
-						ctx.fillStyle = on ? col : 'rgba(255,255,255,0.18)';
-						ctx.beginPath(); ctx.moveTo(x - 10 * dir, y - 14); ctx.lineTo(x + 10 * dir, y); ctx.lineTo(x - 10 * dir, y + 14); ctx.fill();
+					for (const [x, dir] of [[g.x0(w) + 3 * g.cell + 36, 1], [g.x0(w + 1) - 36, 1]]) {
+						ctx.fillStyle = on ? col : 'rgba(255,255,255,0.3)';
+						ctx.beginPath(); ctx.moveTo(x - 22 * dir, y - 30); ctx.lineTo(x + 22 * dir, y); ctx.lineTo(x - 22 * dir, y + 30); ctx.fill();
 					}
 				}
 				const sy = g.y0 + (st.r0 + 0.5) * g.cell, ey = g.y0 + (st.r1 + 0.5) * g.cell;
@@ -1396,7 +1396,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					ctx.fill();
 					ctx.restore();
 				};
-				endTile(g.x0(0) - g.cell / 2, sy, 1, true, GOLD);
+				endTile(g.x0(0) - g.cell / 2, sy, 1, true, col);
 				endTile(g.x0(2) + 3.5 * g.cell, ey, -1, live, col);
 			},
 		},
