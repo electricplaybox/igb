@@ -1779,12 +1779,12 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					for (let r = 0; r < 5; r++) {
 						const want = runs(pic.slice(r * 5, r * 5 + 5)), have = runs(grid.slice(r * 5, r * 5 + 5));
 						const ok = want.join() === have.join();
-						art.text(ctx, want.join(' '), g.x0 - 16, g.y0 + (r + 0.5) * g.cell, { size: 26, weight: 800, font: FONT, fill: '#000000', alpha: ok ? 0.35 : 1, align: 'right' });
+						art.text(ctx, want.join('  '), g.x0 - 18, g.y0 + (r + 0.5) * g.cell, { size: 30 / FILL, weight: 800, font: FONT, fill: '#000000', alpha: ok ? 0.35 : 1, align: 'right' });
 					}
 					for (let c = 0; c < 5; c++) {
 						const colOf = (a) => [0, 1, 2, 3, 4].map((r) => a[r * 5 + c]);
 						const want = runs(colOf(pic)), ok = want.join() === runs(colOf(grid)).join();
-						want.forEach((n, j) => label(ctx, String(n), g.x0 + (c + 0.5) * g.cell, g.y0 - 18 - (want.length - 1 - j) * 28, 24, null, { alpha: ok ? 0.35 : 1 }));
+						want.forEach((n, j) => label(ctx, String(n), g.x0 + (c + 0.5) * g.cell, g.y0 - 20 - (want.length - 1 - j) * 32, 30 / FILL, null, { alpha: ok ? 0.35 : 1 }));
 					}
 					if (solvedWall) label(ctx, 'DONE!', wallX(w), PB.y + 280, 28, GOLD);
 				}
