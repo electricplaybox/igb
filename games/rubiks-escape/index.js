@@ -647,18 +647,21 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	// a room's walls: real lit surfaces in the room's colour (the hypercolour while it's broken, and
 	// the flood of colour as it's fixed), a standard material with the colour worked out per point
 	const wallMat = () => {
-		const U = { uColor: { value: new THREE.Color('#ffffff') }, uGlitch: { value: 1 }, uTime: { value: 0 }, uWipe: { value: 0 }, uRoomO: { value: new THREE.Vector3() } };
+		const U = { uColor: { value: new THREE.Color('#ffffff') }, uGlitch: { value: 1 }, uTime: { value: 0 }, uWipe: { value: 0 }, uDark: { value: 0 }, uRoomO: { value: new THREE.Vector3() } };
 		const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0, side: THREE.FrontSide });   // (from outside, the near walls fall away)
 		m.onBeforeCompile = (sh) => {
 			Object.assign(sh.uniforms, U);
 			sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n\tvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-			sh.fragmentShader = 'uniform float uGlitch, uTime, uWipe; uniform vec3 uColor, uRoomO; varying vec3 vWP; float wipeEdge;\n' + GLITCH_GLSL + '\n' + sh.fragmentShader
+			sh.fragmentShader = 'uniform float uGlitch, uTime, uWipe, uDark; uniform vec3 uColor, uRoomO; varying vec3 vWP; float wipeEdge;\n' + GLITCH_GLSL + '\n' + sh.fragmentShader
 				.replace('#include <color_fragment>', `#include <color_fragment>
 					vec3 lp = vWP - uRoomO;
 					float field = (length(lp) - 0.9) / 0.85 + 0.06 * sin(lp.x * 7.0 + lp.y * 5.0 + lp.z * 6.0);
 					float gl = uGlitch * (1.0 - smoothstep(field - 0.04, field + 0.04, uWipe));
 					float lum = dot(uColor, vec3(0.3, 0.55, 0.15));   // (pale colours, white most of all, toned down further so they don't bloom)
-					diffuseColor.rgb = mix(uColor * mix(0.72, 0.42, smoothstep(0.55, 0.95, lum)), hyper(lp * 1.4, uTime) * 0.3, gl);
+					// (the core, the black cube's lair: the same hypercolour, but deep and dark, slowly throbbing)
+					vec3 hy = hyper(lp * 1.4, uTime * mix(1.0, 0.5, uDark));
+					hy *= mix(0.3, 0.055 + 0.02 * sin(uTime * 1.6), uDark);
+					diffuseColor.rgb = mix(uColor * mix(0.72, 0.42, smoothstep(0.55, 0.95, lum)), hy, gl);
 					wipeEdge = exp(-pow((uWipe - field) * 14.0, 2.0)) * step(0.001, uWipe) * step(uWipe, 1.2);`)
 				.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * 0.08 + vec3(1.2) * wipeEdge;');
 		};
@@ -2714,6 +2717,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				u.uColor.value.set(m.room.main);
 				u.uGlitch.value = k === 0 ? here.pane : (m.room.solved ? 0 : 1);
 				u.uWipe.value = k === 0 ? wipe : 0;
+				u.uDark.value = m.room.core && !m.room.solved ? 1 : 0;
 				for (const name in m.covers) {
 					// this room's doors open as it's cleared; next door, only the door back to here
 					const open = k === 0 || name === m.back ? cv : 1;
@@ -2763,7 +2767,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	};
 
 	// (all the text in the rooms is plain black: the fill a caller asks for is ignored)
-	const label = (ctx, str, x, y, size, fill, o = {}) => art.text(ctx, str, x, y, Object.assign({ size, weight: 800, font: FONT }, o, { fill: '#000000', outline: null, outlineWidth: 0 }));
+	const label = (ctx, str, x, y, size, fill, o = {}) => art.text(ctx, str, x, y, Object.assign({ size, weight: 800, font: FONT }, o, { fill: o.keepFill ? fill : '#000000', outline: null, outlineWidth: 0 }));   // (black, unless asked: the boss's dark room needs white)
 	function spaced(ctx, str, x, y, size, fill, gap) {
 		ctx.save();
 		ctx.font = `500 ${size}px ${FONT}`;
@@ -2946,7 +2950,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			ctx.beginPath(); ctx.rect(px0, py0, pw, ph); ctx.clip();
 			ctx.translate(dx, 0);
 			// the room's time along the top, and the one instruction
-			if (!here.solved) fitLabel(ctx, HINTS[here.type] || '', cx, py0 + 72, 30, '#000000', pw - 100, { outline: null, outlineWidth: 0 });
+			if (!here.solved) fitLabel(ctx, HINTS[here.type] || '', cx, py0 + 72, 30, here.type === 'boss' ? '#ffffff' : '#000000', pw - 100, { outline: null, outlineWidth: 0, keepFill: here.type === 'boss' });
 			// the puzzle, this wall's part of it, scaled about the wall's middle
 			ctx.save();
 			ctx.beginPath(); ctx.rect(px0, py0 + 10, pw, ph - 10); ctx.clip();
