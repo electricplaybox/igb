@@ -2223,7 +2223,21 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		}
 		return out;
 	};
+	// drawn back out, the way back: an arrow button at the foot of the front wall, pointing back
+	const BACK_BTN = { x: wallX(1), y: H - 92, w: 170, h: 120 };
+	const hasBack = () => !!(here && exitsOf(here).some((e) => e.dir === 'back'));
+	function drawBackButton(ctx) {
+		if (zoomK < 0.05 || doorVis < 0.01 || !hasBack()) return;
+		const b = BACK_BTN;
+		ctx.save();
+		ctx.globalAlpha *= zoomK * doorVis;
+		ctx.beginPath(); ctx.roundRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 26);
+		ctx.fillStyle = 'rgba(8,8,14,0.85)'; ctx.fill();
+		perspArrow(ctx, b.x, b.y, Math.PI, 84, 78, 1.5);
+		ctx.restore();
+	}
 	function navTap(at) {
+		if (zoomK > 0.5 && hasBack() && Math.abs(at.x - BACK_BTN.x) < BACK_BTN.w / 2 + 30 && Math.abs(at.y - BACK_BTN.y) < BACK_BTN.h / 2 + 30) { goThrough('back'); return; }
 		if (zoomK > 0.5) {
 			// drawn back out: the door nearest the tap
 			let best = null;
@@ -2257,6 +2271,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const out = [], c0 = _zp.copy(ROOM_O);
 		const centre = (() => { for (let i = 0; i < 3; i++) { const q = toScreen(c0, wallRig.cameras[i], i * W, 0, W, H); if (q && q.inside) return q; } return null; })();
 		for (const e of exitsOf(here)) {
+			if (e.dir === 'back') continue;   // (the way back is a button, not a door seen in the cube)
 			const f = FACES[e.dir], dd = (f.v[1] ? f.d0 * cubeY() : f.d0) + EXPLODE * zoomK, p = _zp.set(f.v[0] * dd, f.v[1] * dd, f.v[2] * dd).add(ROOM_O);
 			for (let i = 0; i < 3; i++) {
 				const q = toScreen(p, wallRig.cameras[i], i * W, 0, W, H);
@@ -2428,7 +2443,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		zoomT = clamp(zoomT + (zoomOn ? dt / 1.6 : -dt / 0.7), 0, 1);
 		zoomK = easeInOut(zoomT);
 		modules.forEach((m, k) => { if (k > 0) m.g.visible = zoomK < 0.35; });
-		if (modules[0]) reshape(modules[0], zoomK);
+		if (modules[0]) { reshape(modules[0], zoomK); for (const sd of modules[0].sides) if (sd.name === 'back') sd.fg.visible = zoomK < 0.02; }
 		ghostG.scale.set(1, cubeY(), 1);
 		ghostG.visible = zoomK > 0.01;
 		for (const o of ghostG.children) { o.material.opacity = o.userData.ghost * zoomK; }
@@ -2615,7 +2630,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		if (a <= 0) return;
 		ctx.save();
 		ctx.globalAlpha = a;
-		if (roomState === 'colour' || roomState === 'nav' || (here.solved && roomState !== 'solved' && roomState !== 'out')) { /* (no arrows on the doors: the holes themselves are the doors) */ }
+		if (roomState === 'colour' || roomState === 'nav' || (here.solved && roomState !== 'solved' && roomState !== 'out')) drawBackButton(ctx);   // (no arrows on the doors: the holes themselves are the doors; but the way back is a button)
 		else if (here.p) drawPuzzle(ctx);
 		ctx.restore();
 	}
