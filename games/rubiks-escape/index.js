@@ -2591,7 +2591,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		if (a <= 0) return;
 		ctx.save();
 		ctx.globalAlpha = a;
-		// (no arrows on the doors: the holes themselves are the doors)
+		if (roomState === 'colour' || roomState === 'nav' || (here.solved && roomState !== 'solved' && roomState !== 'out')) { /* (no arrows on the doors: the holes themselves are the doors) */ }
 		else if (here.p) drawPuzzle(ctx);
 		ctx.restore();
 	}
