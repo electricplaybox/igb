@@ -1763,7 +1763,9 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 						const best = Math.min(...opts.map((q) => free(q).length));
 						p.push(pick(opts.filter((q) => free(q).length === best)));
 					}
-					if (p.length >= 28) return { C, R, open: new Set(p), line: [start], hot: 0 };
+					// (7 to 12 squares blacked out, so the way round them is a puzzle)
+					// (a long walk is cut short, so its last stretch is left blacked out)
+					if (p.length >= 24) { p.length = Math.min(p.length, 24 + Math.floor(Math.random() * 6)); return { C, R, open: new Set(p), line: [start], hot: 0 }; }
 				}
 			},
 			tap(st, x, y, who) {
@@ -1781,20 +1783,23 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				const pos = [];
 				mEach(st.C, st.R, (i, x, y, s) => {
 					pos[i] = [x, y, s];
-					if (!st.open.has(i)) { ctx.fillStyle = 'rgba(0,0,0,0.55)'; tileRect(ctx, x - s / 2 + 2, y - s / 2 + 2, s - 4, s - 4); ctx.fill(); return; }
+					if (!st.open.has(i)) { sticker2D(ctx, x, y, s, '#0b0b12'); return; }   // (blacked out)
 					ctx.fillStyle = st.line.includes(i) ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.06)';
 					tileRect(ctx, x - s / 2 + 5, y - s / 2 + 5, s - 10, s - 10); ctx.fill();
 				});
 				ctx.save();
-				ctx.strokeStyle = col; ctx.lineWidth = pos[0][2] * 0.3; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.shadowColor = col; ctx.shadowBlur = 18;
+				// a black line, square at its ends and corners (like the pipes)
+				ctx.strokeStyle = '#0b0b12'; ctx.lineWidth = pos[0][2] * 0.22; ctx.lineCap = 'square'; ctx.lineJoin = 'miter';
 				ctx.beginPath();
 				st.line.forEach((i, j) => { const [x, y] = pos[i]; const w0 = j ? Math.floor((st.line[j - 1] % st.C) / 4) : -1, w1 = Math.floor((i % st.C) / 4); if (!j || w0 !== w1) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
 				ctx.stroke();
 				ctx.restore();
 				const [sx, sy, ss] = pos[st.line[0]];
-				art.circle(ctx, sx, sy, ss * 0.22, { fill: GOLD });
+				// the start and the line's end: black squares, the end gently pulsing
+				ctx.fillStyle = '#0b0b12';
+				const q0 = ss * 0.42; ctx.fillRect(sx - q0 / 2, sy - q0 / 2, q0, q0);
 				const [ex, ey, es] = pos[st.line[st.line.length - 1]];
-				art.circle(ctx, ex, ey, es * (0.2 + 0.05 * Math.sin(rt * 8)), { fill: 'white' });
+				const q1 = es * (0.4 + 0.06 * Math.sin(rt * 8)); ctx.fillRect(ex - q1 / 2, ey - q1 / 2, q1, q1);
 			},
 		},
 		picross: {
