@@ -2073,7 +2073,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		here.solved = true;
 		for (let i = 0; i < count; i++) award(i, 100);
 		show.fx('roundClear', 0.6);
-		for (let w = 0; w < 3; w++) show.burst(wallX(w), PB.y, here.main);
 		flash = 0.25;
 		banner = null;
 		toState('solved');
