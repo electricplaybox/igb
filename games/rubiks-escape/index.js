@@ -2281,6 +2281,13 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		ctx.globalAlpha *= zoomK * doorVis;
 		ctx.beginPath(); ctx.roundRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 26);
 		ctx.fillStyle = 'rgba(8,8,14,0.85)'; ctx.fill();
+		// (into a room that's still broken: the button wears its shifting rainbow, like the doors' veils)
+		const to = exitsOf(here).find((e) => e.dir === 'back').to;
+		if (!to.solved && !to.core) {
+			const t = performance.now() / 1000, gr = ctx.createLinearGradient(b.x - b.w / 2, b.y - b.h / 2, b.x + b.w / 2, b.y + b.h / 2);
+			for (let k = 0; k <= 6; k++) gr.addColorStop(k / 6, 'hsl(' + ((k * 60 + t * 40) % 360) + ', 85%, 58%)');
+			ctx.save(); ctx.globalAlpha *= 0.8; ctx.fillStyle = gr; ctx.fill(); ctx.restore();
+		}
 		perspArrow(ctx, b.x, b.y, Math.PI, 84, 78, 1.5);
 		ctx.restore();
 	}
