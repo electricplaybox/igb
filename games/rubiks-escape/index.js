@@ -1099,6 +1099,53 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	}
 	function mEach(C, R, fn, size) { for (let i = 0; i < C * R; i++) { const q = mPos(i, C, R, size); fn(i, q.x, q.y, q.cell, q.w); } }
 
+	// One Line's boards: built from a 3 x 4 block on each wall, each picked from every way through
+	// such a block (in at its left in one row, out at its right in another, or ending in it) that
+	// misses a few scattered squares; so the blacked-out squares spread out, and a line always exists
+	const OL_BW = 4;
+	const ONE_LINE_BLOCKS = (() => {
+		const out = [], n = 3 * OL_BW;
+		const nb = (i) => { const r = Math.floor(i / OL_BW), c = i % OL_BW, o = []; if (r > 0) o.push(i - OL_BW); if (r < 2) o.push(i + OL_BW); if (c > 0) o.push(i - 1); if (c < OL_BW - 1) o.push(i + 1); return o; };
+		for (let H = 0; H < (1 << n); H++) {
+			const holes = [...Array(n).keys()].filter((i) => H & (1 << i));
+			if (holes.length > OL_BW || holes.some((i) => nb(i).some((q) => holes.includes(q)))) continue;
+			const need = n - holes.length, hs = new Set(holes);
+			for (let a = 0; a < 3; a++) {
+				const s = a * OL_BW;
+				if (hs.has(s)) continue;
+				const seen = new Set([s]), exits = new Set();
+				let ends = false;
+				const walk = (c) => {
+					if (seen.size === need) { ends = true; if (c % OL_BW === OL_BW - 1) exits.add(Math.floor(c / OL_BW)); return; }
+					for (const q of nb(c)) if (!hs.has(q) && !seen.has(q)) { seen.add(q); walk(q); seen.delete(q); }
+				};
+				walk(s);
+				for (const b of exits) out.push({ a, b, holes });
+				if (ends) out.push({ a, b: 'end', holes });
+			}
+		}
+		return out;
+	})();
+	function oneLineBoard() {
+		const C = 12, R = 3, NB = C / OL_BW;
+		for (;;) {
+			let row = Math.floor(Math.random() * R);
+			const start = row * C, holes = [];
+			let ok = true;
+			for (let b = 0; b < NB && ok; b++) {
+				const opts = ONE_LINE_BLOCKS.filter((o) => o.a === row && (b === NB - 1 ? o.b === 'end' : o.b !== 'end'));
+				if (!opts.length) { ok = false; break; }
+				const o = opts[Math.floor(Math.random() * opts.length)];
+				for (const h of o.holes) holes.push(Math.floor(h / OL_BW) * C + OL_BW * b + (h % OL_BW));
+				row = o.b;
+			}
+			if (!ok) continue;
+			const hs = new Set(holes);
+			if (holes.length < 7 || holes.length > 12) continue;
+			if (holes.some((h) => h % C < C - 1 && hs.has(h + 1))) continue;   // (no two gaps touching across a block's edge)
+			return { C, R, open: new Set([...Array(C * R).keys()].filter((i) => !hs.has(i))), line: [start], hot: 0 };
+		}
+	}
 	const nbGrid = (i, C, R) => { const r = Math.floor(i / C), c = i % C, out = []; if (r > 0) out.push(i - C); if (r < R - 1) out.push(i + C); if (c > 0) out.push(i - 1); if (c < C - 1) out.push(i + 1); return out; };
 	function flipCross(on, i, glow) { for (const j of [i, ...nbGrid(i, 12, 4)]) { on[j] = !on[j]; if (glow) glow[j] = 1; } }
 	const slideDone = (t) => t.every((v, i) => v === (i === 8 ? 0 : i + 1));
@@ -1751,23 +1798,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		},
 		path: {
 			name: 'ONE LINE', caption: 'DRAW ONE LINE THROUGH EVERY OPEN SQUARE: TAP THE SQUARE NEXT TO ITS END. TAP THE LINE TO GO BACK',
-			make() {
-				const C = 12, R = 3;
-				for (;;) {
-					const start = Math.floor(Math.random() * R) * C;
-					const p = [start];
-					for (;;) {
-						const free = (i) => nbGrid(i, C, R).filter((q) => !p.includes(q));
-						const opts = free(p[p.length - 1]);
-						if (!opts.length) break;
-						const best = Math.min(...opts.map((q) => free(q).length));
-						p.push(pick(opts.filter((q) => free(q).length === best)));
-					}
-					// (7 to 12 squares blacked out, so the way round them is a puzzle)
-					// (a long walk is cut short, so its last stretch is left blacked out)
-					if (p.length >= 24) { p.length = Math.min(p.length, 24 + Math.floor(Math.random() * 6)); return { C, R, open: new Set(p), line: [start], hot: 0 }; }
-				}
-			},
+			make: () => oneLineBoard(),
 			tap(st, x, y, who) {
 				const c = mHit(x, y, st.C, st.R);
 				if (c < 0 || !st.open.has(c)) return;
@@ -1788,15 +1819,15 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					tileRect(ctx, x - s / 2 + 5, y - s / 2 + 5, s - 10, s - 10); ctx.fill();
 				});
 				ctx.save();
-				// a black line, square at its ends and corners (like the pipes)
-				ctx.strokeStyle = '#0b0b12'; ctx.lineWidth = pos[0][2] * 0.22; ctx.lineCap = 'square'; ctx.lineJoin = 'miter';
+				// the line: in the room's colour and glowing (like the lit pipes), square at its ends and corners
+				ctx.strokeStyle = col; ctx.lineWidth = pos[0][2] * 0.22; ctx.lineCap = 'square'; ctx.lineJoin = 'miter'; ctx.shadowColor = col; ctx.shadowBlur = 18;
 				ctx.beginPath();
 				st.line.forEach((i, j) => { const [x, y] = pos[i]; const w0 = j ? Math.floor((st.line[j - 1] % st.C) / 4) : -1, w1 = Math.floor((i % st.C) / 4); if (!j || w0 !== w1) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
 				ctx.stroke();
 				ctx.restore();
 				const [sx, sy, ss] = pos[st.line[0]];
-				// the start and the line's end: black squares, the end gently pulsing
-				ctx.fillStyle = '#0b0b12';
+				// the start and the line's end: squares in the line's colour, the end gently pulsing
+				ctx.fillStyle = col;
 				const q0 = ss * 0.42; ctx.fillRect(sx - q0 / 2, sy - q0 / 2, q0, q0);
 				const [ex, ey, es] = pos[st.line[st.line.length - 1]];
 				const q1 = es * (0.4 + 0.06 * Math.sin(rt * 8)); ctx.fillRect(ex - q1 / 2, ey - q1 / 2, q1, q1);
