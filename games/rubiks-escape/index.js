@@ -589,7 +589,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	// you can: up and down at the top and foot of the front wall, back at the back edge of each
 	// side wall; each a short tunnel to the next room's colour
 	const PHOLE = 0.4;   // (back, at the back of each side wall; up and down only from outside, through the ceiling and floor)
-	const PORTAL_SPOTS = { up: [], down: [], back: [['left', -0.92, 0], ['right', 0.92, 0]] };
+	const PORTAL_SPOTS = { up: [], down: [], back: [] };   // (none: up, down and back are reached from outside, in the zoomed-out view)
 	const FACES = {
 		front: { v: [0, 0, -1], rot: [0, 0, 0], d0: ROOM_S, hw: ROOM_S, hh: RY },
 		back: { v: [0, 0, 1], rot: [0, Math.PI, 0], d0: ROOM_S, hw: ROOM_S, hh: RY },
