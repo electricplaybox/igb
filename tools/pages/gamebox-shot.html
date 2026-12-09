@@ -1,0 +1,61 @@
+<!doctype html>
+<!-- a flat three-wall screenshot (left | front | right) shown in 3D on the walls of a gamebox room.
+     Used by tools/rubiks-escape-shots.mjs: call window.render(dataURL), then screenshot the page. -->
+<html><head><meta charset="utf-8"><style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style></head>
+<body><script type="module">
+import * as THREE from '../../lib/three/three.module.min.js';
+const Wd = 1.6, H = 1, D = 1.6;   // a wall is 1.6 x 1, like the box; the side walls run 1.6 back
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#050508');
+const cam = new THREE.PerspectiveCamera(26, innerWidth / innerHeight, 0.01, 50);
+cam.position.set(0, 0.5, D + 2.7); cam.lookAt(0, 0.47, 0.4);
+
+const wall = (u0, place) => {
+	const g = new THREE.PlaneGeometry(Wd, H);
+	const uv = g.attributes.uv;
+	for (let i = 0; i < uv.count; i++) uv.setX(i, (u0 + uv.getX(i)) / 3);
+	const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+	place(m); scene.add(m); return m;
+};
+const walls = [
+	wall(0, (m) => { m.rotation.y = Math.PI / 2; m.position.set(-Wd / 2, H / 2, D / 2); }),
+	wall(1, (m) => { m.position.set(0, H / 2, 0); }),
+	wall(2, (m) => { m.rotation.y = -Math.PI / 2; m.position.set(Wd / 2, H / 2, D / 2); }),
+];
+// the floor: dark, lit softly by the walls (a glow at each wall's foot, from its own colours)
+const floorC = document.createElement('canvas'); floorC.width = 512; floorC.height = 512;
+const floorTex = new THREE.CanvasTexture(floorC); floorTex.colorSpace = THREE.SRGBColorSpace;
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(Wd, D), new THREE.MeshBasicMaterial({ map: floorTex }));
+floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, D / 2); scene.add(floor);
+// the ceiling edge and corner seams: thin black strips
+const strip = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: 0x0a0a0e })); m.position.set(x, y, z); scene.add(m); };
+strip(0.012, H, 0.012, -Wd / 2, H / 2, 0); strip(0.012, H, 0.012, Wd / 2, H / 2, 0);
+strip(Wd + 0.02, 0.06, 0.03, 0, H + 0.03, 0);
+strip(0.03, 0.06, D, -Wd / 2, H + 0.03, D / 2); strip(0.03, 0.06, D, Wd / 2, H + 0.03, D / 2);
+strip(0.02, H + 0.06, 0.03, -Wd / 2, (H + 0.06) / 2, D); strip(0.02, H + 0.06, 0.03, Wd / 2, (H + 0.06) / 2, D);
+
+window.render = async (url) => {
+	const img = new Image(); img.src = url; await img.decode();
+	const tex = new THREE.Texture(img); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.needsUpdate = true;
+	for (const w of walls) { w.material.map = tex; w.material.needsUpdate = true; }
+	// floor glow: each wall's average colour along its foot
+	const s = document.createElement('canvas'); s.width = 3; s.height = 1;
+	const sx = s.getContext('2d'); sx.drawImage(img, 0, img.height * 0.6, img.width, img.height * 0.4, 0, 0, 3, 1);
+	const px = sx.getImageData(0, 0, 3, 1).data, rgb = (k, a) => `rgba(${px[k * 4]},${px[k * 4 + 1]},${px[k * 4 + 2]},${a})`;
+	const f = floorC.getContext('2d');
+	f.fillStyle = '#0c0c12'; f.fillRect(0, 0, 512, 512);
+	f.globalCompositeOperation = 'lighter';
+	let g = f.createLinearGradient(0, 0, 0, 300); g.addColorStop(0, rgb(1, 0.38)); g.addColorStop(1, rgb(1, 0)); f.fillStyle = g; f.fillRect(0, 0, 512, 512);
+	g = f.createLinearGradient(0, 0, 220, 0); g.addColorStop(0, rgb(0, 0.32)); g.addColorStop(1, rgb(0, 0)); f.fillStyle = g; f.fillRect(0, 0, 512, 512);
+	g = f.createLinearGradient(512, 0, 292, 0); g.addColorStop(0, rgb(2, 0.32)); g.addColorStop(1, rgb(2, 0)); f.fillStyle = g; f.fillRect(0, 0, 512, 512);
+	f.globalCompositeOperation = 'source-over';
+	floorTex.needsUpdate = true;
+	renderer.render(scene, cam);
+	return true;
+};
+window.ready = true;
+</script></body></html>

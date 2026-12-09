@@ -133,7 +133,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		theme: { accent: CYAN, accent2: MAGENTA, gold: GOLD, sky: ['#04021a', '#1b0d3a'], glow: 'rgba(95,244,255,0.3)' },
 		rivals: ['THE SPEEDCUBERS', 'CORNER CUTTERS', 'MIDDLE LAYER', 'THE TWISTERS', 'SIX SIDES', 'SCRAMBLED EGGS', 'GOD\'S NUMBER', 'THE ALGORITHMS'],
 		menu: { restart: () => restartRun(), canRestart: () => show.beat === 'play' },
-		hideHud: () => phase === 'play' && cam.room,   // (inside the cube: no score capsules; the game clock stays at the top)
+		hideHud: () => true,   // (no player score capsules, ever: the game clock stays at the top)
 	});
 
 	show.sequence([
@@ -239,8 +239,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			update(dt, bt) { tickFinale(dt, bt); },
 			draw(ctx, bt) { drawFinale(ctx, bt); },
 		},
-		show.beats.scores(),
-		show.beats.rank(),
+		// (no player scores or rankings: straight to the team's result)
 		show.beats.team(),
 		show.beats.board(),
 		show.beats.replay(),
@@ -718,7 +717,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					fg.add(end);
 				}
 				const to = exits[h.dir];
-				if (!h.portal && to && !to.solved && !to.core) {
+				if (!h.portal && to && !to.solved) {
 					const veil = new THREE.Mesh(new THREE.PlaneGeometry(h.s, h.s), VEIL);
 					veil.position.set(h.x, h.y, -f.d0 - WALL_T);
 					fg.add(veil);
@@ -835,9 +834,10 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		for (const c of cubies) {
 			const s = [0, 1, 2].map((k) => Math.round(c.g.position.getComponent(k)));
 			// the core, in the very middle: a room you can walk into from any face's centre piece and
-			// out to any of them; nothing to fix (it has no stickers), so it's a way through
+			// out to any of them. The black cube lurks here: beat it (a battle, not a puzzle) and the
+			// core is a way through
 			if (s.every((v) => v === 0)) {
-				rooms[slotKey(s)] = { slot: s, cubie: c, colors: {}, main: '#2a2840', core: true, solved: true, type: null, p: null, left: ROOM_LIMIT, limit: ROOM_LIMIT, pane: 0, visited: false };
+				rooms[slotKey(s)] = { slot: s, cubie: c, colors: {}, main: '#2a2840', core: true, solved: false, type: 'boss', p: null, left: ROOM_LIMIT, limit: ROOM_LIMIT, pane: 0, visited: false };
 				continue;
 			}
 			const colors = {};
@@ -1376,7 +1376,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 						sol[p[0] * PC + p[1]] = m;
 					});
 					for (let i = 0; i < sol.length; i++) if (!sol[i]) sol[i] = pick([5, 10, 3, 6, 12, 9, 7, 11, 13, 14]);
-					const st = { r0, r1: path[path.length - 1][0], m: sol.slice(), lag: new Array(sol.length).fill(0) };
+					const st = { r0, r1: path[path.length - 1][0], sol, m: sol.slice(), lag: new Array(sol.length).fill(0) };
 					// (scrambled: but only a few turns from solved, so it's quick)
 					const onPath = new Set(path.map((p) => p[0] * PC + p[1]));
 					for (let i = 0; i < sol.length; i++) {
@@ -1670,7 +1670,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 						}
 					}
 					if (sol.length === 4 && sol.filter((p) => wallOf(p[0]) !== wallOf(p[p.length - 1])).length >= 2)
-						return { ends: sol.map((p) => [p[0], p[p.length - 1]]), lines: sol.map(() => []), cols: [FACE.px, FACE.nz, FACE.ny, FACE.pz] };
+						return { sol, ends: sol.map((p) => [p[0], p[p.length - 1]]), lines: sol.map(() => []), cols: [FACE.px, FACE.nz, FACE.ny, FACE.pz] };
 				}
 			},
 			complete(st, k) { const L = st.lines[k]; return L.length > 1 && st.ends[k].includes(L[L.length - 1]) && L[L.length - 1] !== L[0]; },
@@ -1987,6 +1987,182 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				});
 			},
 		},
+		// the core's battle: a malevolent black cube, hypercolour light bleeding from its edges, with
+		// eyes. Tap its eyes while they're open to hurt it; it shuts them, spits glitches onto the
+		// walls (pop them before they grow: a glitch that bursts heals it) and warps to another wall
+		boss: {
+			name: 'THE BLACK CUBE', boss: true, caption: 'TAP ITS EYES WHILE THEY ARE OPEN. POP THE GLITCHES BEFORE THEY BURST, OR IT HEALS',
+			make: () => ({ hp: 14, max: 14, wall: 1, ox: 0, mode: 'open', t: 0, hits: 0, hurt: 0, glitches: [], warp: 0, from: 1, look: [0, 0], dead: 0, heal: 0 }),
+			S: 270,
+			// where it is now (its middle), and how big (0..1, for the warp)
+			pos(st) {
+				const w = st.mode === 'warp' && st.warp < 0.5 ? st.from : st.wall;
+				const k = st.mode === 'warp' ? Math.abs(st.warp - 0.5) * 2 : 1;
+				return { x: wallX(w) + st.ox + Math.sin(rt * 0.9) * 40, y: 525 + Math.sin(rt * 1.7) * 18, k };
+			},
+			openFor: (st) => 2.4 - 1.0 * (1 - st.hp / st.max),
+			tap(st, x, y, who) {
+				if (st.hp <= 0) return;
+				for (let i = 0; i < st.glitches.length; i++) {
+					const g = st.glitches[i], r = 40 + 50 * Math.min(1, g.age / g.life);
+					if (Math.hypot(x - g.x, y - g.y) < r + 30) {
+						st.glitches.splice(i, 1);
+						award(who, 3);
+						show.fx('pop', 0.6, 1 + Math.random() * 0.3);
+						return;
+					}
+				}
+				const p = this.pos(st);
+				st.look = [clamp((x - p.x) / 400, -1, 1), clamp((y - p.y) / 300, -1, 1)];
+				if (Math.abs(x - p.x) < this.S * 0.65 && Math.abs(y - p.y) < this.S * 0.65) {
+					if (st.mode === 'open') {
+						st.hp--; st.hits++; st.hurt = 1;
+						award(who, 6);
+						shake3 = Math.max(shake3, 0.35);
+						show.fx('bossHit', 0.55, 0.9 + Math.random() * 0.25);
+						if (st.hp <= 0) { st.glitches.length = 0; flash = 0.6; shake3 = 1; show.fx('boom', 0.7); show.fx('villainReveal', 0.6, 0.7); }
+						else if (st.hits >= 3) { st.mode = 'shut'; st.t = 0; }
+					} else show.fx('wrong', 0.25, 1.3);
+				}
+			},
+			update(st, dt) {
+				st.t += dt;
+				st.hurt = Math.max(0, st.hurt - dt * 4);
+				st.heal = Math.max(0, st.heal - dt * 2);
+				if (st.hp <= 0) { st.dead += dt; return; }
+				// glitches grow; one that bursts heals the cube
+				for (let i = st.glitches.length - 1; i >= 0; i--) {
+					const g = st.glitches[i];
+					g.age += dt;
+					if (g.age >= g.life) {
+						st.glitches.splice(i, 1);
+						st.hp = Math.min(st.max, st.hp + 1); st.heal = 1;
+						shake3 = Math.max(shake3, 0.4);
+						show.fx('wrong', 0.4, 0.7);
+					}
+				}
+				if (st.mode === 'open' && st.t > this.openFor(st)) { st.mode = 'shut'; st.t = 0; }
+				else if (st.mode === 'shut' && st.t > 0.7) {
+					// it spits glitches round the room (more as it weakens), then warps away
+					const n = 2 + Math.round(3 * (1 - st.hp / st.max));
+					for (let k = 0; k < n; k++) {
+						const w = Math.floor(Math.random() * 3);
+						st.glitches.push({ x: wallX(w) + (Math.random() * 2 - 1) * 420, y: 360 + Math.random() * 330, age: 0, life: 3.6 - 0.8 * (1 - st.hp / st.max), seed: Math.random() * 100 });
+					}
+					st.mode = 'warp'; st.t = 0; st.warp = 0; st.from = st.wall;
+					st.wall = (st.wall + 1 + Math.floor(Math.random() * 2)) % 3;
+					show.fx('villainReveal', 0.45, 1.3);
+				} else if (st.mode === 'warp') {
+					const was = st.warp;
+					st.warp = Math.min(1, st.warp + dt / 0.7);
+					if (was < 0.5 && st.warp >= 0.5) st.ox = (Math.random() * 2 - 1) * 260;
+					if (st.warp >= 1) { st.mode = 'open'; st.t = 0; st.hits = 0; show.fx('charge', 0.35, 1.4); }
+				}
+				// its eyes drift back to the room
+				st.look = st.look.map((v) => v * Math.max(0, 1 - dt * 1.5));
+			},
+			done: (st) => st.hp <= 0 && st.dead > 1.2,
+			draw(ctx, st) {
+				const hue = (k) => 'hsl(' + ((rt * 90 + k) % 360).toFixed(0) + ', 95%, 60%)';
+				// its health, over every wall
+				for (let w = 0; w < 3; w++) {
+					const bw = 520, bx = wallX(w) - bw / 2, by = 235, seg = bw / st.max;
+					for (let i = 0; i < st.max; i++) {
+						ctx.fillStyle = i < st.hp ? hue(i * 24) : 'rgba(0,0,0,0.35)';
+						ctx.fillRect(bx + i * seg + 3, by, seg - 6, 22);
+					}
+					if (st.heal > 0) { ctx.strokeStyle = 'rgba(255,255,255,' + st.heal + ')'; ctx.lineWidth = 4; ctx.strokeRect(bx - 6, by - 6, bw + 12, 34); }
+				}
+				// the glitches: spinning hypercolour shards, growing until they burst
+				for (const g of st.glitches) {
+					const f = Math.min(1, g.age / g.life), r = 40 + 50 * f, warn = f > 0.7 ? 0.5 + 0.5 * Math.sin(rt * 30) : 0;
+					ctx.save();
+					ctx.translate(g.x, g.y); ctx.rotate(rt * 2 + g.seed);
+					ctx.shadowColor = hue(g.seed * 40); ctx.shadowBlur = 20 + 20 * f;
+					for (let k = 0; k < 4; k++) {
+						ctx.rotate(Math.PI / 2);
+						ctx.fillStyle = hue(g.seed * 40 + k * 70);
+						ctx.fillRect(r * 0.12, r * 0.12, r * 0.62, r * 0.62);
+					}
+					ctx.shadowBlur = 0;
+					ctx.fillStyle = '#07070c'; ctx.fillRect(-r * 0.2, -r * 0.2, r * 0.4, r * 0.4);
+					if (warn) { ctx.strokeStyle = 'rgba(255,255,255,' + warn + ')'; ctx.lineWidth = 5; ctx.strokeRect(-r, -r, 2 * r, 2 * r); }
+					ctx.restore();
+				}
+				// the cube
+				const p = this.pos(st), S = this.S * p.k * (1 + 0.08 * st.hurt);
+				if (S < 4) return;
+				const dying = st.hp <= 0, fade = dying ? 1 - Math.min(1, st.dead / 1.1) : 1;
+				ctx.save();
+				ctx.globalAlpha *= fade;
+				const jx = (st.hurt + (dying ? 1 : 0)) * (Math.random() - 0.5) * 30, jy = (st.hurt + (dying ? 1 : 0)) * (Math.random() - 0.5) * 20;
+				ctx.translate(p.x + jx, p.y + jy);
+				ctx.rotate(Math.sin(rt * 1.3) * 0.06);
+				if (dying) ctx.scale(1 + st.dead * 0.4, 1 - st.dead * 0.3);
+				const d = S * 0.32;   // (the top and side faces, in oblique)
+				const front = [[-S / 2, -S / 2], [S / 2, -S / 2], [S / 2, S / 2], [-S / 2, S / 2]];
+				const top = [[-S / 2, -S / 2], [-S / 2 + d, -S / 2 - d], [S / 2 + d, -S / 2 - d], [S / 2, -S / 2]];
+				const side = [[S / 2, -S / 2], [S / 2 + d, -S / 2 - d], [S / 2 + d, S / 2 - d], [S / 2, S / 2]];
+				const poly = (pts) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); };
+				// a hypercolour glow round it
+				ctx.shadowColor = hue(0); ctx.shadowBlur = 50 + 30 * Math.sin(rt * 4);
+				for (const [pts, shade] of [[top, '#15131f'], [side, '#0b0a12'], [front, '#07070c']]) { poly(pts); ctx.fillStyle = st.hurt > 0.5 ? '#ffffff' : shade; ctx.fill(); }
+				ctx.shadowBlur = 0;
+				// its pieces' seams, bleeding hypercolour
+				const g = ctx.createLinearGradient(-S / 2, -S / 2 - d, S / 2 + d, S / 2);
+				for (let k = 0; k <= 6; k++) g.addColorStop(k / 6, hue(k * 60));
+				ctx.strokeStyle = g; ctx.lineWidth = 6; ctx.lineJoin = 'round';
+				for (const pts of [front, top, side]) { poly(pts); ctx.stroke(); }
+				ctx.lineWidth = 2.5; ctx.globalAlpha *= 0.7;
+				ctx.beginPath();
+				for (const t of [1 / 3, 2 / 3]) {
+					ctx.moveTo(-S / 2 + S * t, -S / 2); ctx.lineTo(-S / 2 + S * t, S / 2);           // front
+					ctx.moveTo(-S / 2, -S / 2 + S * t); ctx.lineTo(S / 2, -S / 2 + S * t);
+					ctx.moveTo(-S / 2 + S * t, -S / 2); ctx.lineTo(-S / 2 + S * t + d, -S / 2 - d);  // top
+					ctx.moveTo(-S / 2 + d * t, -S / 2 - d * t); ctx.lineTo(S / 2 + d * t, -S / 2 - d * t);
+					ctx.moveTo(S / 2 + d * t, -S / 2 - d * t); ctx.lineTo(S / 2 + d * t, S / 2 - d * t);   // side
+					ctx.moveTo(S / 2, -S / 2 + S * t); ctx.lineTo(S / 2 + d, -S / 2 + S * t - d);
+				}
+				ctx.stroke();
+				ctx.globalAlpha /= 0.7;
+				// the eyes: wide and white when open (its weak spot), glowing slits when shut
+				const open = st.mode === 'open' && !dying ? Math.min(1, st.t / 0.15) : 0;
+				for (const sx of [-1, 1]) {
+					const ex = sx * S * 0.2, ey = -S * 0.06, rx = S * 0.13, ry = S * 0.12 * Math.max(0.12, open);
+					ctx.save();
+					ctx.translate(ex, ey);
+					if (open > 0.2) {
+						ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+						ctx.fillStyle = '#ffffff'; ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 25; ctx.fill(); ctx.shadowBlur = 0;
+						ctx.save(); ctx.clip();
+						const px = st.look[0] * rx * 0.45, py = st.look[1] * ry * 0.4;
+						ctx.beginPath(); ctx.arc(px, py, rx * 0.55, 0, Math.PI * 2); ctx.fillStyle = hue(sx * 90 + 180); ctx.fill();
+						ctx.beginPath(); ctx.arc(px, py, rx * 0.28, 0, Math.PI * 2); ctx.fillStyle = '#000'; ctx.fill();
+						ctx.restore();
+					} else {
+						ctx.strokeStyle = hue(sx * 90); ctx.lineWidth = 7; ctx.lineCap = 'round';
+						ctx.shadowColor = hue(sx * 90); ctx.shadowBlur = 18;
+						ctx.beginPath(); ctx.moveTo(-rx, 0); ctx.quadraticCurveTo(0, rx * 0.35, rx, 0); ctx.stroke();
+					}
+					ctx.restore();
+					// a mean brow: slanting down toward the middle
+					ctx.save();
+					ctx.fillStyle = '#07070c';
+					ctx.beginPath();
+					ctx.moveTo(ex - sx * rx * 1.4, ey - S * 0.2);
+					ctx.lineTo(ex + sx * rx * 1.3, ey - S * 0.2);
+					ctx.lineTo(ex + sx * rx * 1.3, ey - S * 0.035);
+					ctx.closePath(); ctx.fill();
+					ctx.restore();
+				}
+				// a jagged grin
+				ctx.beginPath();
+				const mw = S * 0.5, my = S * 0.22, teeth = 7;
+				for (let k = 0; k <= teeth * 2; k++) ctx.lineTo(-mw / 2 + (mw * k) / (teeth * 2), my + (k % 2 ? S * 0.05 : -S * 0.02) + Math.abs(k - teeth) * -S * 0.006);
+				ctx.strokeStyle = hue(200); ctx.lineWidth = 6; ctx.lineJoin = 'miter'; ctx.shadowColor = hue(200); ctx.shadowBlur = 16; ctx.stroke();
+				ctx.restore();
+			},
+		},
 		tubes: {
 			name: 'COLOUR SORT', caption: 'TAP A STACK TO LIFT ITS TOP STICKER, THEN ANOTHER TO DROP IT (ON ITS OWN COLOUR, OR AN EMPTY ONE). ONE COLOUR A STACK',
 			make() {
@@ -2050,11 +2226,11 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			},
 		},
 	};
-	const TYPES = Object.keys(PUZ);
+	const TYPES = Object.keys(PUZ).filter((k) => !PUZ[k].boss);   // (the boss lives only in the core)
 	// the one line each puzzle shows: only what you need to know
 	const HINTS = {
 		lights: 'TAP TO FLIP A + SHAPE. LIGHT THEM ALL', echo: 'WATCH, THEN TAP THEM IN THE SAME ORDER',
-		pipes: 'TURN THE PIPES TO JOIN THE SPARK TO THE CORE', shift: 'ONE COLOUR PER WALL',
+		pipes: 'TURN THE PIPES TO JOIN THE SPARK TO THE CORE', boss: 'TAP ITS EYES WHILE THEY\'RE OPEN. POP THE GLITCHES IT SPITS OUT', shift: 'ONE COLOUR PER WALL',
 		pairs: 'FIND THE PAIRS', floorlights: 'STEP ON SQUARES TO FLIP THEM. LIGHT THEM ALL',
 		glass: 'WATCH THE PATH, THEN WALK IT FROM THE BACK', flow: 'TAP A DOT, THEN THE SQUARES TO JOIN ITS PAIR',
 		mirror: 'MIRROR THE PATTERN', odd: 'FIND THE ODD STICKER ON EACH WALL', path: 'ONE LINE THROUGH EVERY SQUARE',
@@ -2077,7 +2253,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		escaped = false;
 		finishedAt = 0;
 		unused = shuffle(TYPES.slice());
-		for (const k in rooms) Object.assign(rooms[k], { solved: !!rooms[k].core, type: null, p: null, visited: false, pane: 1, doorsRolled: false });
+		for (const k in rooms) Object.assign(rooms[k], { solved: false, type: rooms[k].core ? 'boss' : null, p: null, visited: false, pane: 1, doorsRolled: false });
 		for (const c of cubies) c.glitchT = 1;
 		// the first room: the centre piece of the face turned toward the camera, so the dive goes
 		// straight in through the sticker in front of us (no swinging round the cube)
@@ -2156,7 +2332,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	let settle = 0;
 	function solveRoom() {
 		here.solved = true;
-		for (let i = 0; i < count; i++) award(i, 100);
+		for (let i = 0; i < count; i++) award(i, here.type === 'boss' ? 300 : 100);
 		flash = 0.25;
 		banner = null;
 		toState('solved');
@@ -2319,7 +2495,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		ctx.fillStyle = 'rgba(8,8,14,0.85)'; ctx.fill();
 		// (into a room that's still broken: the button wears its shifting rainbow, like the doors' veils)
 		const to = exitsOf(here).find((e) => e.dir === 'back').to;
-		if (!to.solved && !to.core) {
+		if (!to.solved) {
 			const t = performance.now() / 1000, gr = ctx.createLinearGradient(b.x - b.w / 2, b.y - b.h / 2, b.x + b.w / 2, b.y + b.h / 2);
 			for (let k = 0; k <= 6; k++) gr.addColorStop(k / 6, 'hsl(' + ((k * 60 + t * 40) % 360) + ', 85%, 58%)');
 			ctx.save(); ctx.globalAlpha *= 0.8; ctx.fillStyle = gr; ctx.fill(); ctx.restore();
@@ -2763,7 +2939,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			ctx.restore();
 			ctx.restore();
 		}
-		if (solved) for (let w = 0; w < 3; w++) show.slam(ctx, 'SOLVED!', wallX(w), PB.y, 130, rs, { font: TITLE_FONT, exact: true, plain: true, fill: '#000000', alpha: 1 - between(rs, DOOR[0] + 0.3, DOOR[1]) });
+		if (solved) for (let w = 0; w < 3; w++) show.slam(ctx, here.type === 'boss' ? 'DEFEATED!' : 'SOLVED!', wallX(w), PB.y, 130, rs, { font: TITLE_FONT, exact: true, plain: true, fill: '#000000', alpha: 1 - between(rs, DOOR[0] + 0.3, DOOR[1]) });
 	}
 
 	function drawNav(ctx) {
@@ -2933,6 +3109,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		room: here ? { slot: here.slot, type: here.type, solved: here.solved, left: here.left } : null,
 		fixed: solvedCount(),
 		escaped,
+		finaleT,
 	});
 
 	self.test = {
@@ -2954,6 +3131,49 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		skipTo(id) { show.go(id); },
 		jump(id) { show.go(id); },
 		solve() { if (roomState === 'puzzle') solveRoom(); },
+		// for screenshots (tools/rubiks-escape-shots.mjs): this room's puzzle about half done
+		half() {
+			if (!here || !here.p) return;
+			const st = here.p;
+			switch (here.type) {
+				case 'lights': for (let i = 0; i < 48; i++) if (i % 12 < 6 || (i % 12 < 9 && Math.floor(i / 12) < 2)) st.on[i] = true; break;
+				case 'pipes': for (let i = 0; i < st.m.length; i++) if (i % PC < 5) st.m[i] = st.sol[i]; break;
+				case 'flow': st.lines[0] = st.sol[0].slice(); st.lines[1] = st.sol[1].slice(); st.lines[2] = st.sol[2].slice(0, 2); break;
+				case 'path': {
+					// (a line through every square, found by search, then cut in half)
+					const seen = [st.line[0]];
+					const go = () => {
+						if (seen.length === st.open.size) return true;
+						const free = (c) => nbGrid(c, st.C, st.R).filter((q) => st.open.has(q) && !seen.includes(q));
+						for (const q of free(seen[seen.length - 1]).sort((a, b) => free(a).length - free(b).length)) { seen.push(q); if (go()) return true; seen.pop(); }
+						return false;
+					};
+					if (go()) st.line = seen.slice(0, Math.ceil(seen.length / 2));
+					break;
+				}
+				case 'mirror':
+					for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+						if (r < 3 && c < 3) st.on[r * 12 + 8 + c] = st.on[r * 12 + (3 - c)];
+						if (c >= 2 && r < 2) st.on[r * 12 + 4 + c] = st.on[r * 12 + 4 + (3 - c)];
+					}
+					break;
+				case 'picross': st.grid[0] = st.pics[0].slice(); for (let i = 0; i < 12; i++) st.grid[1][i] = st.pics[1][i]; break;
+				case 'rotate': for (let i = 0; i < 27; i++) if (i % 9 < 5) { st.rot[i] = 0; st.a[i] = st.d[i] = Math.round(st.a[i] / 4) * 4; } break;
+				case 'tubes': st.stacks = [[0, 0, 0, 0], [2], [1, 1, 1, 1], [2, 3, 2], [3], [3, 2, 3]]; break;
+			}
+		},
+		// for screenshots: every piece fixed, straight to the escape
+		escape() {
+			for (const r of Object.values(rooms)) r.solved = true;
+			escaped = true;
+			finishedAt = show.timeLeft();
+			show.go('finale');
+		},
+		// for screenshots: this room's colour (a sticker colour, e.g. '#ff8a1f')
+		colour(hex) { if (here) here.main = hex; },
+		// for screenshots: walk into the core and meet the black cube
+		boss() { const core = Object.values(rooms).find((r) => r.core); if (core) enterRoom(core, 'door'); },
+		scores(arr) { arr.forEach((v, i) => { if (i < count) scores[i] = v; }); },
 	};
 
 	self.fini = function () {
