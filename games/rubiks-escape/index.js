@@ -672,6 +672,109 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		fragmentShader: 'uniform float uTime; varying vec3 vW; varying vec2 vUv;\n' + GLITCH_GLSL + '\nvoid main() { vec3 c = hyper(vW * 1.6, uTime * 1.6); float e = 1.0 - smoothstep(0.32, 0.5, max(abs(vUv.x - 0.5), abs(vUv.y - 0.5))); gl_FragColor = vec4(c * 0.85, 0.5 + 0.25 * (1.0 - e)); }',
 		transparent: true, depthWrite: false, side: THREE.DoubleSide,
 	});
+	// the black cube (the core's boss), in 3D: 27 black pieces, hypercolour light bleeding out
+	// through the seams from a glowing heart, and on its front face two glowing white eyes (no
+	// pupils, no mouth). It hangs in the room in front of whichever wall it's on (bossSync)
+	const bossG = new THREE.Group(), bossBody = new THREE.Group(), bossPieces = [], glitchPool = [];
+	bossG.visible = false;
+	bossG.add(bossBody);
+	scene.add(bossG);
+	{
+		const heart = new THREE.ShaderMaterial({
+			uniforms: VEIL.uniforms,
+			vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+			fragmentShader: 'uniform float uTime; varying vec3 vW;\n' + GLITCH_GLSL + '\nvoid main() { gl_FragColor = vec4(hyper(vW * 3.0, uTime * 2.0) * 1.6, 1.0); }',
+		});
+		bossBody.add(new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), heart));
+		// the glitches it spits out: spinning hypercolour boxes with black edges
+		const gGeo = new THREE.BoxGeometry(1, 1, 1), gEdges = new THREE.EdgesGeometry(gGeo), gLine = new THREE.LineBasicMaterial({ color: '#000000' });
+		// (their own colours: the hypercolour field run tighter, and dimmer, so they stay colourful under the bloom)
+		const gMat = new THREE.ShaderMaterial({
+			uniforms: VEIL.uniforms,
+			vertexShader: 'varying vec3 vW; varying vec3 vN; void main() { vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+			fragmentShader: 'uniform float uTime; varying vec3 vW; varying vec3 vN;\n' + GLITCH_GLSL + '\nvoid main() { gl_FragColor = vec4(hyper(vW * 14.0 + vN * 2.0, uTime * 2.5) * 0.8, 1.0); }',
+		});
+		for (let k = 0; k < 14; k++) {
+			const g = new THREE.Group();
+			g.add(new THREE.Mesh(gGeo, gMat));
+			g.add(new THREE.LineSegments(gEdges, gLine));
+			g.visible = false;
+			scene.add(g); glitchPool.push(g);
+		}
+		const pieceGeo = new THREE.BoxGeometry(0.29, 0.29, 0.29);
+		for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
+			const m = new THREE.Mesh(pieceGeo, new THREE.MeshStandardMaterial({ color: '#040406', roughness: 0.45, metalness: 0.2, envMapIntensity: 0.2, emissive: '#ffffff', emissiveIntensity: 0 }));
+			m.position.set(x * 0.315, y * 0.315, z * 0.315);
+			m.userData.home = m.position.clone();
+			m.userData.spin = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(6);
+			bossBody.add(m); bossPieces.push(m);
+		}
+		// the face: glowing white (over-bright, so it blooms)
+		const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.6, 2.6), toneMapped: false, side: THREE.DoubleSide });
+		const eye = (sx) => {
+			// an angry eye: its top slanting down toward the middle of the face
+			const sh = new THREE.Shape();
+			sh.moveTo(-0.11 * sx, -0.055); sh.lineTo(0.1 * sx, -0.055); sh.lineTo(0.1 * sx, 0.015); sh.lineTo(-0.11 * sx, 0.075); sh.closePath();
+			const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), glow);
+			m.position.set(-0.19 * sx, 0.08, 0.475);
+			return m;
+		};
+		const eyes = [eye(1), eye(-1)];
+		eyes.forEach((m) => bossBody.add(m));
+		Object.assign(bossG.userData, { eyes });   // (no mouth: just the eyes)
+	}
+	const _bv = new THREE.Vector3(), _bc = new THREE.Vector3();
+	// a point in the room, d in front of the eye, that shows at (x, y) on the puzzle layer; and the
+	// world size there of px pixels
+	function onWall(x, y, d, out) {
+		const w = clamp(Math.floor(x / W), 0, 2), camI = wallRig.cameras[w], cx = wallX(w);
+		// (the puzzle layer is drawn scaled FILL about each wall's middle)
+		const sx = cx + (x - cx) * FILL, sy = PB.y + (y - PB.y) * FILL;
+		out.set((sx - cx) / (W / 2), -(sy - H / 2) / (H / 2), 0.5).unproject(camI);
+		camI.getWorldPosition(_bc);
+		out.sub(_bc).normalize().multiplyScalar(d).add(_bc);
+		return 2 * d * Math.tan(THREE.MathUtils.degToRad(camI.fov / 2)) * FILL / H;   // (world units a pixel)
+	}
+	function bossSync() {
+		const st = here && here.type === 'boss' && here.p;
+		bossG.visible = !!(st && cam.room && phase === 'play' && !here.solved && zoomK < 0.01 && (roomState === 'puzzle' || roomState === 'arrive'));
+		if (bossG.visible) rig.updateMatrixWorld(true);
+		const live = bossG.visible ? st.glitches : [];
+		glitchPool.forEach((g, i) => {
+			const q = live[i];
+			g.visible = !!q;
+			if (!q) return;
+			const f = Math.min(1, q.age / q.life), px = (40 + 50 * f) * 1.25;
+			const per = onWall(q.x, q.y, 0.8, g.position);
+			const warn = f > 0.7 ? 1 + 0.18 * Math.sin(rt * 30) : 1;
+			g.scale.setScalar(px * per * warn);
+			g.rotation.set(rt * 1.7 + q.seed, rt * 2.3 + q.seed * 2, rt * 0.9);
+		});
+		if (!bossG.visible) return;
+		const P = PUZ.boss, p = P.pos(st);
+		const d = 0.9;
+		const per = onWall(p.x, p.y, d, _bv);
+		bossG.position.copy(_bv);
+		bossG.lookAt(_bc);
+		// (its size: S pixels tall on the wall)
+		const size = per * P.S * 0.82;
+		const appear = roomState === 'arrive' ? between(rs, arriveLen * 0.4, arriveLen) : 1;
+		bossG.scale.setScalar(Math.max(0.001, size * p.k * appear * (1 + 0.08 * st.hurt)));
+		// alive: it sways, and a hit jolts it; shaken while it warps
+		const jolt = st.hurt * 0.25 + (st.mode === 'warp' ? 0.12 : 0);
+		bossBody.rotation.set(0.32 + Math.sin(rt * 1.1) * 0.12 + rand(-jolt, jolt), -0.45 + Math.sin(rt * 0.8) * 0.18 + rand(-jolt, jolt), Math.sin(rt * 1.3) * 0.05);
+		const dead = st.hp <= 0 ? st.dead : 0;
+		for (const m of bossPieces) {
+			m.material.emissiveIntensity = st.hurt * 1.5;
+			m.position.copy(m.userData.home).multiplyScalar(1 + dead * 3.5);
+			m.rotation.set(m.userData.spin.x * dead, m.userData.spin.y * dead, m.userData.spin.z * dead);
+			m.scale.setScalar(Math.max(0.001, 1 - dead * 0.7));
+		}
+		bossBody.children[0].visible = dead < 0.3;   // (its heart goes out as it falls apart)
+		// eyes: wide open (its weak spot) or shut to glowing slits; gone as it dies
+		const open = st.mode === 'open' && !dead ? Math.min(1, st.t / 0.15) : 0;
+		for (const e of bossG.userData.eyes) { e.scale.y = 0.15 + 0.85 * open; e.visible = !dead; }
+	}
 	const roomG = new THREE.Group();
 	roomG.position.copy(ROOM_O);
 	roomG.visible = false;
@@ -1069,6 +1172,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const sh = shake3 * 0.012;
 		rig.rotation.set(pitch + (sh ? rand(-sh, sh) : 0), yaw + (sh ? rand(-sh, sh) : 0), sh ? rand(-sh, sh) * 0.5 : 0, 'YXZ');
 		roomG.visible = cam.room;
+		bossSync();
 	}
 
 	/* ---------- the puzzles ---------- */
@@ -2073,94 +2177,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					}
 					if (st.heal > 0) { ctx.strokeStyle = 'rgba(255,255,255,' + st.heal + ')'; ctx.lineWidth = 4; ctx.strokeRect(bx - 6, by - 6, bw + 12, 34); }
 				}
-				// the glitches: spinning hypercolour shards, growing until they burst
-				for (const g of st.glitches) {
-					const f = Math.min(1, g.age / g.life), r = 40 + 50 * f, warn = f > 0.7 ? 0.5 + 0.5 * Math.sin(rt * 30) : 0;
-					ctx.save();
-					ctx.translate(g.x, g.y); ctx.rotate(rt * 2 + g.seed);
-					ctx.shadowColor = hue(g.seed * 40); ctx.shadowBlur = 20 + 20 * f;
-					for (let k = 0; k < 4; k++) {
-						ctx.rotate(Math.PI / 2);
-						ctx.fillStyle = hue(g.seed * 40 + k * 70);
-						ctx.fillRect(r * 0.12, r * 0.12, r * 0.62, r * 0.62);
-					}
-					ctx.shadowBlur = 0;
-					ctx.fillStyle = '#07070c'; ctx.fillRect(-r * 0.2, -r * 0.2, r * 0.4, r * 0.4);
-					if (warn) { ctx.strokeStyle = 'rgba(255,255,255,' + warn + ')'; ctx.lineWidth = 5; ctx.strokeRect(-r, -r, 2 * r, 2 * r); }
-					ctx.restore();
-				}
-				// the cube
-				const p = this.pos(st), S = this.S * p.k * (1 + 0.08 * st.hurt);
-				if (S < 4) return;
-				const dying = st.hp <= 0, fade = dying ? 1 - Math.min(1, st.dead / 1.1) : 1;
-				ctx.save();
-				ctx.globalAlpha *= fade;
-				const jx = (st.hurt + (dying ? 1 : 0)) * (Math.random() - 0.5) * 30, jy = (st.hurt + (dying ? 1 : 0)) * (Math.random() - 0.5) * 20;
-				ctx.translate(p.x + jx, p.y + jy);
-				ctx.rotate(Math.sin(rt * 1.3) * 0.06);
-				if (dying) ctx.scale(1 + st.dead * 0.4, 1 - st.dead * 0.3);
-				const d = S * 0.32;   // (the top and side faces, in oblique)
-				const front = [[-S / 2, -S / 2], [S / 2, -S / 2], [S / 2, S / 2], [-S / 2, S / 2]];
-				const top = [[-S / 2, -S / 2], [-S / 2 + d, -S / 2 - d], [S / 2 + d, -S / 2 - d], [S / 2, -S / 2]];
-				const side = [[S / 2, -S / 2], [S / 2 + d, -S / 2 - d], [S / 2 + d, S / 2 - d], [S / 2, S / 2]];
-				const poly = (pts) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); };
-				// a hypercolour glow round it
-				ctx.shadowColor = hue(0); ctx.shadowBlur = 50 + 30 * Math.sin(rt * 4);
-				for (const [pts, shade] of [[top, '#15131f'], [side, '#0b0a12'], [front, '#07070c']]) { poly(pts); ctx.fillStyle = st.hurt > 0.5 ? '#ffffff' : shade; ctx.fill(); }
-				ctx.shadowBlur = 0;
-				// its pieces' seams, bleeding hypercolour
-				const g = ctx.createLinearGradient(-S / 2, -S / 2 - d, S / 2 + d, S / 2);
-				for (let k = 0; k <= 6; k++) g.addColorStop(k / 6, hue(k * 60));
-				ctx.strokeStyle = g; ctx.lineWidth = 6; ctx.lineJoin = 'round';
-				for (const pts of [front, top, side]) { poly(pts); ctx.stroke(); }
-				ctx.lineWidth = 2.5; ctx.globalAlpha *= 0.7;
-				ctx.beginPath();
-				for (const t of [1 / 3, 2 / 3]) {
-					ctx.moveTo(-S / 2 + S * t, -S / 2); ctx.lineTo(-S / 2 + S * t, S / 2);           // front
-					ctx.moveTo(-S / 2, -S / 2 + S * t); ctx.lineTo(S / 2, -S / 2 + S * t);
-					ctx.moveTo(-S / 2 + S * t, -S / 2); ctx.lineTo(-S / 2 + S * t + d, -S / 2 - d);  // top
-					ctx.moveTo(-S / 2 + d * t, -S / 2 - d * t); ctx.lineTo(S / 2 + d * t, -S / 2 - d * t);
-					ctx.moveTo(S / 2 + d * t, -S / 2 - d * t); ctx.lineTo(S / 2 + d * t, S / 2 - d * t);   // side
-					ctx.moveTo(S / 2, -S / 2 + S * t); ctx.lineTo(S / 2 + d, -S / 2 + S * t - d);
-				}
-				ctx.stroke();
-				ctx.globalAlpha /= 0.7;
-				// the eyes: wide and white when open (its weak spot), glowing slits when shut
-				const open = st.mode === 'open' && !dying ? Math.min(1, st.t / 0.15) : 0;
-				for (const sx of [-1, 1]) {
-					const ex = sx * S * 0.2, ey = -S * 0.06, rx = S * 0.13, ry = S * 0.12 * Math.max(0.12, open);
-					ctx.save();
-					ctx.translate(ex, ey);
-					if (open > 0.2) {
-						ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-						ctx.fillStyle = '#ffffff'; ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 25; ctx.fill(); ctx.shadowBlur = 0;
-						ctx.save(); ctx.clip();
-						const px = st.look[0] * rx * 0.45, py = st.look[1] * ry * 0.4;
-						ctx.beginPath(); ctx.arc(px, py, rx * 0.55, 0, Math.PI * 2); ctx.fillStyle = hue(sx * 90 + 180); ctx.fill();
-						ctx.beginPath(); ctx.arc(px, py, rx * 0.28, 0, Math.PI * 2); ctx.fillStyle = '#000'; ctx.fill();
-						ctx.restore();
-					} else {
-						ctx.strokeStyle = hue(sx * 90); ctx.lineWidth = 7; ctx.lineCap = 'round';
-						ctx.shadowColor = hue(sx * 90); ctx.shadowBlur = 18;
-						ctx.beginPath(); ctx.moveTo(-rx, 0); ctx.quadraticCurveTo(0, rx * 0.35, rx, 0); ctx.stroke();
-					}
-					ctx.restore();
-					// a mean brow: slanting down toward the middle
-					ctx.save();
-					ctx.fillStyle = '#07070c';
-					ctx.beginPath();
-					ctx.moveTo(ex - sx * rx * 1.4, ey - S * 0.2);
-					ctx.lineTo(ex + sx * rx * 1.3, ey - S * 0.2);
-					ctx.lineTo(ex + sx * rx * 1.3, ey - S * 0.035);
-					ctx.closePath(); ctx.fill();
-					ctx.restore();
-				}
-				// a jagged grin
-				ctx.beginPath();
-				const mw = S * 0.5, my = S * 0.22, teeth = 7;
-				for (let k = 0; k <= teeth * 2; k++) ctx.lineTo(-mw / 2 + (mw * k) / (teeth * 2), my + (k % 2 ? S * 0.05 : -S * 0.02) + Math.abs(k - teeth) * -S * 0.006);
-				ctx.strokeStyle = hue(200); ctx.lineWidth = 6; ctx.lineJoin = 'miter'; ctx.shadowColor = hue(200); ctx.shadowBlur = 16; ctx.stroke();
-				ctx.restore();
+				// (the glitches and the cube itself are 3D: bossSync)
 			},
 		},
 		tubes: {
