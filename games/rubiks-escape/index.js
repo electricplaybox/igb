@@ -1381,8 +1381,23 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					}
 				}
 				const sy = g.y0 + (st.r0 + 0.5) * g.cell, ey = g.y0 + (st.r1 + 0.5) * g.cell;
-				art.circle(ctx, g.x0(0) - 26, sy, 24, { fill: GOLD, shadow: { color: GOLD, blur: 30 } });
-				art.circle(ctx, g.x0(2) + 3 * g.cell + 28, ey, 28, { fill: live ? col : '#4d5266' });
+				// the start and the end: a whole tile each, just off the grid, a square in its middle and a
+				// pipe running from it into the grid (the start always lit; the end once the spark reaches it)
+				const endTile = (x, y, dir, on, fill) => {
+					const s = g.cell, lw = s * 0.2, q = s * 0.34;
+					ctx.fillStyle = 'rgba(255,255,255,0.06)';
+					tileRect(ctx, x - s / 2 + 5, y - s / 2 + 5, s - 10, s - 10); ctx.fill();
+					ctx.save();
+					if (on) { ctx.shadowColor = fill; ctx.shadowBlur = 18; }
+					ctx.fillStyle = on ? fill : '#0b0b12';
+					ctx.beginPath();
+					ctx.rect(dir > 0 ? x : x - s / 2, y - lw / 2, s / 2, lw);
+					ctx.rect(x - q / 2, y - q / 2, q, q);
+					ctx.fill();
+					ctx.restore();
+				};
+				endTile(g.x0(0) - g.cell / 2, sy, 1, true, GOLD);
+				endTile(g.x0(2) + 3.5 * g.cell, ey, -1, live, col);
 			},
 		},
 		shift: {
