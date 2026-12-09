@@ -2506,9 +2506,12 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	// tiles are slightly rounded squares
 	const TILE_R = 0.1;   // corner radius, a share of the tile
 	function tileRect(ctx, x, y, w, h) { ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.min(w, h) * TILE_R); }
-	// a tile: a flat square, a little gap round it, no border or shine; lit, it brightens
+	// a tile: a flat sticker on the cube's black plastic (neighbouring tiles' plastic meets, so a
+	// grid of them has the black seams of a cube's face); lit, it brightens
 	function sticker2D(ctx, x, y, s, fill, { glitch = false, seed = 0, lit = 0 } = {}) {
-		const w = s * 0.9;
+		ctx.fillStyle = '#08080c';
+		ctx.beginPath(); ctx.roundRect(x - s * 0.51, y - s * 0.51, s * 1.02, s * 1.02, s * 0.06); ctx.fill();
+		const w = s * 0.84;
 		// (an unlit or hidden tile is flat black: tiles never use the hypercolour)
 		ctx.fillStyle = glitch ? '#0b0b12' : fill;
 		tileRect(ctx, x - w / 2, y - w / 2, w, w); ctx.fill();
