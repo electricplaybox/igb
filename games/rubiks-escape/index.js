@@ -2082,6 +2082,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 
 	const solvedCount = () => Object.values(rooms).filter((r) => r.solved && !r.core).length;
 
+	const SETTLE = 0.6;
+	let settle = 0;
 	function solveRoom() {
 		here.solved = true;
 		for (let i = 0; i < count; i++) award(i, 100);
@@ -2143,7 +2145,10 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				// (no time limit on a room: the game clock is the only clock)
 				const P = PUZ[here.type];
 				if (P.update) P.update(here.p, dt);
-				if (P.done(here.p)) solveRoom();
+				// (solved only once it has stayed solved long enough for the last move's animation, a
+				// flip, slide or flight, to finish: the longest any puzzle's tween runs is under 0.5 s)
+				settle = P.done(here.p) ? settle + dt : 0;
+				if (settle >= SETTLE) { settle = 0; solveRoom(); }
 				break;
 			}
 			case 'solved':
