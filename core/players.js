@@ -895,14 +895,12 @@ IGB.players = (function () {
 		});
 
 		const toggleLive = () => { if (!sim3) return; sim3.setLive(!sim3.live); $simulator.find('[sim-live]').toggleClass('on', sim3.live); flash(sim3.live ? 'GAME ON WALLS' : 'PLAIN WALLS'); layoutBig(); };
-		// GAME ON WALLS makes the box big: the walls' strip shrinks to the top of the window
-		// (html.igb-sim-big, --strip-w: launcher.css, launcher.js) and the box fills what's under it
+		// GAME ON WALLS makes the box big: the flat walls are hidden (html.igb-sim-big:
+		// launcher.css) and the box fills the window
 		function layoutBig() {
 			if (!sim3) return;
 			const big = sim3.live, root = document.documentElement;
-			const was = root.classList.contains('igb-sim-big');
 			root.classList.toggle('igb-sim-big', big);
-			if (big !== was) $(window).trigger('resize');   // (the launcher rescales the walls)
 			const $panel = $simulator.find('gamebox-panel');
 			let w = SIM.w, h = SIM.h;
 			if (big) {

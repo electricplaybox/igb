@@ -570,11 +570,11 @@ igb-desk > * {
 	pointer-events: auto;
 }
 
-/* The simulator's GAME ON WALLS mode (players.js): the walls shrink to 60% of the
-   window's width at the top, and the box, big, fills the space under them */
-html.igb-sim-big { --strip-w: 60vw; }
-html.igb-sim-big igb { top: 10px; bottom: auto; }
-html.igb-sim-big igb-desk { top: calc(10px + 60vw * 1000 / 4800 + 14px); }
+/* The simulator's GAME ON WALLS mode (players.js): the flat walls are hidden (still
+   laid out and drawing, at full size, for the box to copy) and the box, big, fills the window */
+html.igb-sim-big igb { opacity: 0; pointer-events: none; }
+html.igb-sim-big igb * { pointer-events: none !important; }
+html.igb-sim-big igb-desk { top: 10px; }
 
 /* The little box (drawn on a canvas by core/players.js), with a card of the
    controls beside it. */
