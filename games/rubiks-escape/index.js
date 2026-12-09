@@ -658,7 +658,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					vec3 lp = vWP - uRoomO;
 					float field = (length(lp) - 0.9) / 0.85 + 0.06 * sin(lp.x * 7.0 + lp.y * 5.0 + lp.z * 6.0);
 					float gl = uGlitch * (1.0 - smoothstep(field - 0.04, field + 0.04, uWipe));
-					diffuseColor.rgb = mix(uColor * 0.72, hyper(lp * 1.4, uTime) * 0.3, gl);
+					float lum = dot(uColor, vec3(0.3, 0.55, 0.15));   // (pale colours, white most of all, toned down further so they don't bloom)
+					diffuseColor.rgb = mix(uColor * mix(0.72, 0.42, smoothstep(0.55, 0.95, lum)), hyper(lp * 1.4, uTime) * 0.3, gl);
 					wipeEdge = exp(-pow((uWipe - field) * 14.0, 2.0)) * step(0.001, uWipe) * step(uWipe, 1.2);`)
 				.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * 0.08 + vec3(1.2) * wipeEdge;');
 		};
