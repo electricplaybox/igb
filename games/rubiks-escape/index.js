@@ -1342,14 +1342,17 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					ctx.save();
 					ctx.translate(x, y); ctx.rotate(st.lag[i]);
 					const on = lit.has(i);
-					ctx.strokeStyle = on ? col : '#4d5266';
-					ctx.lineWidth = s * 0.2; ctx.lineCap = 'round';
-					if (on) { ctx.shadowColor = col; ctx.shadowBlur = 24; }
+					// black pipes, square ended, with no joint at the middle (a square fills the turn); lit, the room's colour
+					const lw = s * 0.2;
+					ctx.fillStyle = on ? col : '#0b0b12';
+					if (on) { ctx.shadowColor = col; ctx.shadowBlur = 18; }
 					ctx.beginPath();
-					for (const [b, dx, dy] of [[1, 0, -1], [2, 1, 0], [4, 0, 1], [8, -1, 0]]) if (st.m[i] & b) { ctx.moveTo(0, 0); ctx.lineTo(dx * s / 2, dy * s / 2); }
-					ctx.stroke();
-					ctx.fillStyle = on ? 'white' : '#6b7088';
-					ctx.beginPath(); ctx.arc(0, 0, s * 0.12, 0, Math.PI * 2); ctx.fill();
+					ctx.rect(-lw / 2, -lw / 2, lw, lw);
+					for (const [b, dx, dy] of [[1, 0, -1], [2, 1, 0], [4, 0, 1], [8, -1, 0]]) if (st.m[i] & b) {
+						if (dx) ctx.rect(dx > 0 ? 0 : -s / 2, -lw / 2, s / 2, lw);
+						else ctx.rect(-lw / 2, dy > 0 ? 0 : -s / 2, lw, s / 2);
+					}
+					ctx.fill();
 					ctx.restore();
 				});
 				// where a row runs on round the corner to the next wall
