@@ -2445,7 +2445,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				for (const name in m.covers) {
 					// this room's doors open as it's cleared; next door, only the door back to here
 					const open = k === 0 || name === m.back ? cv : 1;
-					for (const c of m.covers[name]) { c.scale.setScalar(open); c.visible = open > 0.002; }
+					for (const c of m.covers[name]) { c.scale.setScalar(1); c.visible = open > 0.5; }   // (no shrinking: the door is simply there)
 				}
 			});
 		}
