@@ -2106,7 +2106,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	function solveRoom() {
 		here.solved = true;
 		for (let i = 0; i < count; i++) award(i, 100);
-		show.fx('roundClear', 0.6);
 		flash = 0.25;
 		banner = null;
 		toState('solved');
@@ -2128,7 +2127,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		flash = Math.max(flash, 0.3);
 		shake3 = 0.5;
 		show.fx('whooshLong', 0.6, 0.8);
-		show.fx('bossHit', 0.6);
 		show.fx('fanfare', 0.5);
 	}
 
@@ -2143,7 +2141,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		burst(P, Object.values(room.colors), 50, 2.6);
 		flash = Math.max(flash, 0.35);
 		shake3 = 0.5;
-		show.fx('bossHit', 0.6);
 		show.fx('reveal', 0.6);
 	}
 
