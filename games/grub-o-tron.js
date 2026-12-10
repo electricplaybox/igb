@@ -3639,6 +3639,8 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		bang: ['##', '##', '##', '##', '..', '##'],
 		chips: ['#.#.#', '#.#.#', '#####', '#####', '.###.', '.###.'],
 		skull: ['.###.', '#####', '#.#.#', '#####', '.#.#.'],
+		think: ['.###.', '#...#', '...#.', '..#..', '.....', '..#..'],
+		music: ['..###', '..#.#', '..#.#', '###.#', '##.##', '.....'],
 	};
 	const SCREEN_COLS = 16;
 	function addScreens(sprite, b, big, rects, w, ox = 0, oy = 0) {
@@ -3694,6 +3696,21 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			for (const ex of [exL - 1, exR - 1]) { P(ex, ey - 1, 3, 1); P(ex, ey + 1, 3, 1); P(ex, ey, 1, 1); P(ex + 2, ey, 1, 1); }
 			for (let k = 0; k < 6; k++) P(cx - 3 + k, my + (k % 2));
 			P(W - 3, ey - 1); P(W - 3, ey); P(W - 4, ey + 1, 3, 1);   // (a sweat drop)
+		} else if (mode === 'wink') {   // (one eye shut, a crooked smile)
+			P(exL, ey + 1, 2, 1); P(exR, ey, 2, 2);
+			P(cx - 2, my, 3, 1); P(cx + 1, my - 1);
+		} else if (mode === 'smile') {
+			eyes();
+			P(cx - 3, my - 1); P(cx - 2, my, 4, 1); P(cx + 2, my - 1);
+		} else if (mode === 'bored') {   // (half-lidded, a flat mouth off to one side)
+			P(exL, ey + 1, 2, 1); P(exR, ey + 1, 2, 1); c.globalAlpha = 0.5; P(exL, ey, 2, 1); P(exR, ey, 2, 1); c.globalAlpha = 1;
+			P(cx - 1, my, 3, 1);
+		} else if (mode === 'excited') {   // (sparkle eyes, a wide open grin)
+			for (const ex of [exL, exR]) { P(ex, ey); P(ex + 1, ey); P(ex - 0.5 + 1, ey - 1); P(ex + 0.5, ey + 1); }
+			P(cx - 3, my - 1, 6, 1); P(cx - 2, my, 4, 1 + (Math.floor(t * 6) % 2));
+		} else if (mode === 'sad') {
+			eyes(); P(exL - 1, ey - 1); P(exR + 2, ey - 1);
+			P(cx - 3, my + 1); P(cx - 2, my, 4, 1); P(cx + 2, my + 1);
 		} else if (mode === 'talk') {
 			eyes();
 			if (Math.floor(t * 8) % 2) { P(cx - 2, my - 1, 4, 1); P(cx - 2, my + 1, 4, 1); P(cx - 2, my, 1, 1); P(cx + 1, my, 1, 1); } else P(cx - 2, my, 4, 1);
@@ -3704,6 +3721,26 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		sc.tex.needsUpdate = true;
 	}
 	// what a customer's screens show this moment
+	// blinking: each at its own rhythm, every 1 to 3.5 s, now and then twice in a row
+	function blinking(m, t) {
+		const dt = Math.min(0.2, Math.max(0, t - (m.lastT ?? t)));
+		m.lastT = t;
+		m.blinkIn = (m.blinkIn ?? Math.random() * 2) - dt;
+		if (m.blinkIn <= 0) { m.blinkFor = 0.13; m.blinkIn = m.blinkTwice ? 0.22 : 1 + Math.random() * 2.5; m.blinkTwice = !m.blinkTwice && Math.random() < 0.3; }
+		m.blinkFor = (m.blinkFor || 0) - dt;
+		return m.blinkFor > 0;
+	}
+	// while nothing else is going on: a passing look now and then, picked by how patient they still
+	// are (happy ones smile, wink, sparkle or hum; flagging ones get bored, wonder, droop)
+	function microFace(m, k, t) {
+		if (t > (m.microUntil ?? 0)) {
+			const happy = k > 0.6, mid = k > 0.35;
+			const pool = happy ? ['idle', 'idle', 'smile', 'wink', 'excited', 'music', 'smile'] : mid ? ['idle', 'bored', 'think', 'idle', 'smile', 'bored'] : ['bored', 'sad', 'think', 'sad'];
+			m.micro = pool[Math.floor(Math.random() * pool.length)];
+			m.microUntil = t + (m.micro === 'idle' ? 0.8 + Math.random() * 1.5 : 0.7 + Math.random() * 1.2);
+		}
+		return m.micro || 'idle';
+	}
 	function emote(m, c, angry, panic, talking, look, t) {
 		if (!m.screens || !m.screens.length) return;
 		if (c.state === 'eat') c.glad = true;
@@ -3716,9 +3753,8 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		else if (c.state === 'leave') mode = 'happy';
 		else if (panic) { mode = flick('panic', 'bang', 0.3); colour = '#ffd23a'; }
 		else if (talking) mode = c.age < 4 ? flick('talk', 'chips', 0.5) : 'talk';
-		else mode = 'idle';
-		m.blinkS = (m.blinkS ?? 2) - 1 / 30;
-		const blink = (t % 3.7) < 0.12;
+		else mode = microFace(m, c.left / c.patience, t);
+		const blink = blinking(m, t);
 		const bucket = mode === 'static' ? Math.floor(t * 12) : Math.floor(t * 8);
 		m.screens.forEach((sc, i) => {
 			let md = mode, col = colour;
@@ -3727,7 +3763,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 				if (md === 'heart') col = '#ff6aa8';
 				if (md === 'bolt') col = '#ff4a3a';
 			}
-			const key = md + col + Math.round(look) + (blink ? 'b' : '') + (['talk', 'angry', 'dots', 'static'].includes(md) || ICONS[mode] ? bucket : '');
+			const key = md + col + Math.round(look) + (blink ? 'b' : '') + (['talk', 'angry', 'dots', 'static', 'excited'].includes(md) || ICONS[mode] ? bucket : '');
 			if (key === sc.key) return;
 			sc.key = key;
 			drawScreen(sc, md, col, t, look, blink);
@@ -3768,10 +3804,10 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	// a robot's screen: what it's up to, in its player's colour
 	function botFace(m, c, t) {
 		const busy = c.act || (c.station && c.station.state === 'work');
-		const mode = c.act && c.act.kind === 'serve' ? 'heart' : busy ? 'talk' : c.held ? (c.held.burnt ? 'panic' : 'happy') : 'idle';   // (serving: a heart; working: chattering; carrying: pleased, or worried if it's burnt)
+		const mode = c.act && c.act.kind === 'serve' ? 'heart' : c.act && c.act.kind === 'bin' ? 'sad' : busy ? 'talk' : c.held ? (c.held.burnt ? 'panic' : 'excited') : microFace(m, 1, t);   // (serving: a heart; binning: glum; working: chattering; carrying: thrilled, or worried if it's burnt; else its passing looks)
 		const look = clamp((m.vx || 0) * 2, -1, 1);
-		const blink = (t % 4.1) < 0.12;
-		const key = mode + Math.round(look) + (blink ? 'b' : '') + (mode === 'talk' ? Math.floor(t * 8) : '');
+		const blink = blinking(m, t);
+		const key = mode + Math.round(look) + (blink ? 'b' : '') + (['talk', 'excited'].includes(mode) ? Math.floor(t * 8) : '');
 		const sc = m.screens[0];
 		if (!sc || key === sc.key) return;
 		sc.key = key;
