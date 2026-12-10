@@ -60,7 +60,20 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	const WIDTH = IGB.WIDTH || W * 3;
 	const art = IGB.art;
 	const SECONDS = 600;
-	const FONT = 'Rubik';
+	// the lettering: Chakra Petch, squared-off and techy (cyber-adjacent: the user asked), fetched
+	// here so the game needs nothing else; anything painted before it lands is painted again
+	const FONT = '"Chakra Petch"';
+	const FONT_READY = (function () {
+		const href = 'https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,500;0,600;0,700;1,700&display=swap';
+		if (!document.querySelector(`link[href="${href}"]`)) $('<link rel="stylesheet">').attr('href', href).appendTo('head');
+		if (!document.fonts) return Promise.resolve();
+		const want = () => Promise.all([`700 60px ${FONT}`, `600 30px ${FONT}`].map((f) => document.fonts.load(f)));
+		return new Promise((ok) => {
+			let n = 0;   // (keep asking until the stylesheet's in and the face has loaded, for a few seconds)
+			const tryIt = () => want().then((r) => (r.every((x) => x.length) || ++n > 20 ? ok() : setTimeout(tryIt, 250)), () => (++n > 20 ? ok() : setTimeout(tryIt, 250)));
+			tryIt();
+		});
+	})();
 	const INK = '#0b0d0c';
 
 	/* ---------- tuning ---------- */
@@ -326,8 +339,8 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 				show.onWalls(ctx, function (c) {
 					// (the name in the title's own lettering: neon tubes, then a drip)
 					show.slam(c, 'FISSION CHIPS', W / 2, 250, 84, bt - 0.3, { font: 'Monoton', exact: true, fill: '#c8ff5a' });
-					show.slam(c, 'IS OPEN!', W / 2, 360, 96, bt - 0.8, { font: 'Rubik Wet Paint', exact: true, fill: '#FC1992' });
-					show.slam(c, 'FANCY RADIOACTIVE CHIPS. MADE TO ORDER.', W / 2, 470, 58, bt - 1.5, { fill: 'white' });
+					show.slam(c, 'IS OPEN!', W / 2, 360, 96, bt - 0.8, { font: FONT, exact: true, fill: '#FC1992' });
+					show.slam(c, 'FANCY RADIOACTIVE CHIPS. MADE TO ORDER.', W / 2, 470, 58, bt - 1.5, { font: FONT, exact: true, fill: 'white' });
 				});
 			},
 		},
@@ -1004,8 +1017,8 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		ctx.save();
 		ctx.globalAlpha = clamp((3.2 - b.t) / 0.4, 0, 1);
 		show.onWalls(ctx, function (c) {
-			show.slam(c, b.text, W / 2, 330, 110, b.t, { fill: b.fill });
-			if (b.sub) show.slam(c, b.sub, W / 2, 445, 52, b.t - 0.3, { fill: 'white' });
+			show.slam(c, b.text, W / 2, 330, 110, b.t, { font: FONT, exact: true, fill: b.fill });
+			if (b.sub) show.slam(c, b.sub, W / 2, 445, 52, b.t - 0.3, { font: FONT, exact: true, fill: 'white' });
 		});
 		ctx.restore();
 	}
@@ -1925,7 +1938,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			WORDS.forEach(([word, col], i) => {
 				const x = (i % 2) * 512, y = Math.floor(i / 2) * 128;
 				c.strokeStyle = col; c.lineWidth = 6; c.strokeRect(x + 10, y + 10, 492, 108);
-				c.fillStyle = col; c.font = '900 80px Impact, "Arial Black", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+				c.fillStyle = col; c.font = `700 80px ${FONT}, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
 				c.fillText(word, x + 256, y + 68, 460);
 			});
 		});
@@ -2433,7 +2446,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		}
 	}
 	paintSigns();
-	if (document.fonts) Promise.all([`800 100px ${FONT}`, '100px "Monoton"'].map((f) => document.fonts.load(f))).then(paintSigns).catch(() => {});
+	if (document.fonts) Promise.all([FONT_READY, document.fonts.load('100px "Monoton"')]).then(paintSigns).catch(() => {});
 
 	// the key light, from overhead behind the eye, its shadow over the whole kitchen
 	// (dramatic, the user asked: a dim cool fill, a strong warm key raking in from high to one
@@ -5399,7 +5412,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	// the painted names and pictures, now that the food's drawing is defined (and again once the lettering's loaded)
 	const paintAll = () => { for (const job of paintJobs) job(); };
 	paintAll();
-	if (document.fonts) document.fonts.load(`800 60px ${FONT}`).then(paintAll).catch(() => {});
+	FONT_READY.then(paintAll).catch(() => {});
 
 	show.go('squad');
 	if (playersMeta) stage.timeout(() => initGame(playersMeta.length));
