@@ -4770,7 +4770,10 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		pool.addColorStop(1, 'rgba(4,2,10,0)');
 		ctx.fillStyle = pool;
 		ctx.beginPath(); ctx.arc(0, 0, 28, 0, Math.PI * 2); ctx.fill();
-		iconLines(ctx, key, ICON_COLOUR[key] || '#ffe12a', 2.6);
+		// (a disc filled with the thing's colour, the drawing on it in black: the user asked)
+		ctx.fillStyle = ICON_COLOUR[key] || '#ffe12a';
+		ctx.beginPath(); ctx.arc(0, 0, 19, 0, Math.PI * 2); ctx.fill();
+		iconLines(ctx, key, '#000000', 3);
 		ctx.restore();
 	}
 	function iconLines(ctx, key, col, lw) {
