@@ -4919,6 +4919,104 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			return voiceCtx;
 		} catch { return null; }
 	}
+	// The soundtrack: synthwave, made right here (the user asked for one; the show's own music is
+	// off). 104 bpm in A minor, Am F C G round a 16-bar loop: a pumping octave bass, a sixteenth
+	// arpeggio through a dotted-eighth echo, a wide detuned pad, gated-reverb snare, kick and hats;
+	// the drums and a saw lead come in and drop out as the loop goes round. It plays through the
+	// intro and the shift, fading out when paused or over.
+	const SYNTH = { bpm: 104, level: 0.2 };
+	const synth = { on: false, next: 0, step: 0, gain: null, timer: 0 };
+	const CHORDS = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]];   // (Am, F, C, G: MIDI notes)
+	const LEAD = [76, null, 74, 72, null, 71, 72, null, 69, null, null, 67, 69, null, 72, null];   // (one note a beat, round 4 bars)
+	const midiHz = (n) => 440 * Math.pow(2, (n - 69) / 12);
+	function synthSetup(ac) {
+		const out = ac.createGain(); out.gain.value = 0; out.connect(ac.destination);
+		const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(out);
+		const bus = ac.createGain(); bus.connect(comp);
+		const duck = ac.createGain(); duck.connect(bus);   // (what pumps with the kick: pad and bass)
+		// a long dark reverb, from decaying noise
+		const len = ac.sampleRate * 2.6, ir = ac.createBuffer(2, len, ac.sampleRate);
+		for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
+		const verb = ac.createConvolver(); verb.buffer = ir;
+		const verbIn = ac.createGain(); verbIn.gain.value = 0.9; verbIn.connect(verb); verb.connect(bus);
+		// the arpeggio's echo, a dotted eighth
+		const echo = ac.createDelay(1); echo.delayTime.value = 0.75 * 60 / SYNTH.bpm;
+		const fb = ac.createGain(); fb.gain.value = 0.38;
+		const echoTone = ac.createBiquadFilter(); echoTone.type = 'lowpass'; echoTone.frequency.value = 2400;
+		echo.connect(echoTone); echoTone.connect(fb); fb.connect(echo); echoTone.connect(bus); echoTone.connect(verbIn);
+		const noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+		const nd = noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+		Object.assign(synth, { ac, out, bus, duck, verbIn, echo, noise });
+	}
+	function tone(type, hz, at, dur, vol, o = {}) {
+		const ac = synth.ac, osc = ac.createOscillator(), g = ac.createGain();
+		osc.type = type; osc.frequency.setValueAtTime(hz, at);
+		if (o.detune) osc.detune.value = o.detune;
+		if (o.drop) osc.frequency.exponentialRampToValueAtTime(o.drop, at + (o.dropT || 0.12));
+		let node = osc;
+		if (o.cut) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(o.cut, at); if (o.cutTo) f.frequency.exponentialRampToValueAtTime(o.cutTo, at + dur); f.Q.value = o.q || 1; osc.connect(f); node = f; }
+		node.connect(g);
+		const a = o.attack || 0.005;
+		g.gain.setValueAtTime(0.0001, at);
+		g.gain.linearRampToValueAtTime(vol, at + a);
+		g.gain.setTargetAtTime(0.0001, at + Math.max(a, dur * (o.hold || 0.3)), dur * (o.rel || 0.35));
+		[].concat(o.to || synth.bus).forEach((d) => g.connect(d));
+		osc.start(at); osc.stop(at + dur * 2.5 + 0.1);
+	}
+	function hiss(at, dur, vol, type, hz, to) {
+		const ac = synth.ac, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+		src.buffer = synth.noise; f.type = type; f.frequency.value = hz;
+		src.connect(f); f.connect(g);
+		g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+		(to || [synth.bus]).forEach((d) => g.connect(d));
+		src.start(at, Math.random() * 0.5); src.stop(at + dur + 0.05);
+	}
+	function synthStep(n, at) {
+		const S = synth, s16 = 60 / SYNTH.bpm / 4;
+		const bar = Math.floor(n / 16) % 16, i = n % 16, ch = CHORDS[bar % 4];
+		const drums = bar >= 2 && bar !== 7 && bar !== 15, full = bar >= 8;
+		// the kick, and the pad and bass ducking under it
+		if (drums && i % 4 === 0) {
+			tone('sine', 150, at, 0.32, 0.9, { drop: 42, dropT: 0.11, hold: 0.2, rel: 0.4 });
+			S.duck.gain.setValueAtTime(0.35, at); S.duck.gain.setTargetAtTime(1, at + 0.02, 0.09);
+		}
+		// the snare, on two and four, into the big reverb, cut short: gated
+		if (drums && (i === 4 || i === 12)) {
+			hiss(at, 0.22, 0.5, 'bandpass', 1800, [S.bus, S.verbIn]);
+			tone('triangle', 190, at, 0.12, 0.35, { drop: 120, to: [S.bus, S.verbIn] });
+		}
+		if ((bar === 7 || bar === 15) && i >= 8) hiss(at, 0.12, 0.18 + i * 0.02, 'bandpass', 1400 + i * 120, [S.bus, S.verbIn]);   // (a roll into the next bit)
+		// hats: eighths, sixteenths once it's going
+		if (drums && (i % 2 === 0 || full)) hiss(at, i % 4 === 2 ? 0.09 : 0.04, i % 4 === 2 ? 0.16 : 0.08, 'highpass', 8000);
+		// the bass: a pumping eighth-note octave
+		if (i % 2 === 0) tone('sawtooth', midiHz(ch[0] - 24 + (i % 4 === 2 ? 12 : 0)), at, s16 * 1.8, 0.32, { cut: 900, cutTo: 260, q: 4, hold: 0.5, rel: 0.25, to: S.duck });
+		// the arpeggio: chord tones up two octaves and back, into the echo
+		const ARP = [0, 1, 2, 3, 4, 5, 4, 3];
+		const k = ARP[i % 8], note = ch[k % 3] + 12 * Math.floor(k / 3) + 12;
+		const sweep = 900 + 1700 * (0.5 + 0.5 * Math.sin(n / 64 * Math.PI * 2));
+		if (bar >= 1) tone('square', midiHz(note), at, s16 * 0.9, 0.07, { cut: sweep, q: 6, hold: 0.25, rel: 0.25, to: [S.bus, S.echo] });
+		// the pad: the chord, three detuned saws a note, breathing in at the bar
+		if (i === 0) for (const nn of ch) for (const dt of [-9, 0, 9]) tone('sawtooth', midiHz(nn), at, s16 * 16, 0.035, { detune: dt, cut: 1300, attack: 0.5, hold: 0.85, rel: 0.4, to: [S.duck, S.verbIn] });
+		// the lead: a saw tune over the back half of the loop
+		if (full && i % 4 === 0) {
+			const ln = LEAD[(bar % 4) * 4 + i / 4];
+			if (ln) { tone('sawtooth', midiHz(ln), at, s16 * 3.6, 0.07, { detune: -6, cut: 2600, q: 2, attack: 0.03, hold: 0.6, to: [S.bus, S.echo, S.verbIn] }); tone('sawtooth', midiHz(ln), at, s16 * 3.6, 0.05, { detune: 7, cut: 2600, attack: 0.03, hold: 0.6, to: [S.bus, S.verbIn] }); }
+		}
+	}
+	function synthTick() {
+		const want = (phase === 'play' || phase === 'intro') && !show.paused;
+		if (!want && !synth.ac) return;
+		const ac = voice();
+		if (!ac || ac.state !== 'running') return;   // (not till the first tap's woken the sound)
+		if (!synth.ac || synth.ac !== ac) { synthSetup(ac); synth.next = ac.currentTime + 0.1; synth.step = 0; }
+		synth.out.gain.setTargetAtTime(want ? SYNTH.level : 0, ac.currentTime, want ? 0.6 : 0.4);
+		if (!want) { synth.next = Math.max(synth.next, ac.currentTime); return; }
+		if (synth.next < ac.currentTime) synth.next = ac.currentTime + 0.05;   // (after a stall: carry on, don't catch up)
+		const s16 = 60 / SYNTH.bpm / 4;
+		while (synth.next < ac.currentTime + 0.12) { synthStep(synth.step++, synth.next); synth.next += s16; }
+	}
+	synth.timer = setInterval(synthTick, 30);
+
 	function murmur(c, n, mood) {
 		if (!c) return;
 		if (c.say) n = Math.max(n, Math.round(c.say.replace(/[^A-Z]/gi, '').length / 2.5));   // (as long as what it says)
@@ -5396,6 +5494,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		envTex.dispose();
 		renderer.dispose();
 		renderer.forceContextLoss();
+		clearInterval(synth.timer);
 		if (voiceCtx && voiceCtx.state !== 'closed') voiceCtx.close();
 	};
 
