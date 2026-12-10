@@ -3781,6 +3781,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	// the body from the cut down, and the head (TV, hood, halo, the lot) from the top to just past
 	// the cut, on a pivot at the neck so it can tilt, bob and nod. The cut sits a little under the
 	// figure's main screen (its bezel). Returns { body, pivot, head, hb } (hb: the body's height).
+	const HEAD_MOVE = 2.5;   // (how big the heads' moves are: 2.5x the first go, the user asked)
 	function splitFigure(parent, mat, sheet, b, screen, pxm) {
 		const sh = screen[3] - screen[1];
 		const cut = Math.min(b[3] - 20, Math.round(screen[3] + sh * 0.24)), ov = 5;   // (the head runs a few px past the cut: no gap when it tilts)
@@ -4506,11 +4507,12 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			emote(m, c, angry, panic, talking, clamp(yawOff / 0.3, -1, 1), rt + c.seed);
 			if (m.headPivot) {   // (the TV head on its own: tilting toward what it's watching, bobbing as it talks, shaking when cross, nodding over its food, jittering in a panic)
 				const hp = m.headPivot, T = rt + c.seed;
-				let tilt = -clamp(yawOff / 0.3, -1, 1) * 0.1 + Math.sin(T * 1.1) * 0.035, bob = 0, sq = 1;
-				if (talking) { tilt += Math.sin(T * 7) * 0.06; bob = Math.abs(Math.sin(T * 9)) * 0.02; }
-				if (angry && !panic) tilt += Math.sin(T * 38) * 0.07;
-				if (panic) { tilt += Math.sin(T * 55) * 0.05; bob += Math.abs(Math.sin(T * 30)) * 0.01; }
-				if (c.state === 'eat') { sq = 1 - Math.abs(Math.sin(T * 8)) * 0.08; tilt += Math.sin(T * 4) * 0.05; }
+				const K = HEAD_MOVE;   // (bigger moves: the user asked)
+				let tilt = (-clamp(yawOff / 0.3, -1, 1) * 0.1 + Math.sin(T * 1.1) * 0.035) * K, bob = 0, sq = 1;
+				if (talking) { tilt += Math.sin(T * 7) * 0.06 * K; bob = Math.abs(Math.sin(T * 9)) * 0.02 * K; }
+				if (angry && !panic) tilt += Math.sin(T * 38) * 0.07 * K;
+				if (panic) { tilt += Math.sin(T * 55) * 0.05 * K; bob += Math.abs(Math.sin(T * 30)) * 0.01 * K; }
+				if (c.state === 'eat') { sq = 1 - Math.abs(Math.sin(T * 8)) * 0.08 * K; tilt += Math.sin(T * 4) * 0.05 * K; }
 				hp.rotation.z = lerp(hp.rotation.z, tilt, Math.min(1, dt * 12));
 				hp.position.y = (hp.userData.y0 ?? (hp.userData.y0 = hp.position.y)) + bob;
 				hp.scale.y = lerp(hp.scale.y, sq, Math.min(1, dt * 14));
@@ -4603,8 +4605,9 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 				botFace(m, c, rt + i);
 				if (m.headPivot) {   // (its TV head: bobbing a beat behind each step, a nod into each act, a glance the way it's going)
 					const hp = m.headPivot;
-					hp.rotation.z = lerp(hp.rotation.z, -Math.sin(m.phase - 0.6) * 0.07 * m.stride - clamp((m.vx || 0) * 0.08, -0.12, 0.12) + (a && a.kind === 'chop' ? Math.sin(u * Math.PI * 6) * 0.1 : 0) + Math.sin(time * 1.3) * 0.02 * (1 - m.stride), Math.min(1, dt * 12));
-					hp.position.y = (hp.userData.y0 ?? (hp.userData.y0 = hp.position.y)) - pulse * 0.02 + Math.abs(Math.sin(m.phase - 0.5)) * 0.012 * m.stride;
+					const K = HEAD_MOVE;   // (bigger moves: the user asked)
+					hp.rotation.z = lerp(hp.rotation.z, (-Math.sin(m.phase - 0.6) * 0.07 * m.stride - clamp((m.vx || 0) * 0.08, -0.12, 0.12) + (a && a.kind === 'chop' ? Math.sin(u * Math.PI * 6) * 0.1 : 0) + Math.sin(time * 1.3) * 0.02 * (1 - m.stride)) * K, Math.min(1, dt * 12));
+					hp.position.y = (hp.userData.y0 ?? (hp.userData.y0 = hp.position.y)) + (-pulse * 0.02 + Math.abs(Math.sin(m.phase - 0.5)) * 0.012 * m.stride) * K;
 				}
 			} else animateBot(m, {
 				dt, time, clock: rt, i, speed, held: !!c.held, act: c.act,
