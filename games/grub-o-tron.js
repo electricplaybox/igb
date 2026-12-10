@@ -3805,7 +3805,10 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		hg.translate(-px, hh / 2 - ov * pxm, 0);
 		const head = mesh(hg, mat, pivot);
 		head.castShadow = true;
-		return { body, pivot, head, hb, px };
+		const top = new THREE.Object3D();   // (the top of the head: where an order bubble's tail points)
+		top.position.set(0, hh - ov * pxm, 0);
+		pivot.add(top);
+		return { body, pivot, head, top, hb, px };
 	}
 	function spriteModel(type) {
 		const b = SPRITES[type.sprite != null ? type.sprite : 5];
@@ -3825,7 +3828,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		const fig = splitFigure(card, mat, SHEET, b, rects[0] || [b[0], b[1], b[2], b[1] + (b[3] - b[1]) * 0.25], PX_M * big);
 		const sprite = fig.body;
 		const screens = addScreens(fig.pivot, b, big, rects, w, fig.px, fig.hb);
-		return { g, card, sprite, headPivot: fig.pivot, skin: mat, screens, eyes: [], mouths: [], brows: [], blink: 1 };
+		return { g, card, sprite, headPivot: fig.pivot, headTop: fig.top, skin: mat, screens, eyes: [], mouths: [], brows: [], blink: 1 };
 	}
 	// legs, to walk in on: trousers, shoes, swinging from the hips (they only ever stood behind the counter)
 	const TROUSERS = std(0x2a2433, 0.8, 0), SHOES = std(0x141216, 0.45, 0.2);
@@ -4764,11 +4767,12 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	// (square corners, roomy padding, a straight tail straight down; the patience timer runs round
 	// the whole outline, tail and all, draining clockwise from the top middle: the user asked)
 	const BUBBLE = { pad: 18, tail: 30, tailW: 16, line: 6 };
-	function drawOrder(ctx, c, x, headY, w) {
+	const _headV = new THREE.Vector3();
+	function drawOrder(ctx, c, x, headY, w, tailX = -36) {
 		w += BUBBLE.pad * 2;
 		const rows = c.parts.length, P = BUBBLE.pad;
 		const h = P + 46 + rows * BROW + 4 + P;
-		const y = Math.max(ORDER_TOP, headY - h - BUBBLE.tail - 6);   // (always below the clock and its label)
+		const y = Math.max(ORDER_TOP, headY - h - BUBBLE.tail - 4);   // (the tail's tip just over the head; always below the clock and its label)
 		const bob = Math.sin(rt * 2 + c.seed) * 3;
 		ctx.save();
 		ctx.translate(x, y + bob);
@@ -4776,7 +4780,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		if (panic) ctx.translate(Math.sin(rt * 40) * 2, 0);
 		const T = BUBBLE.tail, TW = BUBBLE.tailW;
 		// the outline: the box and its tail as one path, clockwise from the top middle
-		const tx = -36;   // (the tail straight down over the head: the bubble sits 36 px to its right)
+		const tx = clamp(tailX, -w / 2 + BUBBLE.tailW + 4, w / 2 - BUBBLE.tailW - 4);   // (the tail straight down over the head)
 		const outline = [[0, 0], [w / 2, 0], [w / 2, h], [tx + TW, h], [tx, h + T], [tx - TW, h], [-w / 2, h], [-w / 2, 0], [0, 0]];
 		const trace = (pts) => { ctx.beginPath(); pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); };
 		ctx.save(); ctx.translate(5, 7); trace(outline); ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fill(); ctx.restore();   // (its shadow)
@@ -4916,7 +4920,14 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			if (!c) continue;
 			const q = queueAt(k, n);
 			const x = W + HATCH + cw * k + cw / 2;
-			if (c.state === 'wait' && custArrived(c)) drawOrder(ctx, c, x + 36, q.ticket, Math.min(300, cw - 30));
+			if (c.state === 'wait' && custArrived(c)) {
+				// (the bubble's tail on the top of this customer's head, wherever it is: the user asked)
+				let hx = x, hy = q.ticket;
+				if (c.model && c.model.headTop) { c.model.headTop.getWorldPosition(_headV); const hp = proj(1, _headV.x, _headV.y, _headV.z); hx = hp.x; hy = hp.y; }
+				const bw = Math.min(300, cw - 30) + BUBBLE.pad * 2;
+				const bx = clamp(hx + 36, W + HATCH + cw * k + bw / 2 - 20, W + HATCH + cw * (k + 1) - bw / 2 + 20);
+				drawOrder(ctx, c, bx, hy, Math.min(300, cw - 30), hx - bx);
+			}
 			if (c.sayT > 0 && c.say && c.state !== 'wait') drawSpeech(ctx, c.say, x, Math.max(ORDER_TOP + 60, q.ticket - 50), Math.min(400, cw - 10), c.state === 'angry' ? '#ff4a32' : '#7aff3a');
 			else if (c.sayT > 0 && c.say && c.age > 2.4) drawSpeech(ctx, c.say, x - 90, q.say, 300, '#ffd8f0');
 		}
