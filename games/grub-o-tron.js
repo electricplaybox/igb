@@ -181,6 +181,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	};
 	const DEV_SPRITE = { chop: 0, fry: 1, salt: 2, warp: 3, bin: 4, spud: 5, mutato: 6, slop: 7 };
 	// each machine's steam: its colour, how high it leaves (m over the worktop), glowing or not
+	const STEAM_FWD = 0.4;   // (how far in front of its machine the steam rises)
 	const STEAM = {
 		chop: { c: 0xd8ffb0, h: 0.62 },   // (a radioactive green-white dust)
 		fry: { c: 0xfff0c8, h: 0.5 },    // (warm, oily white)
@@ -4411,9 +4412,11 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			vx: rnd1() * 0.12, vz: rnd1() * 0.12, alpha: add ? 0.75 : 0.62, glow: add ? 1.8 : 1.25, add }));   // (bigger and plainer to see: the user asked)
 		for (const s of stations) {
 			const st = STEAM[s.kind];
-			if (st) steamUp('steam-' + s.kind, s.sx, CT.y + st.h, s.sz, s.state === 'burnt' ? 0x3a3438 : st.c, s.state === 'work' ? 12 : s.state === 'done' ? 7 : 4, st.add);
+			const ry = faceEye(s.sx, s.sz), fx = Math.sin(ry) * STEAM_FWD, fz = Math.cos(ry) * STEAM_FWD;   // (out in front of the machine, toward the eye: the user asked)
+			if (st) steamUp('steam-' + s.kind, s.sx + fx, CT.y + st.h, s.sz + fz, s.state === 'burnt' ? 0x3a3438 : st.c, s.state === 'work' ? 12 : s.state === 'done' ? 7 : 4, st.add);
 		}
-		steamUp('steam-bin', bin3d.g.position.x, CT.y + 0.6, bin3d.g.position.z, 0xff5ad8, 4, true);
+		const bry = bin3d.g.rotation.y;
+		steamUp('steam-bin', bin3d.g.position.x + Math.sin(bry) * STEAM_FWD, CT.y + 0.6, bin3d.g.position.z + Math.cos(bry) * STEAM_FWD, 0xff5ad8, 4, true);
 
 		// the stations
 		for (const s of stations) {
