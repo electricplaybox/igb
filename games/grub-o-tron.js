@@ -2753,6 +2753,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		const p = wallPoint(w, slotAlong(w, slot), BACK - 0.01);
 		const m = mesh(new THREE.PlaneGeometry(0.92, 0.69), paintMat(() => labelTex(name, colour, key, seeded(w * 4 + slot + 7))), room, p.x, 2.15, p.z);
 		m.rotation.set(0, [Math.PI / 2, 0, -Math.PI / 2][w], (rnd() - 0.5) * 0.05);
+		m.renderOrder = 20;   // (drawn after the steam, so the icons and names sit on top of it: the user asked)
 	}
 	// the three delivery windows: a serving plate and a bell on the counter in front of
 	// each (no SERVE painted under them any more: the user asked)
@@ -4355,6 +4356,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			parts3.push(p);
 		}
 		Object.assign(p, { alive: true, age: 0, life: o.life || 1, vx: o.vx || 0, vy: o.vy === undefined ? 0.6 : o.vy, vz: o.vz || 0, s0: o.size || 0.3, s1: o.grow || (o.size || 0.3) * 2.2, a: o.alpha || 0.6 });
+		p.fadeAt = o.fadeAt || 0.15;
 		p.s.material.color.set(o.color || 0x777777);
 		if (o.glow) p.s.material.color.multiplyScalar(o.glow);
 		p.s.material.blending = o.add ? THREE.AdditiveBlending : THREE.NormalBlending;
@@ -4372,7 +4374,8 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			p.s.position.y += p.vy * dt;
 			p.s.position.z += p.vz * dt;
 			p.s.scale.setScalar(lerp(p.s0, p.s1, k));
-			p.s.material.opacity = p.a * (k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85);
+			const fa = p.fadeAt || 0.15;   // (steam holds on longer before it fades)
+			p.s.material.opacity = p.a * (k < 0.15 ? k / 0.15 : k < fa ? 1 : 1 - (k - fa) / (1 - fa));
 		}
 	}
 	const rates = {};
@@ -4404,7 +4407,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		// steam off every machine, in its own colour (the user asked): a lazy curl idling, a
 		// thick column while it works; the binner's is its portal pink
 		const steamUp = (key, x, y, z, col, per, add) => every(key, per, dt, () => puff(0, x + rnd1() * 0.12, y, z + rnd1() * 0.12, {
-			color: col, size: 0.16, grow: 0.85, life: 2.2 + Math.random() * 1, vy: 0.3 + Math.random() * 0.15,
+			color: col, size: 0.16, grow: 1.0, life: 3.4 + Math.random() * 1.2, vy: 0.42 + Math.random() * 0.16, fadeAt: 0.65,   // (up well over a metre before it fades: the user asked)
 			vx: rnd1() * 0.12, vz: rnd1() * 0.12, alpha: add ? 0.75 : 0.62, glow: add ? 1.8 : 1.25, add }));   // (bigger and plainer to see: the user asked)
 		for (const s of stations) {
 			const st = STEAM[s.kind];
