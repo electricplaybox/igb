@@ -3643,9 +3643,13 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		music: ['..###', '..#.#', '..#.#', '###.#', '##.##', '.....'],
 	};
 	const SCREEN_COLS = 16;
-	function addScreens(sprite, b, big, rects, w, ox = 0, oy = 0) {
+	function addScreens(sprite, b, big, rects, w, ox = 0, oy = 0, fig = null) {
 		const out = [];
 		for (const r of rects) {
+			// (each screen rides the piece it's painted on: the head above the neck cut, the body below,
+			// so every face tilts exactly as its own part does: the user asked)
+			let par = sprite, ox2 = ox, oy2 = oy;
+			if (fig && (r[1] + r[3]) / 2 > fig.cut) { par = fig.body; ox2 = 0; oy2 = 0; }
 			const sw = r[2] - r[0], sh = r[3] - r[1], inset = 0.08;
 			const cols = SCREEN_COLS, rows = Math.max(8, Math.round(SCREEN_COLS * sh / sw));
 			const cv = document.createElement('canvas');
@@ -3657,7 +3661,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.05, depthWrite: false });
 			mat.color.setScalar(1.45);   // (bright: it glows, and catches the bloom)
 			const geo = new THREE.PlaneGeometry(sw * (1 - 2 * inset) * PX_M * big, sh * (1 - 2 * inset) * PX_M * big);
-			const pane = mesh(geo, mat, sprite, ((r[0] + r[2]) / 2 - b[0]) * PX_M * big - w / 2 - ox, (b[3] - (r[1] + r[3]) / 2) * PX_M * big - oy, 0.022);
+			const pane = mesh(geo, mat, par, ((r[0] + r[2]) / 2 - b[0]) * PX_M * big - w / 2 - ox2, (b[3] - (r[1] + r[3]) / 2) * PX_M * big - oy2, 0.022);
 			pane.castShadow = false;
 			out.push({ ctx: cv.getContext('2d'), tex, cols, rows, key: '' });
 		}
@@ -3794,7 +3798,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		const fig = splitFigure(card, mat, ROBOT_SHEET, b, ROBOT_SHEET.screens[k], pxm);
 		const sprite = fig.body;
 		// (a screen face: addScreens works in sheet px with PX_M; scale its rectangles to fit)
-		const screens = addScreens(fig.pivot, b, pxm / PX_M, [ROBOT_SHEET.screens[k]], w, fig.px, fig.hb);
+		const screens = addScreens(fig.pivot, b, pxm / PX_M, [ROBOT_SHEET.screens[k]], w, fig.px, fig.hb, fig);
 		const hold = new THREE.Group();   // (on the plate, on the head)
 		hold.position.set(0, h * 0.955 - fig.hb, 0);
 		fig.pivot.add(hold);
@@ -3843,7 +3847,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		const top = new THREE.Object3D();   // (the top of the head: where an order bubble's tail points)
 		top.position.set(0, hh - ov * pxm, 0);
 		pivot.add(top);
-		return { body, pivot, head, top, hb, px };
+		return { body, pivot, head, top, hb, px, cut };
 	}
 	function spriteModel(type) {
 		const b = SPRITES[type.sprite != null ? type.sprite : 5];
@@ -3862,7 +3866,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		const rects = SCREENS[type.sprite != null ? type.sprite : 5] || [];
 		const fig = splitFigure(card, mat, SHEET, b, rects[0] || [b[0], b[1], b[2], b[1] + (b[3] - b[1]) * 0.25], PX_M * big);
 		const sprite = fig.body;
-		const screens = addScreens(fig.pivot, b, big, rects, w, fig.px, fig.hb);
+		const screens = addScreens(fig.pivot, b, big, rects, w, fig.px, fig.hb, fig);
 		return { g, card, sprite, headPivot: fig.pivot, headTop: fig.top, skin: mat, screens, eyes: [], mouths: [], brows: [], blink: 1 };
 	}
 	// legs, to walk in on: trousers, shoes, swinging from the hips (they only ever stood behind the counter)
