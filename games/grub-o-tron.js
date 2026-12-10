@@ -4798,13 +4798,13 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	// A mutant's order, in a speech bubble by its head: each part a row of icons
 	// (the food, then each tool in turn), ticked off as it's handed over; how
 	// patient it still is along the bottom
-	const BROW = 66;
+	const BROW = 84;
 	const ORDER_TOP = 160;   // (the clock hangs from the top of every wall, its label under it)
 	// (square corners, roomy padding, a straight tail straight down; the patience timer runs round
 	// the whole outline, tail and all, draining clockwise from the top middle: the user asked)
 	const BUBBLE = { pad: 18, tail: 30, tailW: 16, line: 6 };
 	const _headV = new THREE.Vector3();
-	function drawOrder(ctx, c, x, headY, w, tailX = -36) {
+	function drawOrder(ctx, c, x, headY, w) {
 		w += BUBBLE.pad * 2;
 		const rows = c.parts.length, P = BUBBLE.pad;
 		const h = P + 46 + rows * BROW + 4 + P;
@@ -4816,44 +4816,51 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		if (panic) ctx.translate(Math.sin(rt * 40) * 2, 0);
 		const T = BUBBLE.tail, TW = BUBBLE.tailW;
 		// the outline: the box and its tail as one path, clockwise from the top middle
-		const tx = clamp(tailX, -w / 2 + BUBBLE.tailW + 4, w / 2 - BUBBLE.tailW - 4);   // (the tail straight down over the head)
-		const outline = [[0, 0], [w / 2, 0], [w / 2, h], [tx + TW, h], [tx, h + T], [tx - TW, h], [-w / 2, h], [-w / 2, 0], [0, 0]];
+		// the outline: the box and its tail as one path, the tail in the middle (the user asked)
+		const outline = [[0, 0], [w / 2, 0], [w / 2, h], [TW, h], [0, h + T], [-TW, h], [-w / 2, h], [-w / 2, 0], [0, 0]];
 		const trace = (pts) => { ctx.beginPath(); pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); };
 		ctx.save(); ctx.translate(5, 7); trace(outline); ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fill(); ctx.restore();   // (its shadow)
 		trace(outline); ctx.fillStyle = '#1c1628'; ctx.fill();
-		ctx.lineJoin = 'miter'; ctx.lineCap = 'butt'; ctx.lineWidth = BUBBLE.line;
+		ctx.lineJoin = 'miter'; ctx.lineCap = 'butt';
+		ctx.lineWidth = BUBBLE.line + 6; ctx.strokeStyle = '#000'; trace(outline); ctx.stroke();   // (a strong black edge)
+		ctx.lineWidth = BUBBLE.line;
 		ctx.strokeStyle = c.recipe === FEAST ? '#5a4a1a' : '#3a3048'; trace(outline); ctx.stroke();   // (the track)
-		// the timer: as much of the outline as there's patience left, green, then amber, then red
+		// the timer: both halves of the outline, mirrored, from the tail's tip up round the sides to
+		// the top middle; they shrink back down toward the tip, so time runs out on the tail
 		const kk = c.patience < 900 ? clamp(c.left / c.patience, 0, 1) : 1;
+		const half = [[0, h + T], [TW, h], [w / 2, h], [w / 2, 0], [0, 0]];
 		const segs = [];
 		let total = 0;
-		for (let i = 1; i < outline.length; i++) { const l = Math.hypot(outline[i][0] - outline[i - 1][0], outline[i][1] - outline[i - 1][1]); segs.push(l); total += l; }
+		for (let i = 1; i < half.length; i++) { const l = Math.hypot(half[i][0] - half[i - 1][0], half[i][1] - half[i - 1][1]); segs.push(l); total += l; }
 		let left = total * kk;
-		const part = [outline[0]];
-		for (let i = 1; i < outline.length && left > 0; i++) {
-			const l = segs[i - 1], [ax, ay] = outline[i - 1], [bx, by] = outline[i];
-			if (left >= l) { part.push(outline[i]); left -= l; } else { part.push([ax + (bx - ax) * left / l, ay + (by - ay) * left / l]); left = 0; }
+		const part = [half[0]];
+		for (let i = 1; i < half.length && left > 0; i++) {
+			const l = segs[i - 1], [ax, ay] = half[i - 1], [bx, by] = half[i];
+			if (left >= l) { part.push(half[i]); left -= l; } else { part.push([ax + (bx - ax) * left / l, ay + (by - ay) * left / l]); left = 0; }
 		}
 		ctx.strokeStyle = c.recipe === FEAST ? '#ffd23a' : kk > 0.5 ? '#7aff3a' : kk > 0.25 ? '#ffc21a' : '#ff4a32';
-		if (part.length > 1) { trace(part); ctx.stroke(); }
+		if (part.length > 1) {
+			trace(part); ctx.stroke();
+			trace(part.map(([px, py]) => [-px, py])); ctx.stroke();
+		}
 		ctx.translate(0, P);   // (everything inside sits within the padding)
-		art.text(ctx, c.recipe.name, 0, 25, { size: c.recipe.name.length > 20 ? 18 : 21, weight: 800, font: FONT, fill: '#ffd8f0' });
+		art.text(ctx, c.recipe.name, 0, 25, { outline: '#000', outlineWidth: 4, size: c.recipe.name.length > 20 ? 20 : 24, weight: 900, font: FONT, fill: '#ffd8f0' });
 		for (let r = 0; r < rows; r++) {
 			const part = c.parts[r];
 			const ry = 46 + r * BROW + BROW / 2;
 			const steps = part.steps[0] === '*' ? ['*'] : part.steps;
-			const gap = 66;
+			const gap = Math.min(84, (w - 2 * P - 44) / Math.max(1, steps.length));   // (big icons, but always inside the box)
 			let px = -(steps.length * gap) / 2;
 			if (part.filled) art.rect(ctx, -w / 2 + P, ry - BROW / 2 + 4, w - 2 * P, BROW - 8, { fill: 'rgba(122,255,58,0.18)' });
-			if (part.ing === '*') art.text(ctx, 'ANY', px, ry, { size: 20, weight: 800, font: FONT, fill: '#ffd8f0' });
-			else simpleIcon(ctx, part.ing, px, ry, 26);
+			if (part.ing === '*') art.text(ctx, 'ANY', px, ry, { outline: '#000', outlineWidth: 4, size: 24, weight: 900, font: FONT, fill: '#ffd8f0' });
+			else simpleIcon(ctx, part.ing, px, ry, 35);
 			for (const st of steps) {
 				px += gap;
-				art.text(ctx, '›', px - gap / 2, ry, { size: 30, weight: 800, font: FONT, fill: '#6a5a8a' });
-				if (st === '*') art.text(ctx, 'ANY', px, ry, { size: 20, weight: 800, font: FONT, fill: '#ffd8f0' });
-				else simpleIcon(ctx, st, px, ry, 26);
+				art.text(ctx, '›', px - gap / 2, ry, { outline: '#000', outlineWidth: 4, size: 36, weight: 900, font: FONT, fill: '#c8b8ea' });
+				if (st === '*') art.text(ctx, 'ANY', px, ry, { outline: '#000', outlineWidth: 4, size: 24, weight: 900, font: FONT, fill: '#ffd8f0' });
+				else simpleIcon(ctx, st, px, ry, 35);
 			}
-			if (part.filled) art.text(ctx, '✓', w / 2 - P - 18, ry, { size: 32, weight: 800, font: FONT, fill: '#7aff3a' });
+			if (part.filled) art.text(ctx, '✓', w / 2 - P - 18, ry, { outline: '#000', outlineWidth: 4, size: 36, weight: 900, font: FONT, fill: '#7aff3a' });
 		}
 		ctx.restore();
 	}
@@ -4961,8 +4968,8 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 				let hx = x, hy = q.ticket;
 				if (c.model && c.model.headTop) { c.model.headTop.getWorldPosition(_headV); const hp = proj(1, _headV.x, _headV.y, _headV.z); hx = hp.x; hy = hp.y; }
 				const bw = Math.min(300, cw - 30) + BUBBLE.pad * 2;
-				const bx = clamp(hx + 36, W + HATCH + cw * k + bw / 2 - 20, W + HATCH + cw * (k + 1) - bw / 2 + 20);
-				drawOrder(ctx, c, bx, hy, Math.min(300, cw - 30), hx - bx);
+				const bx = clamp(hx, W + HATCH + cw * k + bw / 2 - 20, W + HATCH + cw * (k + 1) - bw / 2 + 20);   // (centred over the head)
+				drawOrder(ctx, c, bx, hy, Math.min(300, cw - 30));
 			}
 			if (c.sayT > 0 && c.say && c.state !== 'wait') drawSpeech(ctx, c.say, x, Math.max(ORDER_TOP + 60, q.ticket - 50), Math.min(400, cw - 10), c.state === 'angry' ? '#ff4a32' : '#7aff3a');
 			else if (c.sayT > 0 && c.say && c.age > 2.4) drawSpeech(ctx, c.say, x - 90, q.say, 300, '#ffd8f0');
@@ -5010,6 +5017,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		ctx.fillStyle = ICON_COLOUR[key] || '#ffe12a';
 		ctx.beginPath(); ctx.arc(0, 0, 19, 0, Math.PI * 2); ctx.fill();
 		iconLines(ctx, key, '#000000', 3);
+		ctx.strokeStyle = '#000'; ctx.lineWidth = 4.5; ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.stroke();   // (a strong black edge: the user asked)
 		ctx.restore();
 	}
 	function iconLines(ctx, key, col, lw) {
