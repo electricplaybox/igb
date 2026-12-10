@@ -3654,7 +3654,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			tex.magFilter = tex.minFilter = THREE.NearestFilter;
 			tex.generateMipmaps = false;
 			tex.colorSpace = THREE.SRGBColorSpace;
-			const mat = new THREE.MeshBasicMaterial({ map: tex });
+			const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.05, depthWrite: false });
 			mat.color.setScalar(1.45);   // (bright: it glows, and catches the bloom)
 			const geo = new THREE.PlaneGeometry(sw * (1 - 2 * inset) * PX_M * big, sh * (1 - 2 * inset) * PX_M * big);
 			const pane = mesh(geo, mat, sprite, ((r[0] + r[2]) / 2 - b[0]) * PX_M * big - w / 2 - ox, (b[3] - (r[1] + r[3]) / 2) * PX_M * big - oy, 0.022);
@@ -3666,8 +3666,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	// draw one screen: mode (a face or an icon), its colour, the time, where it's looking (-1..1)
 	function drawScreen(sc, mode, colour, t, look, blink) {
 		const c = sc.ctx, W = sc.cols, R = sc.rows;
-		c.fillStyle = '#050c08';
-		c.fillRect(0, 0, W, R);
+		c.clearRect(0, 0, W, R);   // (no backdrop: just the glowing pixels on the painted screen, the user asked)
 		c.fillStyle = colour;
 		const P = (x, y, w = 1, h = 1) => c.fillRect(Math.round(x), Math.round(y), w, h);
 		const cx = W / 2, ey = Math.round(R * 0.36), my = Math.round(R * 0.7), lx = Math.round(look);
