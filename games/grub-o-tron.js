@@ -2677,30 +2677,20 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	// straight onto a wall or a machine: on a clear texture, the paint a little
 	// worn, a few runs under the letters
 	function labelTex(text, colour, key, rnd) {
-		return canvasTexture(512, 384, function (c, cw, ch) {
-			c.clearRect(0, 0, cw, ch);
+		return canvasTexture(768, 576, function (c) {   // (drawn at 1.5x: it hangs bigger now)
+			c.clearRect(0, 0, 768, 576);
+			c.scale(1.5, 1.5);
+			const cw = 512, ch = 384;
 			simpleIcon(c, key, cw / 2, 152, 104);   // (room all round for its pool of dark)
 			c.strokeStyle = '#000'; c.lineWidth = 18;   // (a strong black edge round the icon: the user asked)
 			c.beginPath(); c.arc(cw / 2, 152, 20.5 * 104 / 20, 0, Math.PI * 2); c.stroke();
-			c.font = `800 ${text.length > 7 ? 68 : 80}px ${FONT}, sans-serif`;
+			c.font = `700 ${text.length > 7 ? 76 : 90}px ${FONT}, sans-serif`;
 			c.textAlign = 'center';
 			c.textBaseline = 'middle';
-			// (the name on a soft oval pool of dark fading out from its middle, like the icon's: the user asked)
-			const tw = Math.min(cw - 24, c.measureText(text).width), rx = Math.min(cw / 2, tw / 2 + 50), ry = 56;
-			c.save();
-			c.translate(cw / 2, 326);
-			c.scale(1, ry / rx);
-			const pool = c.createRadialGradient(0, 0, 0, 0, 0, rx);
-			pool.addColorStop(0, 'rgba(4,2,10,0.85)');
-			pool.addColorStop(0.6, 'rgba(4,2,10,0.6)');
-			pool.addColorStop(1, 'rgba(4,2,10,0)');
-			c.fillStyle = pool;
-			c.beginPath(); c.arc(0, 0, rx, 0, Math.PI * 2); c.fill();
-			c.restore();
-			c.lineJoin = 'round'; c.lineWidth = 16; c.strokeStyle = '#000';   // (a strong black outline round the name: the user asked)
-			c.strokeText(text, cw / 2, 326, cw - 24);
+			c.lineJoin = 'round'; c.lineWidth = 26; c.strokeStyle = '#000';   // (a thick, flat black outline round the name, no soft shadow: the user asked)
+			c.strokeText(text, cw / 2, 318, cw - 30);
 			c.fillStyle = ICON_COLOUR[key] || colour;
-			c.fillText(text, cw / 2, 326, cw - 24);
+			c.fillText(text, cw / 2, 318, cw - 30);
 			// (runs of paint from the bottoms of the letters)
 			for (let n = 0; n < 5; n++) c.fillRect(70 + rnd() * (cw - 140), 356, 3 + rnd() * 3, 6 + rnd() * 22);
 			// (worn: specks of the wall showing through)
@@ -2769,7 +2759,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	for (const [w, slot, name, colour, key] of slotPaint) {
 		const rnd = seeded(w * 4 + slot + 7);
 		const p = wallPoint(w, slotAlong(w, slot), BACK - 0.01);
-		const m = mesh(new THREE.PlaneGeometry(0.92, 0.69), paintMat(() => labelTex(name, colour, key, seeded(w * 4 + slot + 7))), room, p.x, 2.15, p.z);
+		const m = mesh(new THREE.PlaneGeometry(1.3, 0.975), paintMat(() => labelTex(name, colour, key, seeded(w * 4 + slot + 7))), room, p.x, 2.2, p.z);   // (bigger: the user asked)
 		m.rotation.set(0, [Math.PI / 2, 0, -Math.PI / 2][w], (rnd() - 0.5) * 0.05);
 		m.renderOrder = 20;   // (drawn after the steam, so the icons and names sit on top of it: the user asked)
 	}
