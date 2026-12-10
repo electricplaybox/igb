@@ -3866,6 +3866,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		pivot.add(top);
 		return { body, pivot, head, top, hb, px, cut };
 	}
+	const CUST_TOP = 2.95;   // (no customer's head higher than this, m: the taller ones sink to it)
 	function spriteModel(type) {
 		const b = SPRITES[type.sprite != null ? type.sprite : 5];
 		const big = type.id === 'overlord' ? 1.15 : 1;
@@ -3882,6 +3883,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		void geo;
 		const rects = SCREENS[type.sprite != null ? type.sprite : 5] || [];
 		const fig = splitFigure(card, mat, SHEET, b, rects[0] || [b[0], b[1], b[2], b[1] + (b[3] - b[1]) * 0.25], PX_M * big);
+		card.position.y = -Math.max(0, h - CUST_TOP);   // (the tall ones stand lower, more of them behind the counter: the user asked)
 		const sprite = fig.body;
 		const screens = addScreens(fig.pivot, b, big, rects, w, fig.px, fig.hb, fig);
 		return { g, card, sprite, headPivot: fig.pivot, headTop: fig.top, skin: mat, screens, eyes: [], mouths: [], brows: [], blink: 1 };
