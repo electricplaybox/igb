@@ -64,7 +64,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	// here so the game needs nothing else; anything painted before it lands is painted again
 	const FONT = '"Chakra Petch"';
 	const FONT_READY = (function () {
-		const href = 'https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,500;0,600;0,700;1,700&display=swap';
+		const href = 'https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,400;0,500;0,600;0,700;1,700&display=swap';
 		if (!document.querySelector(`link[href="${href}"]`)) $('<link rel="stylesheet">').attr('href', href).appendTo('head');
 		if (!document.fonts) return Promise.resolve();
 		const want = () => Promise.all([`700 60px ${FONT}`, `600 30px ${FONT}`].map((f) => document.fonts.load(f)));
@@ -340,7 +340,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 					// (the name in the title's own lettering: neon tubes, then a drip)
 					show.slam(c, 'FISSION CHIPS', W / 2, 250, 84, bt - 0.3, { font: 'Monoton', exact: true, fill: '#c8ff5a' });
 					show.slam(c, 'IS OPEN!', W / 2, 360, 96, bt - 0.8, { font: FONT, exact: true, fill: '#FC1992' });
-					show.slam(c, 'FANCY RADIOACTIVE CHIPS. MADE TO ORDER.', W / 2, 470, 58, bt - 1.5, { font: FONT, exact: true, fill: 'white' });
+					show.slam(c, 'FANCY RADIOACTIVE CHIPS. MADE TO ORDER.', W / 2, 470, 58, bt - 1.5, { font: FONT, fill: 'white' });
 				});
 			},
 		},
@@ -1017,8 +1017,8 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		ctx.save();
 		ctx.globalAlpha = clamp((3.2 - b.t) / 0.4, 0, 1);
 		show.onWalls(ctx, function (c) {
-			show.slam(c, b.text, W / 2, 330, 110, b.t, { font: FONT, exact: true, fill: b.fill });
-			if (b.sub) show.slam(c, b.sub, W / 2, 445, 52, b.t - 0.3, { font: FONT, exact: true, fill: 'white' });
+			show.slam(c, b.text, W / 2, 330, 110, b.t, { font: FONT, fill: b.fill });
+			if (b.sub) show.slam(c, b.sub, W / 2, 445, 52, b.t - 0.3, { font: FONT, fill: 'white' });
 		});
 		ctx.restore();
 	}
