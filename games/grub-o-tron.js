@@ -4350,7 +4350,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	function puff(wall, x, y, z, o) {
 		let p = parts3.find((q) => !q.alive);
 		if (!p) {
-			if (parts3.length >= 300) return;
+			if (parts3.length >= 420) return;
 			p = { s: new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.soft, transparent: true, depthWrite: false })) };
 			parts3.push(p);
 		}
@@ -4404,13 +4404,13 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		// steam off every machine, in its own colour (the user asked): a lazy curl idling, a
 		// thick column while it works; the binner's is its portal pink
 		const steamUp = (key, x, y, z, col, per, add) => every(key, per, dt, () => puff(0, x + rnd1() * 0.12, y, z + rnd1() * 0.12, {
-			color: col, size: 0.07, grow: 0.34, life: 1.6 + Math.random() * 0.8, vy: 0.22 + Math.random() * 0.12,
-			vx: rnd1() * 0.08, vz: rnd1() * 0.08, alpha: add ? 0.4 : 0.32, glow: add ? 1.3 : 1, add }));
+			color: col, size: 0.16, grow: 0.85, life: 2.2 + Math.random() * 1, vy: 0.3 + Math.random() * 0.15,
+			vx: rnd1() * 0.12, vz: rnd1() * 0.12, alpha: add ? 0.75 : 0.62, glow: add ? 1.8 : 1.25, add }));   // (bigger and plainer to see: the user asked)
 		for (const s of stations) {
 			const st = STEAM[s.kind];
-			if (st) steamUp('steam-' + s.kind, s.sx, CT.y + st.h, s.sz, s.state === 'burnt' ? 0x3a3438 : st.c, s.state === 'work' ? 9 : s.state === 'done' ? 5 : 2.2, st.add);
+			if (st) steamUp('steam-' + s.kind, s.sx, CT.y + st.h, s.sz, s.state === 'burnt' ? 0x3a3438 : st.c, s.state === 'work' ? 12 : s.state === 'done' ? 7 : 4, st.add);
 		}
-		steamUp('steam-bin', bin3d.g.position.x, CT.y + 0.6, bin3d.g.position.z, 0xff5ad8, 2.5, true);
+		steamUp('steam-bin', bin3d.g.position.x, CT.y + 0.6, bin3d.g.position.z, 0xff5ad8, 4, true);
 
 		// the stations
 		for (const s of stations) {
