@@ -3645,7 +3645,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		skull: ['.###.', '#####', '#.#.#', '#####', '.#.#.'],
 	};
 	const SCREEN_COLS = 16;
-	function addScreens(sprite, b, big, rects, w) {
+	function addScreens(sprite, b, big, rects, w, ox = 0, oy = 0) {
 		const out = [];
 		for (const r of rects) {
 			const sw = r[2] - r[0], sh = r[3] - r[1], inset = 0.08;
@@ -3659,7 +3659,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			const mat = new THREE.MeshBasicMaterial({ map: tex });
 			mat.color.setScalar(1.45);   // (bright: it glows, and catches the bloom)
 			const geo = new THREE.PlaneGeometry(sw * (1 - 2 * inset) * PX_M * big, sh * (1 - 2 * inset) * PX_M * big);
-			const pane = mesh(geo, mat, sprite, ((r[0] + r[2]) / 2 - b[0]) * PX_M * big - w / 2, (b[3] - (r[1] + r[3]) / 2) * PX_M * big, 0.012);
+			const pane = mesh(geo, mat, sprite, ((r[0] + r[2]) / 2 - b[0]) * PX_M * big - w / 2 - ox, (b[3] - (r[1] + r[3]) / 2) * PX_M * big - oy, 0.022);
 			pane.castShadow = false;
 			out.push({ ctx: cv.getContext('2d'), tex, cols, rows, key: '' });
 		}
@@ -3759,14 +3759,15 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		const mat = new THREE.MeshLambertMaterial({ map: robotTex, emissive: 0xffffff, emissiveMap: robotTex, emissiveIntensity: 0.3, alphaTest: 0.5, side: THREE.DoubleSide });
 		const g = new THREE.Group(), card = new THREE.Group();
 		g.add(card);
-		const sprite = mesh(geo, mat, card);
-		sprite.castShadow = true;
+		void geo;
+		const fig = splitFigure(card, mat, ROBOT_SHEET, b, ROBOT_SHEET.screens[k], pxm);
+		const sprite = fig.body;
 		// (a screen face: addScreens works in sheet px with PX_M; scale its rectangles to fit)
-		const screens = addScreens(sprite, b, pxm / PX_M, [ROBOT_SHEET.screens[k]], w);
-		const hold = new THREE.Group();   // (on the plate)
-		hold.position.y = h * 0.955;
-		sprite.add(hold);
-		return { g, card, sprite, hold, screens, phase: 0, stride: 0, botSprite: true, colour: colourOf(n) };
+		const screens = addScreens(fig.pivot, b, pxm / PX_M, [ROBOT_SHEET.screens[k]], w, fig.px, fig.hb);
+		const hold = new THREE.Group();   // (on the plate, on the head)
+		hold.position.set(0, h * 0.955 - fig.hb, 0);
+		fig.pivot.add(hold);
+		return { g, card, sprite, headPivot: fig.pivot, hold, screens, phase: 0, stride: 0, botSprite: true, colour: colourOf(n) };
 	}
 	// a robot's screen: what it's up to, in its player's colour
 	function botFace(m, c, t) {
@@ -3779,6 +3780,35 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		if (!sc || key === sc.key) return;
 		sc.key = key;
 		drawScreen(sc, mode, mode === 'heart' ? '#ff6aa8' : m.colour, t, look, blink);
+	}
+	// Split a painted figure at the neck (the user asked for the TV heads to move on their own):
+	// the body from the cut down, and the head (TV, hood, halo, the lot) from the top to just past
+	// the cut, on a pivot at the neck so it can tilt, bob and nod. The cut sits a little under the
+	// figure's main screen (its bezel). Returns { body, pivot, head, hb } (hb: the body's height).
+	function splitFigure(parent, mat, sheet, b, screen, pxm) {
+		const sh = screen[3] - screen[1];
+		const cut = Math.min(b[3] - 20, Math.round(screen[3] + sh * 0.24)), ov = 5;   // (the head runs a few px past the cut: no gap when it tilts)
+		const w = (b[2] - b[0]) * pxm, hb = (b[3] - cut) * pxm, hh = (cut + ov - b[1]) * pxm;
+		const u0 = b[0] / sheet.w, u1 = b[2] / sheet.w, v = (y) => 1 - (y - (sheet.y0 || 0)) / sheet.h;
+		const part = (y0, y1, hgt) => {
+			const g2 = new THREE.PlaneGeometry(w, hgt);
+			const uv = g2.attributes.uv;
+			for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), v(y1) + uv.getY(i) * (v(y0) - v(y1)));
+			return g2;
+		};
+		const bg = part(cut, b[3], hb);
+		bg.translate(0, hb / 2, 0);
+		const body = mesh(bg, mat, parent);
+		body.castShadow = true;
+		const px = ((screen[0] + screen[2]) / 2 - b[0]) * pxm - w / 2;   // (the neck: under the screen's middle)
+		const pivot = new THREE.Group();
+		pivot.position.set(px, hb, 0.004);
+		body.add(pivot);
+		const hg = part(b[1], cut + ov, hh);
+		hg.translate(-px, hh / 2 - ov * pxm, 0);
+		const head = mesh(hg, mat, pivot);
+		head.castShadow = true;
+		return { body, pivot, head, hb, px };
 	}
 	function spriteModel(type) {
 		const b = SPRITES[type.sprite != null ? type.sprite : 5];
@@ -3793,10 +3823,12 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		const g = new THREE.Group();
 		const card = new THREE.Group();
 		g.add(card);
-		const sprite = mesh(geo, mat, card);
-		sprite.castShadow = true;
-		const screens = addScreens(sprite, b, big, SCREENS[type.sprite != null ? type.sprite : 5] || [], w);
-		return { g, card, sprite, skin: mat, screens, eyes: [], mouths: [], brows: [], blink: 1 };
+		void geo;
+		const rects = SCREENS[type.sprite != null ? type.sprite : 5] || [];
+		const fig = splitFigure(card, mat, SHEET, b, rects[0] || [b[0], b[1], b[2], b[1] + (b[3] - b[1]) * 0.25], PX_M * big);
+		const sprite = fig.body;
+		const screens = addScreens(fig.pivot, b, big, rects, w, fig.px, fig.hb);
+		return { g, card, sprite, headPivot: fig.pivot, skin: mat, screens, eyes: [], mouths: [], brows: [], blink: 1 };
 	}
 	// legs, to walk in on: trousers, shoes, swinging from the hips (they only ever stood behind the counter)
 	const TROUSERS = std(0x2a2433, 0.8, 0), SHOES = std(0x141216, 0.45, 0.2);
@@ -4476,6 +4508,17 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 				b.g.position.y = lerp(b.g.position.y, b.y + (angry ? -0.014 : panic ? 0.02 : talking ? Math.abs(Math.sin(rt * 7 + c.seed)) * 0.008 : 0), Math.min(1, dt * 10));
 			}
 			emote(m, c, angry, panic, talking, clamp(yawOff / 0.3, -1, 1), rt + c.seed);
+			if (m.headPivot) {   // (the TV head on its own: tilting toward what it's watching, bobbing as it talks, shaking when cross, nodding over its food, jittering in a panic)
+				const hp = m.headPivot, T = rt + c.seed;
+				let tilt = -clamp(yawOff / 0.3, -1, 1) * 0.1 + Math.sin(T * 1.1) * 0.035, bob = 0, sq = 1;
+				if (talking) { tilt += Math.sin(T * 7) * 0.06; bob = Math.abs(Math.sin(T * 9)) * 0.02; }
+				if (angry && !panic) tilt += Math.sin(T * 38) * 0.07;
+				if (panic) { tilt += Math.sin(T * 55) * 0.05; bob += Math.abs(Math.sin(T * 30)) * 0.01; }
+				if (c.state === 'eat') { sq = 1 - Math.abs(Math.sin(T * 8)) * 0.08; tilt += Math.sin(T * 4) * 0.05; }
+				hp.rotation.z = lerp(hp.rotation.z, tilt, Math.min(1, dt * 12));
+				hp.position.y = (hp.userData.y0 ?? (hp.userData.y0 = hp.position.y)) + bob;
+				hp.scale.y = lerp(hp.scale.y, sq, Math.min(1, dt * 14));
+			}
 			// the mouth: working while they talk
 			for (const mo of m.mouths) mo.scale.y = lerp(mo.scale.y, talking ? 0.6 + Math.abs(Math.sin(rt * 15 + c.seed)) * 1.4 : angry ? 0.7 : 1, Math.min(1, dt * 18));
 			if (m.heads) m.heads.forEach((h, j) => { h.rotation.z = (j ? 0.16 : -0.16) + Math.sin(rt * 2.2 + j * 2) * 0.08; h.position.y = 1.75 + Math.sin(rt * 3 + j * 2) * 0.03; });
@@ -4562,6 +4605,11 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 				m.sprite.position.y = Math.abs(Math.sin(m.phase)) * 0.03 * m.stride + pulse * 0.05;
 				m.sprite.scale.set(1 + pulse * 0.05, 1 - pulse * 0.07 + Math.sin(time * 2.4) * 0.008, 1);
 				botFace(m, c, rt + i);
+				if (m.headPivot) {   // (its TV head: bobbing a beat behind each step, a nod into each act, a glance the way it's going)
+					const hp = m.headPivot;
+					hp.rotation.z = lerp(hp.rotation.z, -Math.sin(m.phase - 0.6) * 0.07 * m.stride - clamp((m.vx || 0) * 0.08, -0.12, 0.12) + (a && a.kind === 'chop' ? Math.sin(u * Math.PI * 6) * 0.1 : 0) + Math.sin(time * 1.3) * 0.02 * (1 - m.stride), Math.min(1, dt * 12));
+					hp.position.y = (hp.userData.y0 ?? (hp.userData.y0 = hp.position.y)) - pulse * 0.02 + Math.abs(Math.sin(m.phase - 0.5)) * 0.012 * m.stride;
+				}
 			} else animateBot(m, {
 				dt, time, clock: rt, i, speed, held: !!c.held, act: c.act,
 				working: c.station && c.station.state === 'work' ? c.station.kind : null,
@@ -4714,21 +4762,42 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	// patient it still is along the bottom
 	const BROW = 66;
 	const ORDER_TOP = 160;   // (the clock hangs from the top of every wall, its label under it)
+	// (square corners, roomy padding, a straight tail straight down; the patience timer runs round
+	// the whole outline, tail and all, draining clockwise from the top middle: the user asked)
+	const BUBBLE = { pad: 18, tail: 30, tailW: 16, line: 6 };
 	function drawOrder(ctx, c, x, headY, w) {
-		const rows = c.parts.length;
-		const h = 46 + rows * BROW + 18;
-		const y = Math.max(ORDER_TOP, headY - h - 26);   // (always below the clock and its label)
+		w += BUBBLE.pad * 2;
+		const rows = c.parts.length, P = BUBBLE.pad;
+		const h = P + 46 + rows * BROW + 4 + P;
+		const y = Math.max(ORDER_TOP, headY - h - BUBBLE.tail - 6);   // (always below the clock and its label)
 		const bob = Math.sin(rt * 2 + c.seed) * 3;
 		ctx.save();
 		ctx.translate(x, y + bob);
 		const panic = c.state === 'wait' && c.left / c.patience < 0.25;
 		if (panic) ctx.translate(Math.sin(rt * 40) * 2, 0);
-		const edge = c.recipe === FEAST ? '#ffd23a' : panic ? '#ff4a32' : '#a44aff';
-		art.roundRect(ctx, -w / 2 + 4, 6, w, h, 22, { fill: 'rgba(0,0,0,0.4)' });
-		art.roundRect(ctx, -w / 2, 0, w, h, 22, { fill: '#1c1628', stroke: edge, lineWidth: 4 });
-		// (its tail, down to the mutant's head)
-		art.poly(ctx, [[-18, h - 3], [10, h - 3], [-14, h + 26]], { fill: '#1c1628' });
-		art.line(ctx, [[-18, h], [-14, h + 26], [10, h]], { stroke: edge, lineWidth: 4 });
+		const T = BUBBLE.tail, TW = BUBBLE.tailW;
+		// the outline: the box and its tail as one path, clockwise from the top middle
+		const tx = -36;   // (the tail straight down over the head: the bubble sits 36 px to its right)
+		const outline = [[0, 0], [w / 2, 0], [w / 2, h], [tx + TW, h], [tx, h + T], [tx - TW, h], [-w / 2, h], [-w / 2, 0], [0, 0]];
+		const trace = (pts) => { ctx.beginPath(); pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); };
+		ctx.save(); ctx.translate(5, 7); trace(outline); ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fill(); ctx.restore();   // (its shadow)
+		trace(outline); ctx.fillStyle = '#1c1628'; ctx.fill();
+		ctx.lineJoin = 'miter'; ctx.lineCap = 'butt'; ctx.lineWidth = BUBBLE.line;
+		ctx.strokeStyle = c.recipe === FEAST ? '#5a4a1a' : '#3a3048'; trace(outline); ctx.stroke();   // (the track)
+		// the timer: as much of the outline as there's patience left, green, then amber, then red
+		const kk = c.patience < 900 ? clamp(c.left / c.patience, 0, 1) : 1;
+		const segs = [];
+		let total = 0;
+		for (let i = 1; i < outline.length; i++) { const l = Math.hypot(outline[i][0] - outline[i - 1][0], outline[i][1] - outline[i - 1][1]); segs.push(l); total += l; }
+		let left = total * kk;
+		const part = [outline[0]];
+		for (let i = 1; i < outline.length && left > 0; i++) {
+			const l = segs[i - 1], [ax, ay] = outline[i - 1], [bx, by] = outline[i];
+			if (left >= l) { part.push(outline[i]); left -= l; } else { part.push([ax + (bx - ax) * left / l, ay + (by - ay) * left / l]); left = 0; }
+		}
+		ctx.strokeStyle = c.recipe === FEAST ? '#ffd23a' : kk > 0.5 ? '#7aff3a' : kk > 0.25 ? '#ffc21a' : '#ff4a32';
+		if (part.length > 1) { trace(part); ctx.stroke(); }
+		ctx.translate(0, P);   // (everything inside sits within the padding)
 		art.text(ctx, c.recipe.name, 0, 25, { size: c.recipe.name.length > 20 ? 18 : 21, weight: 800, font: FONT, fill: '#ffd8f0' });
 		for (let r = 0; r < rows; r++) {
 			const part = c.parts[r];
@@ -4736,7 +4805,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			const steps = part.steps[0] === '*' ? ['*'] : part.steps;
 			const gap = 66;
 			let px = -(steps.length * gap) / 2;
-			if (part.filled) art.roundRect(ctx, -w / 2 + 8, ry - BROW / 2 + 4, w - 16, BROW - 8, 12, { fill: 'rgba(122,255,58,0.18)' });
+			if (part.filled) art.rect(ctx, -w / 2 + P, ry - BROW / 2 + 4, w - 2 * P, BROW - 8, { fill: 'rgba(122,255,58,0.18)' });
 			if (part.ing === '*') art.text(ctx, 'ANY', px, ry, { size: 20, weight: 800, font: FONT, fill: '#ffd8f0' });
 			else simpleIcon(ctx, part.ing, px, ry, 26);
 			for (const st of steps) {
@@ -4745,12 +4814,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 				if (st === '*') art.text(ctx, 'ANY', px, ry, { size: 20, weight: 800, font: FONT, fill: '#ffd8f0' });
 				else simpleIcon(ctx, st, px, ry, 26);
 			}
-			if (part.filled) art.text(ctx, '✓', w / 2 - 24, ry, { size: 32, weight: 800, font: FONT, fill: '#7aff3a' });
-		}
-		const k = clamp(c.left / c.patience, 0, 1);
-		if (c.patience < 900) {
-			art.roundRect(ctx, -w / 2 + 16, h - 14, w - 32, 6, 3, { fill: '#3a3048' });
-			art.roundRect(ctx, -w / 2 + 16, h - 14, (w - 32) * k, 6, 3, { fill: k > 0.5 ? '#7aff3a' : k > 0.25 ? '#ffc21a' : '#ff4a32' });
+			if (part.filled) art.text(ctx, '✓', w / 2 - P - 18, ry, { size: 32, weight: 800, font: FONT, fill: '#7aff3a' });
 		}
 		ctx.restore();
 	}
