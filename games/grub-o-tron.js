@@ -2667,6 +2667,8 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		return canvasTexture(512, 384, function (c, cw, ch) {
 			c.clearRect(0, 0, cw, ch);
 			simpleIcon(c, key, cw / 2, 152, 104);   // (room all round for its pool of dark)
+			c.strokeStyle = '#000'; c.lineWidth = 18;   // (a strong black edge round the icon: the user asked)
+			c.beginPath(); c.arc(cw / 2, 152, 20.5 * 104 / 20, 0, Math.PI * 2); c.stroke();
 			c.font = `800 ${text.length > 7 ? 68 : 80}px ${FONT}, sans-serif`;
 			c.textAlign = 'center';
 			c.textBaseline = 'middle';
@@ -2682,6 +2684,8 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			c.fillStyle = pool;
 			c.beginPath(); c.arc(0, 0, rx, 0, Math.PI * 2); c.fill();
 			c.restore();
+			c.lineJoin = 'round'; c.lineWidth = 16; c.strokeStyle = '#000';   // (a strong black outline round the name: the user asked)
+			c.strokeText(text, cw / 2, 326, cw - 24);
 			c.fillStyle = ICON_COLOUR[key] || colour;
 			c.fillText(text, cw / 2, 326, cw - 24);
 			// (runs of paint from the bottoms of the letters)
