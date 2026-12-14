@@ -326,13 +326,27 @@ window.IGB = (function () {
 	/* ---------- scale and coordinates ---------- */
 
 	// ?res=5760: render at that width whatever the window's size (the web
-	// host asks for the walls' full resolution, however small its window)
-	const RES = parseInt(new URLSearchParams(window.location.search).get('res'), 10) || 0;
+	// host asks for the walls' full resolution, however small its window).
+	// Without it, the resolution picked on the hub's RES button (IGB.setRes), if any.
+	const URL_RES = parseInt(new URLSearchParams(window.location.search).get('res'), 10) || 0;
+	let RES = URL_RES;
+	if (!RES) try { RES = parseInt(localStorage.getItem('igb-res'), 10) || 0; } catch (e) { /* (no storage) */ }
 
 	// The most a game's renderer should draw at, as world-to-pixel scale: one
 	// pixel a world unit (4800 wide), or the ?res= width when one's asked for.
 	IGB.res = RES;
 	IGB.maxK = RES > 0 ? RES / WIDTH : 1;
+
+	// Render the walls at width (all three together, in pixels; 0: as the window and the
+	// screen have it), lower for speed. Remembered; the running game resizes to it.
+	IGB.setRes = function (width) {
+		RES = Math.max(0, Math.round(width) || 0);
+		IGB.res = RES;
+		IGB.maxK = RES > 0 ? RES / WIDTH : 1;
+		try { if (RES) localStorage.setItem('igb-res', String(RES)); else localStorage.removeItem('igb-res'); } catch (e) { /* (no storage) */ }
+		if (IGB.scale) IGB.setScale(IGB.scale);
+	};
+	IGB.RES_STEPS = [0, 3840, 2880, 1920, 1440, 960];   // (the RES button's, AUTO then down)
 
 	IGB.setScale = function (scale) {
 		IGB.scale = scale;

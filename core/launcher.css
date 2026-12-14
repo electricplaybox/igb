@@ -527,6 +527,19 @@ igb-readout igb-stats {
 	white-space: pre;
 }
 
+igb-readout button[igb-res] {
+	align-self: flex-start;
+	padding: calc(4 * var(--u)) calc(14 * var(--u));
+	border: calc(2 * var(--u)) solid var(--panel);
+	border-radius: calc(20 * var(--u));
+	background: rgba(0, 0, 0, 0.5);
+	color: var(--panel);
+	font: inherit;
+	cursor: pointer;
+	pointer-events: auto;
+}
+igb-readout button[igb-res]:hover { background: var(--panel); color: black; }
+
 igb-readout igb-log {
 	display: block;
 	color: rgba(255, 255, 255, 0.8);

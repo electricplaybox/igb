@@ -357,6 +357,16 @@ $(function () {
 	(function readouts() {
 		const $panel = $('<igb-readout>').appendTo($side);
 		const $s = $('<igb-stats>').text('-- fps').appendTo($panel);
+		// RES: tap to step down through the resolutions (IGB.setRes), to speed a slow game up
+		const resLabel = () => 'RES ' + (IGB.res ? IGB.res + '\u00d7' + Math.round(IGB.res * IGB.H / IGB.WIDTH) : 'AUTO') + ' \u25b8';
+		const $res = $('<button igb-res title="Render resolution: tap for the next one down (lower is faster)">').text(resLabel()).appendTo($panel);
+		$res.on('click', function (e) {
+			e.stopPropagation();
+			const steps = IGB.RES_STEPS, i = steps.indexOf(IGB.res);
+			IGB.setRes(steps[(i + 1) % steps.length]);
+			$res.text(resLabel());
+			IGB.log && IGB.log('render ' + (IGB.res ? IGB.res + ' wide' : 'auto'));
+		});
 		$log.appendTo($panel);
 		let frames = 0, since = performance.now();
 		(function tick(now) {
