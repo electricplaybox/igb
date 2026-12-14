@@ -725,6 +725,26 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const eyes = [eye(1), eye(-1)];
 		eyes.forEach((m) => bossBody.add(m));
 		Object.assign(bossG.userData, { eyes });   // (no mouth: just the eyes)
+		// its hands: blocky fists, black, their edges glowing hypercolour, floating either side
+		const handMat = new THREE.MeshStandardMaterial({ color: '#040406', roughness: 0.45, metalness: 0.2, envMapIntensity: 0.2, emissive: '#ffffff', emissiveIntensity: 0 });
+		const block = (g, w, h, d, x, y, z) => {
+			const geo = new THREE.BoxGeometry(w, h, d), m = new THREE.Mesh(geo, handMat);
+			m.position.set(x, y, z); g.add(m);
+			const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo), heart); e.position.copy(m.position); g.add(e);
+		};
+		const hands = [-1, 1].map((sx) => {
+			const g = new THREE.Group();
+			block(g, 0.3, 0.26, 0.22, 0, 0, 0);                                                   // the back of the fist
+			for (let f = 0; f < 4; f++) block(g, 0.07, 0.09, 0.1, -0.105 + f * 0.07, 0.1, 0.14);   // knuckles
+			for (let f = 0; f < 4; f++) block(g, 0.07, 0.12, 0.08, -0.105 + f * 0.07, -0.02, 0.17); // curled fingers
+			block(g, 0.08, 0.15, 0.1, -sx * 0.18, -0.03, 0.08);                                    // the thumb
+			block(g, 0.2, 0.14, 0.16, 0, -0.18, -0.02);                                           // the wrist
+			g.userData.side = sx;
+			bossG.add(g);
+			return g;
+		});
+		bossG.userData.hands = hands;
+		bossG.userData.handMat = handMat;
 	}
 	const _bv = new THREE.Vector3(), _bc = new THREE.Vector3();
 	// a point in the room, d in front of the eye, that shows at (x, y) on the puzzle layer; and the
@@ -738,7 +758,68 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		out.sub(_bc).normalize().multiplyScalar(d).add(_bc);
 		return 2 * d * Math.tan(THREE.MathUtils.degToRad(camI.fov / 2)) * FILL / H;   // (world units a pixel)
 	}
+	// the rubble: a knocked-off piece leaves the cube for the room (room-local), tumbles to the floor,
+	// bounces and settles there; it stays on the floor (until it heals back into the cube)
+	const rubbleG = new THREE.Group();   // (added to roomG once that exists: rubbleStep)
+	const _rw = new THREE.Vector3(), _rq = new THREE.Quaternion();
+	function homePiece(m) {
+		const u = m.userData;
+		bossBody.add(m);
+		m.position.copy(u.home); m.rotation.set(0, 0, 0); m.scale.setScalar(1); m.visible = true;
+		u.off = false; u.back = false; u.rest = false;
+		m.material.emissiveIntensity = 0;
+	}
+	function knockPiece(m) {
+		const u = m.userData;
+		rubbleG.attach(m);   // (keeping where it is, and its size)
+		u.off = true; u.rest = false; u.back = false;
+		bossG.getWorldPosition(_rw); rubbleG.worldToLocal(_rw);
+		const out = m.position.clone().sub(_rw); out.y = Math.max(out.y, 0); out.normalize();
+		u.vel = out.multiplyScalar(1.1 + Math.random() * 0.6).add(new THREE.Vector3(0, 1.0 + Math.random() * 0.5, 0));
+		u.av = new THREE.Vector3(rand(-9, 9), rand(-9, 9), rand(-9, 9));
+		m.material.emissiveIntensity = 1.5;
+	}
+	function rubbleStep(dt) {
+		if (!rubbleG.parent) roomG.add(rubbleG);
+		rubbleG.visible = !!(here && here.core && cam.room);
+		for (const m of rubbleG.children.slice()) {
+			const u = m.userData, half = 0.145 * m.scale.x;
+			m.material.emissiveIntensity = Math.max(0, m.material.emissiveIntensity - dt * 2);
+			if (u.back) {
+				// healed: it flies back up into its place in the cube
+				u.bt = Math.min(1, u.bt + dt / 0.45);
+				const k = easeInOut(u.bt);
+				bossBody.localToWorld(_rw.copy(u.home)); rubbleG.worldToLocal(_rw);
+				m.position.lerpVectors(u.from, _rw, k); m.position.y += Math.sin(k * Math.PI) * 0.35;
+				bossBody.getWorldQuaternion(_rq); m.quaternion.slerpQuaternions(u.fromQ, _rq, k);
+				m.material.emissiveIntensity = 2 * Math.sin(k * Math.PI);
+				if (u.bt >= 1) homePiece(m);
+				continue;
+			}
+			if (u.rest) continue;
+			u.vel.y -= 6 * dt;
+			m.position.addScaledVector(u.vel, dt);
+			m.rotation.x += u.av.x * dt; m.rotation.y += u.av.y * dt; m.rotation.z += u.av.z * dt;
+			// (the walls: bounce off them)
+			for (const ax of ['x', 'z']) {
+				const lim = ROOM_S - half;
+				if (Math.abs(m.position[ax]) > lim) { m.position[ax] = Math.sign(m.position[ax]) * lim; u.vel[ax] *= -0.4; }
+			}
+			// (the floor: bounce, lose speed, and once slow, settle flat on a face)
+			if (m.position.y < -RY + half) {
+				m.position.y = -RY + half;
+				if (Math.abs(u.vel.y) > 0.6) { u.vel.y *= -0.32; u.vel.x *= 0.6; u.vel.z *= 0.6; u.av.multiplyScalar(0.5); if (u.vel.y > 0.5) show.fx('tap', 0.25, 0.6 + Math.random() * 0.3); }
+				else {
+					u.rest = true;
+					const q = (v) => Math.round(v / (Math.PI / 2)) * (Math.PI / 2);
+					m.rotation.set(q(m.rotation.x), m.rotation.y, q(m.rotation.z));
+				}
+			}
+		}
+	}
 	function bossSync() {
+		const _dt = Math.min(0.05, Math.max(0, rt - (bossSync.last || rt))); bossSync.last = rt;
+		rubbleStep(_dt);
 		const st = here && here.type === 'boss' && here.p;
 		bossG.visible = !!(st && cam.room && phase === 'play' && !here.solved && zoomK < 0.01 && (roomState === 'puzzle' || roomState === 'arrive'));
 		if (bossG.visible) rig.updateMatrixWorld(true);
@@ -767,11 +848,29 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const jolt = st.hurt * 0.25 + (st.mode === 'warp' ? 0.12 : 0);
 		bossBody.rotation.set(0.32 + Math.sin(rt * 1.1) * 0.12 + rand(-jolt, jolt), -0.45 + Math.sin(rt * 0.8) * 0.18 + rand(-jolt, jolt), Math.sin(rt * 1.3) * 0.05);
 		const dead = st.hp <= 0 ? st.dead : 0;
-		for (const m of bossPieces) {
-			m.material.emissiveIntensity = st.hurt * 1.5;
-			m.position.copy(m.userData.home).multiplyScalar(1 + dead * 3.5);
-			m.rotation.set(m.userData.spin.x * dead, m.userData.spin.y * dead, m.userData.spin.z * dead);
-			m.scale.setScalar(Math.max(0.001, 1 - dead * 0.7));
+		// (a new fight: every piece back, and a fresh order to knock them off in: the pieces you can
+		// see first, top and sides, then the back; the front face, with its eyes, last; its middle, very last)
+		if (bossSync.st !== st) {
+			bossSync.st = st;
+			const score = (m) => { const h = m.userData.home; return h.length() < 0.1 ? 9 : (h.z > 0.2 ? 3 : 0) + (h.y > 0.2 || Math.abs(h.x) > 0.2 ? 0 : 1) + Math.random(); };
+			bossSync.order = bossPieces.slice().sort((a, b) => score(a) - score(b));
+			for (const m of bossPieces) homePiece(m);
+		}
+		// one piece knocked off a hit (every last one when it dies); healed, the last one goes back
+		const knocked = st.hp <= 0 ? bossSync.order.length : Math.max(0, Math.min(bossSync.order.length - 1, st.max - st.hp));
+		bossSync.order.forEach((m, i) => {
+			const u = m.userData, off = i < knocked;
+			if (off && !u.off) knockPiece(m);
+			else if (!off && u.off && !u.back) { u.back = true; u.bt = 0; u.from = m.position.clone(); u.fromQ = m.quaternion.clone(); }
+		});
+		for (const m of bossPieces) if (!m.userData.off) m.material.emissiveIntensity = st.hurt * 1.5;
+		// the hands: bobbing either side; raised and shaking as it spits, flinching when hit, dropping when it dies
+		bossG.userData.handMat.emissiveIntensity = st.hurt * 1.5;
+		for (const h of bossG.userData.hands) {
+			const sx = h.userData.side, spit = st.mode === 'shut' ? 1 : 0;
+			h.position.set(sx * (0.92 + st.hurt * 0.15), -0.12 + Math.sin(rt * 2.2 + sx) * 0.06 + spit * 0.3 - dead * dead * 2.5, 0.12);
+			h.rotation.set(-0.3 + spit * -0.6 + rand(-spit, spit) * 0.15 + dead * 2, sx * (0.3 + Math.sin(rt * 1.7) * 0.1), sx * (-0.2 + st.hurt * 0.5) + dead * sx * 3);
+			h.visible = dead < 0.9;
 		}
 		bossBody.children[0].visible = dead < 0.3;   // (its heart goes out as it falls apart)
 		// eyes: wide open (its weak spot) or shut to glowing slits; gone as it dies
@@ -2098,7 +2197,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		// eyes. Tap its eyes while they're open to hurt it; it shuts them, spits glitches onto the
 		// walls (pop them before they grow: a glitch that bursts heals it) and warps to another wall
 		boss: {
-			name: 'THE BLACK CUBE', boss: true, caption: 'TAP ITS EYES WHILE THEY ARE OPEN. POP THE GLITCHES BEFORE THEY BURST, OR IT HEALS',
+			name: 'THE BLACK CUBE', boss: true, caption: 'HIT THE BLACK CUBE TO KNOCK ITS PIECES OFF. POP THE GLITCHES BEFORE THEY BURST, OR IT HEALS',
 			make: () => ({ hp: 14, max: 14, wall: 1, ox: 0, mode: 'open', t: 0, hits: 0, hurt: 0, glitches: [], warp: 0, from: 1, look: [0, 0], dead: 0, heal: 0 }),
 			S: 270,
 			// where it is now (its middle), and how big (0..1, for the warp)
@@ -2122,7 +2221,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				const p = this.pos(st);
 				st.look = [clamp((x - p.x) / 400, -1, 1), clamp((y - p.y) / 300, -1, 1)];
 				if (Math.abs(x - p.x) < this.S * 0.65 && Math.abs(y - p.y) < this.S * 0.65) {
-					if (st.mode === 'open') {
+					if (st.mode !== 'warp') {
 						st.hp--; st.hits++; st.hurt = 1;
 						award(who, 6);
 						shake3 = Math.max(shake3, 0.35);
@@ -2169,19 +2268,9 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				st.look = st.look.map((v) => v * Math.max(0, 1 - dt * 1.5));
 			},
 			done: (st) => st.hp <= 0 && st.dead > 1.2,
-			draw(ctx, st) {
-				const hue = (k) => 'hsl(' + ((rt * 90 + k) % 360).toFixed(0) + ', 95%, 60%)';
-				// its health, over every wall
-				for (let w = 0; w < 3; w++) {
-					const bw = 520, bx = wallX(w) - bw / 2, by = 235, seg = bw / st.max;
-					for (let i = 0; i < st.max; i++) {
-						ctx.fillStyle = i < st.hp ? hue(i * 24) : 'rgba(0,0,0,0.35)';
-						ctx.fillRect(bx + i * seg + 3, by, seg - 6, 22);
-					}
-					if (st.heal > 0) { ctx.strokeStyle = 'rgba(255,255,255,' + st.heal + ')'; ctx.lineWidth = 4; ctx.strokeRect(bx - 6, by - 6, bw + 12, 34); }
-				}
-				// (the glitches and the cube itself are 3D: bossSync)
-			},
+			// (no health bar: each hit knocks one of its pieces off, so the cube itself shows how hurt it is;
+			// the cube, its hands and the glitches are all 3D: bossSync)
+			draw() {},
 		},
 		tubes: {
 			name: 'COLOUR SORT', caption: 'TAP A STACK TO LIFT ITS TOP STICKER, THEN ANOTHER TO DROP IT (ON ITS OWN COLOUR, OR AN EMPTY ONE). ONE COLOUR A STACK',
@@ -2250,7 +2339,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	// the one line each puzzle shows: only what you need to know
 	const HINTS = {
 		lights: 'TAP TO FLIP A + SHAPE. LIGHT THEM ALL', echo: 'WATCH, THEN TAP THEM IN THE SAME ORDER',
-		pipes: 'TURN THE PIPES TO JOIN THE SPARK TO THE CORE', boss: 'TAP ITS EYES WHILE THEY\'RE OPEN. POP THE GLITCHES IT SPITS OUT', shift: 'ONE COLOUR PER WALL',
+		pipes: 'TURN THE PIPES TO JOIN THE SPARK TO THE CORE', boss: 'HIT THE CUBE TO KNOCK ITS PIECES OFF. POP THE GLITCHES IT SPITS OUT', shift: 'ONE COLOUR PER WALL',
 		pairs: 'FIND THE PAIRS', floorlights: 'STEP ON SQUARES TO FLIP THEM. LIGHT THEM ALL',
 		glass: 'WATCH THE PATH, THEN WALK IT FROM THE BACK', flow: 'TAP A DOT, THEN THE SQUARES TO JOIN ITS PAIR',
 		mirror: 'MIRROR THE PATTERN', odd: 'FIND THE ODD STICKER ON EACH WALL', path: 'ONE LINE THROUGH EVERY SQUARE',
