@@ -3995,6 +3995,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		screensOutlined: [[268,  130,  373,  220],  [756,  130,  864,  220],  [1250,  127,  1361,  217],  [271,  643,  379,  730],  [755,  636,  869,  726],  [1252,  642,  1363,  729]] };
 	const ROBOT_H = 0.95;   // (how tall a robot stands, plate and all, in metres)
 	let robotTex = null;
+	const BOT_SHADOW_R = 0.4;   // (every robot's floor shadow: this round, m)
 	function spriteBot(n) {
 		if (!robotTex) { robotTex = new THREE.Texture(); robotTex.colorSpace = THREE.SRGBColorSpace; robotTex.anisotropy = 4; skinTrack(ROBOT_SHEET.url, 'sprite', () => [robotTex], null, OUTLINED.robots); }
 		const k = n % 6, b = ROBOT_SHEET.boxes[k], pxm = ROBOT_H / (b[3] - b[1]);
@@ -4012,18 +4013,18 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		const sprite = fig.body;
 		// (a screen face: addScreens works in sheet px with PX_M; scale its rectangles to fit)
 		const screens = addScreens(fig.pivot, b, pxm / PX_M, robotScreens, w, fig.px, fig.hb, fig);
-		// a soft shadow on the floor under it (the user asked): on the group, so it stays flat
-		// on the floor while the card sways and waddles above it
-		const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: TEX.blob, color: 0x000000, transparent: true, opacity: 0.95, depthWrite: false }));   // (stronger: the user asked)
+		// a shadow on the floor under it (the user asked): one standard round pool for every robot,
+		// whatever its size, flat on the floor and never turning or lifting with it (the animation
+		// counters the group's yaw and hop) while the figure shuffles about above it
+		const shadow = new THREE.Mesh(new THREE.CircleGeometry(BOT_SHADOW_R, 40), new THREE.MeshBasicMaterial({ map: TEX.blob, color: 0x000000, transparent: true, opacity: 0.95, depthWrite: false }));   // (stronger: the user asked)
 		shadow.rotation.x = -Math.PI / 2;
-		shadow.scale.set(w * 1.05, w * 0.6, 1);
 		shadow.position.y = 0.012;
 		shadow.renderOrder = -1;
 		g.add(shadow);
 		const hold = new THREE.Group();   // (on the plate, on the head)
 		hold.position.set(0, h * 0.955 - fig.hb, 0);
 		fig.pivot.add(hold);
-		return { g, card, sprite, headPivot: fig.pivot, hold, screens, phase: 0, stride: 0, botSprite: true, colour: colourOf(n) };
+		return { g, card, sprite, shadow, headPivot: fig.pivot, hold, screens, phase: 0, stride: 0, botSprite: true, colour: colourOf(n) };
 	}
 	// a robot's screen: what it's up to, in its player's colour
 	function botFace(m, c, t) {
@@ -4874,6 +4875,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 				// a cut-out: square to the camera, waddling with each step (steps from the ground
 				// covered, as before), a hop and a dip when it acts, its face on its screen
 				m.card.rotation.y = faceEye(m.x, m.z) - m.yaw;
+				if (m.shadow) { m.shadow.rotation.z = -m.yaw; m.shadow.position.y = 0.012 - lift; }   // (its shadow: fixed to the floor, not the walk)
 				m.stride = lerp(m.stride, clamp(speed / 0.8, 0, 1), 1 - Math.exp(-dt * 12));
 				m.phase += Math.min(Math.PI * speed * dt / 0.16, 32 * dt);
 				const plant = Math.floor((m.phase - Math.PI / 2) / Math.PI);
