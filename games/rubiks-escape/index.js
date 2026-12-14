@@ -678,7 +678,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	// the black cube (the core's boss), in 3D: 27 black pieces, hypercolour light bleeding out
 	// through the seams from a glowing heart, and on its front face two glowing white eyes (no
 	// pupils, no mouth). It hangs in the room in front of whichever wall it's on (bossSync)
-	const bossG = new THREE.Group(), bossBody = new THREE.Group(), bossPieces = [], glitchPool = [];
+	const bossG = new THREE.Group(), bossBody = new THREE.Group(), bossPieces = [];
 	bossG.visible = false;
 	bossG.add(bossBody);
 	scene.add(bossG);
@@ -689,21 +689,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			fragmentShader: 'uniform float uTime; varying vec3 vW;\n' + GLITCH_GLSL + '\nvoid main() { gl_FragColor = vec4(hyper(vW * 3.0, uTime * 2.0) * 1.6, 1.0); }',
 		});
 		bossBody.add(new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), heart));
-		// the glitches it spits out: spinning hypercolour boxes with black edges
-		const gGeo = new THREE.BoxGeometry(1, 1, 1), gEdges = new THREE.EdgesGeometry(gGeo), gLine = new THREE.LineBasicMaterial({ color: '#000000' });
-		// (their own colours: the hypercolour field run tighter, and dimmer, so they stay colourful under the bloom)
-		const gMat = new THREE.ShaderMaterial({
-			uniforms: VEIL.uniforms,
-			vertexShader: 'varying vec3 vW; varying vec3 vN; void main() { vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-			fragmentShader: 'uniform float uTime; varying vec3 vW; varying vec3 vN;\n' + GLITCH_GLSL + '\nvoid main() { gl_FragColor = vec4(hyper(vW * 14.0 + vN * 2.0, uTime * 2.5) * 0.8, 1.0); }',
-		});
-		for (let k = 0; k < 14; k++) {
-			const g = new THREE.Group();
-			g.add(new THREE.Mesh(gGeo, gMat));
-			g.add(new THREE.LineSegments(gEdges, gLine));
-			g.visible = false;
-			scene.add(g); glitchPool.push(g);
-		}
 		const pieceGeo = new THREE.BoxGeometry(0.29, 0.29, 0.29);
 		for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
 			const m = new THREE.Mesh(pieceGeo, new THREE.MeshStandardMaterial({ color: '#040406', roughness: 0.45, metalness: 0.2, envMapIntensity: 0.2, emissive: '#ffffff', emissiveIntensity: 0 }));
@@ -823,17 +808,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const st = here && here.type === 'boss' && here.p;
 		bossG.visible = !!(st && cam.room && phase === 'play' && !here.solved && zoomK < 0.01 && (roomState === 'puzzle' || roomState === 'arrive'));
 		if (bossG.visible) rig.updateMatrixWorld(true);
-		const live = bossG.visible ? st.glitches : [];
-		glitchPool.forEach((g, i) => {
-			const q = live[i];
-			g.visible = !!q;
-			if (!q) return;
-			const f = Math.min(1, q.age / q.life), px = (40 + 50 * f) * 1.25;
-			const per = onWall(q.x, q.y, 0.8, g.position);
-			const warn = f > 0.7 ? 1 + 0.18 * Math.sin(rt * 30) : 1;
-			g.scale.setScalar(px * per * warn);
-			g.rotation.set(rt * 1.7 + q.seed, rt * 2.3 + q.seed * 2, rt * 0.9);
-		});
 		if (!bossG.visible) return;
 		const P = PUZ.boss, p = P.pos(st);
 		const d = 0.9;
@@ -864,12 +838,25 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			else if (!off && u.off && !u.back) { u.back = true; u.bt = 0; u.from = m.position.clone(); u.fromQ = m.quaternion.clone(); }
 		});
 		for (const m of bossPieces) if (!m.userData.off) m.material.emissiveIntensity = st.hurt * 1.5;
-		// the hands: bobbing either side; raised and shaking as it spits, flinching when hit, dropping when it dies
-		bossG.userData.handMat.emissiveIntensity = st.hurt * 1.5;
+		// the hands: bobbing either side, flinching when hit; drawn back, shaking, to wind up a punch;
+		// the punching fist flies out at the wall (at you), then pulls back; dropping when it dies
+		bossG.userData.handMat.emissiveIntensity = st.hurt * 1.5 + (st.mode === 'wind' ? 0.6 * between(st.t, 0, PUZ.boss.WIND) : 0);
 		for (const h of bossG.userData.hands) {
-			const sx = h.userData.side, spit = st.mode === 'shut' ? 1 : 0;
-			h.position.set(sx * (0.92 + st.hurt * 0.15), -0.12 + Math.sin(rt * 2.2 + sx) * 0.06 + spit * 0.3 - dead * dead * 2.5, 0.12);
-			h.rotation.set(-0.3 + spit * -0.6 + rand(-spit, spit) * 0.15 + dead * 2, sx * (0.3 + Math.sin(rt * 1.7) * 0.1), sx * (-0.2 + st.hurt * 0.5) + dead * sx * 3);
+			const sx = h.userData.side, puncher = sx === st.fist;
+			const wind = st.mode === 'wind' ? easeInOut(between(st.t, 0, PUZ.boss.WIND)) : 0;
+			const shut = st.mode === 'shut' ? 1 : 0;
+			let x = sx * (0.92 + st.hurt * 0.15), y = -0.12 + Math.sin(rt * 2.2 + sx) * 0.06 - dead * dead * 2.5, z = 0.12;
+			let rx = -0.3 + dead * 2, ry = sx * (0.3 + Math.sin(rt * 1.7) * 0.1), rz = sx * (-0.2 + st.hurt * 0.5) + dead * sx * 3;
+			// winding up: both fists back and up, the punching one furthest, trembling
+			x += sx * 0.15 * wind; y += 0.25 * wind; z -= (puncher ? 0.7 : 0.3) * wind;
+			x += rand(-1, 1) * 0.03 * wind; y += rand(-1, 1) * 0.03 * wind;
+			rx -= 0.8 * wind;
+			// the punch: out at the wall, fast; then back (over the stun)
+			const out = puncher ? (st.mode === 'punch' ? Math.pow(between(st.t, 0, PUZ.boss.PUNCH), 2) : st.mode === 'gloat' ? 1 - easeInOut(between(st.t, 0.15, 0.7)) : 0) : 0;
+			if (out > 0) { x = lerp(x, sx * 0.25, out); y = lerp(y, 0, out); z = lerp(z, 2.6, out); rx = lerp(rx, 0, out); ry = lerp(ry, 0, out); rz = lerp(rz, 0, out); }
+			y += shut * 0.1;
+			h.position.set(x, y, z);
+			h.rotation.set(rx, ry, rz);
 			h.visible = dead < 0.9;
 		}
 		bossBody.children[0].visible = dead < 0.3;   // (its heart goes out as it falls apart)
@@ -1262,7 +1249,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	const ZOOM_POS = new THREE.Vector3(0, 2.3, 3.55), ZOOM_AIM = new THREE.Vector3(0, -0.2, 0);
 	const ZOOM_LOOK = look(ZOOM_POS, ZOOM_AIM);
 	const _zp = new THREE.Vector3();
-	let bossTilt = 0;
 	function applyCam() {
 		rig.position.copy(cam.pos);
 		let pitch = cam.pitch, yaw = cam.yaw;
@@ -1275,13 +1261,6 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const sh = shake3 * 0.012;
 		rig.rotation.set(pitch + (sh ? rand(-sh, sh) : 0), yaw + (sh ? rand(-sh, sh) : 0), sh ? rand(-sh, sh) * 0.5 : 0, 'YXZ');
 		roomG.visible = cam.room;
-		// in the black cube's lair, every wall's view tips down (and the eye rises) so the floor shows,
-		// where its knocked-off pieces land
-		const tiltOn = here && here.core && cam.room && phase === 'play' && zoomK < 0.01 ? 1 : 0;
-		bossTilt += (tiltOn - bossTilt) * 0.06;
-		if (Math.abs(tiltOn - bossTilt) < 0.001) bossTilt = tiltOn;
-		rig.position.y += 0.18 * bossTilt;
-		for (const c of wallRig.cameras) { c.rotation.order = 'YXZ'; c.rotation.x = -0.36 * bossTilt; }
 		bossSync();
 	}
 
@@ -2202,71 +2181,58 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			},
 		},
 		// the core's battle: a malevolent black cube, hypercolour light bleeding from its edges, with
-		// eyes. Tap its eyes while they're open to hurt it; it shuts them, spits glitches onto the
-		// walls (pop them before they grow: a glitch that bursts heals it) and warps to another wall
+		// glowing eyes and blocky fists. Hit it anywhere: each hit knocks off one of its pieces. Three
+		// hits and it reels away to another wall; too slow, and it winds up and punches the wall it's
+		// on, stunning everyone for a few seconds (no taps), then warps away
 		boss: {
-			name: 'THE BLACK CUBE', boss: true, caption: 'HIT THE BLACK CUBE TO KNOCK ITS PIECES OFF. POP THE GLITCHES BEFORE THEY BURST, OR IT HEALS',
-			make: () => ({ hp: 14, max: 14, wall: 1, ox: 0, mode: 'open', t: 0, hits: 0, hurt: 0, glitches: [], warp: 0, from: 1, look: [0, 0], dead: 0, heal: 0 }),
+			name: 'THE BLACK CUBE', boss: true, caption: 'HIT THE BLACK CUBE TO KNOCK ITS PIECES OFF. TOO SLOW, AND IT PUNCHES THE WALL AND STUNS YOU',
+			make: () => ({ hp: 14, max: 14, wall: 1, ox: 0, mode: 'open', t: 0, hits: 0, hurt: 0, warp: 0, from: 1, look: [0, 0], dead: 0, stun: 0, fist: 1, crack: null }),
 			S: 270,
+			WIND: 0.75, PUNCH: 0.16, STUN: 3,
 			// where it is now (its middle), and how big (0..1, for the warp)
 			pos(st) {
 				const w = st.mode === 'warp' && st.warp < 0.5 ? st.from : st.wall;
 				const k = st.mode === 'warp' ? Math.abs(st.warp - 0.5) * 2 : 1;
-				return { x: wallX(w) + st.ox + Math.sin(rt * 0.9) * 40, y: 525 + Math.sin(rt * 1.7) * 18, k };
+				const calm = st.mode === 'wind' || st.mode === 'punch' ? 0.2 : 1;   // (it plants itself to punch)
+				return { x: wallX(w) + st.ox + Math.sin(rt * 0.9) * 40 * calm, y: 525 + Math.sin(rt * 1.7) * 18 * calm, k };
 			},
-			openFor: (st) => 2.4 - 1.0 * (1 - st.hp / st.max),
+			openFor: (st) => 2.6 - 1.0 * (1 - st.hp / st.max),
 			tap(st, x, y, who) {
 				if (st.hp <= 0) return;
-				for (let i = 0; i < st.glitches.length; i++) {
-					const g = st.glitches[i], r = 40 + 50 * Math.min(1, g.age / g.life);
-					if (Math.hypot(x - g.x, y - g.y) < r + 30) {
-						st.glitches.splice(i, 1);
-						award(who, 3);
-						show.fx('pop', 0.6, 1 + Math.random() * 0.3);
-						return;
-					}
-				}
+				if (st.stun > 0) return;   // (stunned: nobody can do a thing)
 				const p = this.pos(st);
 				st.look = [clamp((x - p.x) / 400, -1, 1), clamp((y - p.y) / 300, -1, 1)];
 				if (Math.abs(x - p.x) < this.S * 0.65 && Math.abs(y - p.y) < this.S * 0.65) {
-					if (st.mode !== 'warp') {
+					if (st.mode === 'open' || st.mode === 'wind') {
 						st.hp--; st.hits++; st.hurt = 1;
 						award(who, 6);
 						shake3 = Math.max(shake3, 0.35);
 						show.fx('bossHit', 0.55, 0.9 + Math.random() * 0.25);
-						if (st.hp <= 0) { st.glitches.length = 0; flash = 0.6; shake3 = 1; show.fx('boom', 0.7); show.fx('villainReveal', 0.6, 0.7); }
-						else if (st.hits >= 3) { st.mode = 'shut'; st.t = 0; }
+						if (st.hp <= 0) { flash = 0.6; shake3 = 1; show.fx('boom', 0.7); show.fx('villainReveal', 0.6, 0.7); }
+						else if (st.hits >= 3) { st.mode = 'shut'; st.t = 0; }   // (three hits, even mid wind-up: it reels away)
 					} else show.fx('wrong', 0.25, 1.3);
 				}
 			},
 			update(st, dt) {
 				st.t += dt;
 				st.hurt = Math.max(0, st.hurt - dt * 4);
-				st.heal = Math.max(0, st.heal - dt * 2);
+				st.stun = Math.max(0, st.stun - dt);
 				if (st.hp <= 0) { st.dead += dt; return; }
-				// glitches grow; one that bursts heals the cube
-				for (let i = st.glitches.length - 1; i >= 0; i--) {
-					const g = st.glitches[i];
-					g.age += dt;
-					if (g.age >= g.life) {
-						st.glitches.splice(i, 1);
-						st.hp = Math.min(st.max, st.hp + 1); st.heal = 1;
-						shake3 = Math.max(shake3, 0.4);
-						show.fx('wrong', 0.4, 0.7);
-					}
-				}
-				if (st.mode === 'open' && st.t > this.openFor(st)) { st.mode = 'shut'; st.t = 0; }
-				else if (st.mode === 'shut' && st.t > 0.7) {
-					// it spits glitches round the room (more as it weakens), then warps away
-					const n = 2 + Math.round(3 * (1 - st.hp / st.max));
-					for (let k = 0; k < n; k++) {
-						const w = Math.floor(Math.random() * 3);
-						st.glitches.push({ x: wallX(w) + (Math.random() * 2 - 1) * 420, y: 360 + Math.random() * 330, age: 0, life: 3.6 - 0.8 * (1 - st.hp / st.max), seed: Math.random() * 100 });
-					}
-					st.mode = 'warp'; st.t = 0; st.warp = 0; st.from = st.wall;
-					st.wall = (st.wall + 1 + Math.floor(Math.random() * 2)) % 3;
-					show.fx('villainReveal', 0.45, 1.3);
-				} else if (st.mode === 'warp') {
+				if (st.mode === 'open' && st.t > this.openFor(st)) {
+					// too slow: it winds up a punch
+					st.mode = 'wind'; st.t = 0; st.fist = Math.random() < 0.5 ? -1 : 1;
+					show.fx('charge', 0.5, 0.8); show.fx('villainReveal', 0.4, 1.2);
+				} else if (st.mode === 'wind' && st.t > this.WIND) { st.mode = 'punch'; st.t = 0; show.fx('whoosh', 0.7, 1.3); }
+				else if (st.mode === 'punch' && st.t > this.PUNCH) {
+					// it hits the wall: everyone's stunned
+					st.mode = 'gloat'; st.t = 0; st.stun = this.STUN;
+					const p = this.pos(st);
+					st.crack = { x: p.x + st.fist * 70, y: p.y, wall: st.wall, seed: Math.random() * 1000 };
+					flash = 0.7; shake3 = 1.4; glitchFx = Math.max(glitchFx, 0.6);
+					show.fx('boom', 0.8); show.fx('bossHit', 0.7, 0.6); show.fx('alarm', 0.3);
+				} else if (st.mode === 'gloat' && st.t > this.STUN - 0.3) { this.leave(st); }
+				else if (st.mode === 'shut' && st.t > 0.5) { this.leave(st); }
+				else if (st.mode === 'warp') {
 					const was = st.warp;
 					st.warp = Math.min(1, st.warp + dt / 0.7);
 					if (was < 0.5 && st.warp >= 0.5) st.ox = (Math.random() * 2 - 1) * 260;
@@ -2275,10 +2241,47 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				// its eyes drift back to the room
 				st.look = st.look.map((v) => v * Math.max(0, 1 - dt * 1.5));
 			},
+			leave(st) {
+				st.mode = 'warp'; st.t = 0; st.warp = 0; st.from = st.wall;
+				st.wall = (st.wall + 1 + Math.floor(Math.random() * 2)) % 3;
+				show.fx('villainReveal', 0.45, 1.3);
+			},
 			done: (st) => st.hp <= 0 && st.dead > 1.2,
-			// (no health bar: each hit knocks one of its pieces off, so the cube itself shows how hurt it is;
-			// the cube, its hands and the glitches are all 3D: bossSync)
-			draw() {},
+			// (no health bar: each hit knocks one of its pieces off; the cube and its fists are 3D, bossSync.
+			// Here only the punch: the wall it hit, cracked, and everyone STUNNED for a moment)
+			draw(ctx, st) {
+				const c = st.crack, k = st.stun / this.STUN;
+				if (!c || k <= 0) return;
+				// the crack: jagged lines out from where the fist hit, fading as the stun wears off
+				ctx.save();
+				ctx.globalAlpha *= Math.min(1, k * 2);
+				ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.lineJoin = 'miter';
+				ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 18;
+				let sd = c.seed;
+				const rnd = () => ((sd = (sd * 9301 + 49297) % 233280) / 233280);
+				for (let a = 0; a < 9; a++) {
+					let ang = (a / 9) * Math.PI * 2 + rnd() * 0.5, x = c.x, y = c.y;
+					ctx.beginPath(); ctx.moveTo(x, y);
+					for (let s2 = 0; s2 < 5; s2++) {
+						const len = 40 + rnd() * 70;
+						ang += (rnd() - 0.5) * 0.9;
+						x += Math.cos(ang) * len; y += Math.sin(ang) * len;
+						ctx.lineTo(x, y);
+					}
+					ctx.stroke();
+				}
+				ctx.restore();
+				// everyone stunned: the walls dim, and the word, with its count
+				ctx.save();
+				ctx.fillStyle = 'rgba(0,0,0,' + (0.35 * Math.min(1, k * 3)) + ')';
+				ctx.fillRect(-W, -H, W * 5, H * 3);   // (well past every wall's edges: the layer is drawn scaled)
+				ctx.restore();
+				for (let w = 0; w < 3; w++) {
+					const wob = Math.sin(rt * 14) * 6 * k;
+					show.slam(ctx, 'STUNNED!', wallX(w) + wob, 380, 110, this.STUN - st.stun, { font: TITLE_FONT, exact: true, plain: true, fill: '#ffffff' });
+					label(ctx, String(Math.ceil(st.stun)), wallX(w), 470, 64, '#ffffff', { keepFill: true });
+				}
+			},
 		},
 		tubes: {
 			name: 'COLOUR SORT', caption: 'TAP A STACK TO LIFT ITS TOP STICKER, THEN ANOTHER TO DROP IT (ON ITS OWN COLOUR, OR AN EMPTY ONE). ONE COLOUR A STACK',
@@ -2347,7 +2350,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	// the one line each puzzle shows: only what you need to know
 	const HINTS = {
 		lights: 'TAP TO FLIP A + SHAPE. LIGHT THEM ALL', echo: 'WATCH, THEN TAP THEM IN THE SAME ORDER',
-		pipes: 'TURN THE PIPES TO JOIN THE SPARK TO THE CORE', boss: 'HIT THE CUBE TO KNOCK ITS PIECES OFF. POP THE GLITCHES IT SPITS OUT', shift: 'ONE COLOUR PER WALL',
+		pipes: 'TURN THE PIPES TO JOIN THE SPARK TO THE CORE', boss: 'HIT THE CUBE BEFORE IT PUNCHES! EACH HIT KNOCKS A PIECE OFF', shift: 'ONE COLOUR PER WALL',
 		pairs: 'FIND THE PAIRS', floorlights: 'STEP ON SQUARES TO FLIP THEM. LIGHT THEM ALL',
 		glass: 'WATCH THE PATH, THEN WALK IT FROM THE BACK', flow: 'TAP A DOT, THEN THE SQUARES TO JOIN ITS PAIR',
 		mirror: 'MIRROR THE PATTERN', odd: 'FIND THE ODD STICKER ON EACH WALL', path: 'ONE LINE THROUGH EVERY SQUARE',
@@ -3223,7 +3226,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	self.state = () => Object.assign(show.state(), {
 		scores: scores.slice(),
 		phase,
-		roomState,
+		roomState, bossMode: here && here.type === 'boss' && here.p ? here.p.mode + (here.p.stun > 0 ? ':stun' : '') : null,
 		room: here ? { slot: here.slot, type: here.type, solved: here.solved, left: here.left } : null,
 		fixed: solvedCount(),
 		escaped,
