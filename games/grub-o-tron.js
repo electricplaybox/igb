@@ -87,10 +87,10 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		try {
 			const q = new URLSearchParams(location.search).get('skin');
 			if (LOOKS.includes(q)) return q;
-			const kept = localStorage.getItem('fission-skin');
+			const kept = localStorage.getItem('fission-look');
 			if (LOOKS.includes(kept)) return kept;
 		} catch { /* (no storage) */ }
-		return 'painted';
+		return 'outlined';   // (the default skin: the user asked)
 	})();
 	const LOOK_OPTS = {
 		sprite: { soft: 2.6, softer: 4, t0: 0.1, t1: 0.17, cel: 0.7 },   // (cut-outs: people, robots, machines, food)
@@ -217,7 +217,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	function setSkin(skin) {
 		if (!LOOKS.includes(skin) || skin === LOOK) return;
 		LOOK = skin;
-		try { localStorage.setItem('fission-skin', skin); } catch { /* (not kept) */ }
+		try { localStorage.setItem('fission-look', skin); } catch { /* (not kept) */ }
 		skinUses.forEach(skinFill);
 		for (const f of facePanes) if (f.pane.parent) f.place(f.at(LOOK));
 	}
@@ -1456,6 +1456,21 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		}
 	});
 	TEX.swirl.center.set(0.5, 0.5);
+	// strong floor shadows (the user asked): a dark core that falls off only near the edge
+	TEX.blob = canvasTexture(64, 64, function (c) {
+		const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+		g.addColorStop(0, 'rgba(255,255,255,1)');
+		g.addColorStop(0.55, 'rgba(255,255,255,0.95)');
+		g.addColorStop(0.8, 'rgba(255,255,255,0.55)');
+		g.addColorStop(1, 'rgba(255,255,255,0)');
+		c.fillStyle = g;
+		c.fillRect(0, 0, 64, 64);
+	});
+	TEX.slab = canvasTexture(128, 128, function (c) {   // (a soft-edged rectangle, for under the counters)
+		c.filter = 'blur(10px)';
+		c.fillStyle = '#fff';
+		c.fillRect(20, 20, 88, 88);
+	});
 	TEX.soft = canvasTexture(64, 64, function (c) {
 		const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
 		g.addColorStop(0, 'rgba(255,255,255,1)');
@@ -1638,6 +1653,10 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		const doorsMat = std(0xffffff, 0.45, 0.35, { map: paintedTex('cabinet', Math.max(1, Math.round((len - 0.02) / 1.2)), 1) });
 		doorsMat.userData.keepMap = true;
 		mesh(new THREE.PlaneGeometry(len - 0.02, bodyH), doorsMat, cg, 0, LEGS + bodyH / 2, D / 2 - 0.02 + 0.003);
+		// a strong dark shadow on the floor under it (the user asked), spilling out past its foot
+		const under = mesh(new THREE.PlaneGeometry((len + 0.3) * 128 / 88, (D + 0.34) * 128 / 88), new THREE.MeshBasicMaterial({ map: TEX.slab, color: 0x000000, transparent: true, opacity: 0.9, depthWrite: false }), cg, 0, 0.008, 0.03);
+		under.rotation.x = -Math.PI / 2;
+		under.renderOrder = -1;
 	}
 
 	// the kitchen's height: tall enough that the tiles reach the top of the screen on every wall
@@ -3978,9 +3997,9 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		const screens = addScreens(fig.pivot, b, pxm / PX_M, robotScreens, w, fig.px, fig.hb, fig);
 		// a soft shadow on the floor under it (the user asked): on the group, so it stays flat
 		// on the floor while the card sways and waddles above it
-		const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: TEX.soft, color: 0x000000, transparent: true, opacity: 0.75, depthWrite: false }));
+		const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: TEX.blob, color: 0x000000, transparent: true, opacity: 0.95, depthWrite: false }));   // (stronger: the user asked)
 		shadow.rotation.x = -Math.PI / 2;
-		shadow.scale.set(w * 0.95, w * 0.55, 1);
+		shadow.scale.set(w * 1.05, w * 0.6, 1);
 		shadow.position.y = 0.012;
 		shadow.renderOrder = -1;
 		g.add(shadow);
