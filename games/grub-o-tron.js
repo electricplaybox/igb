@@ -1627,6 +1627,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		return brushedSteel;
 	}
 	// one counter, in its own group (its front +z), len long; seed: which run of modules
+	let INK_MAT = null;   // (flat black, for the worktops' outlines)
 	function buildCounter(cg, len, seed) {
 		const M = steelMats();
 		const D = CT.deep, Hh = CT.y, LEGS = 0.11, TOP = 0.045;
@@ -1638,6 +1639,22 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		const lip = mesh(CYL(0.022, 0.022, len + 0.03, 16), M.top, cg, 0, Hh - 0.02, D / 2 + 0.03);
 		lip.rotation.z = Math.PI / 2;
 		mesh(BOX(len + 0.03, 0.09, 0.025), M.top, cg, 0, Hh + 0.045, -D / 2 + 0.0125);
+		// bold black outlines round the worktop (the user asked, to match the outlined art): bars
+		// along its edges, the rolled front, the ends and the upstand
+		const ink = INK_MAT || (INK_MAT = new THREE.MeshBasicMaterial({ color: 0x000000 }));
+		const L = len + 0.03, T = 0.014, zF = D / 2 + 0.05, zB = -D / 2 + 0.025, zE = -D / 2 - 0.01;
+		const bar = (w, h, d, x, y, z) => mesh(BOX(w, h, d), ink, cg, x, y, z);
+		bar(L + T, T, T, 0, Hh + 0.002, zF);              // (the front's top edge)
+		bar(L + T, T, T, 0, Hh - 0.044, zF);              // (and its bottom edge)
+		bar(L + T, T, T, 0, Hh + 0.09, zB);               // (the upstand's top front edge)
+		bar(L + T, T, T, 0, Hh + 0.09, zE);               // (and its top back edge)
+		for (const sx of [-1, 1]) {
+			const x = sx * L / 2;
+			bar(T, 0.046 + T, T, x, Hh - 0.021, zF);              // (the front corners)
+			bar(T, T, zF - zE, x, Hh + 0.002, (zF + zE) / 2);     // (the ends' top edges)
+			bar(T, T, zF - zE, x, Hh - 0.044, (zF + zE) / 2);     // (and bottom edges)
+			bar(T, 0.09 + T, T, x, Hh + 0.045, zB);               // (the upstand's ends)
+		}
 		// the carcass, on legs with adjustable feet
 		const bodyH = Hh - TOP - LEGS;
 		mesh(BOX(len - 0.02, bodyH, 0.03), M.carcass, cg, 0, LEGS + bodyH / 2, -D / 2 + 0.05).castShadow = true;   // (its back; each module brings its own body: the nooks stay hollow)
