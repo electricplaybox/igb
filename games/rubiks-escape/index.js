@@ -1262,6 +1262,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	const ZOOM_POS = new THREE.Vector3(0, 2.3, 3.55), ZOOM_AIM = new THREE.Vector3(0, -0.2, 0);
 	const ZOOM_LOOK = look(ZOOM_POS, ZOOM_AIM);
 	const _zp = new THREE.Vector3();
+	let bossTilt = 0;
 	function applyCam() {
 		rig.position.copy(cam.pos);
 		let pitch = cam.pitch, yaw = cam.yaw;
@@ -1274,6 +1275,13 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const sh = shake3 * 0.012;
 		rig.rotation.set(pitch + (sh ? rand(-sh, sh) : 0), yaw + (sh ? rand(-sh, sh) : 0), sh ? rand(-sh, sh) * 0.5 : 0, 'YXZ');
 		roomG.visible = cam.room;
+		// in the black cube's lair, every wall's view tips down (and the eye rises) so the floor shows,
+		// where its knocked-off pieces land
+		const tiltOn = here && here.core && cam.room && phase === 'play' && zoomK < 0.01 ? 1 : 0;
+		bossTilt += (tiltOn - bossTilt) * 0.06;
+		if (Math.abs(tiltOn - bossTilt) < 0.001) bossTilt = tiltOn;
+		rig.position.y += 0.18 * bossTilt;
+		for (const c of wallRig.cameras) { c.rotation.order = 'YXZ'; c.rotation.x = -0.36 * bossTilt; }
 		bossSync();
 	}
 
