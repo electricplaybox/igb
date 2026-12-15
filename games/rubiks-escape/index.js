@@ -133,7 +133,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		theme: { accent: CYAN, accent2: MAGENTA, gold: GOLD, sky: ['#04021a', '#1b0d3a'], glow: 'rgba(95,244,255,0.3)' },
 		rivals: ['THE SPEEDCUBERS', 'CORNER CUTTERS', 'MIDDLE LAYER', 'THE TWISTERS', 'SIX SIDES', 'SCRAMBLED EGGS', 'GOD\'S NUMBER', 'THE ALGORITHMS'],
 		menu: { restart: () => restartRun(), canRestart: () => show.beat === 'play' },
-		hideHud: () => true,   // (no player score capsules, ever: the game clock stays at the top)
+		hideHud: () => show.beat !== 'visors',   // (no player score capsules, except at the visor check, where they show each player's visor: the game clock stays at the top)
 	});
 
 	show.sequence([
