@@ -3048,26 +3048,31 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const w = s * 0.9;
 		ctx.save();
 		tileRect(ctx, -w / 2, -w / 2, w, w); ctx.clip();
+		// (edge to edge: no black between them; each a hair wider, so no seam shows)
 		const band = w / 7, cols = ['#e8283a', '#ff7a1a', '#ffd21a', '#16c060', '#1f6bff', '#f4f4f0'];
-		for (let k = -8; k < 8; k++) {
+		for (let k = -16; k < 16; k++) {
 			ctx.fillStyle = cols[((k % 6) + 6) % 6];
-			ctx.globalAlpha = 0.85;
-			ctx.beginPath(); ctx.moveTo(k * band * 2 - w, -w); ctx.lineTo(k * band * 2 - w + band, -w); ctx.lineTo(k * band * 2 + band, w); ctx.lineTo(k * band * 2, w); ctx.closePath(); ctx.fill();
+			ctx.beginPath(); ctx.moveTo(k * band - w, -w); ctx.lineTo(k * band - w + band + 0.6, -w); ctx.lineTo(k * band + band + 0.6, w); ctx.lineTo(k * band, w); ctx.closePath(); ctx.fill();
 		}
 		ctx.restore();
-		// the logo, small, on a black badge in the middle
-		ctx.fillStyle = '#0b0b12'; ctx.fillRect(-w * 0.36, -w * 0.17, w * 0.72, w * 0.34);
+		// the logo, small, in the middle, straight on the stripes (no badge): each letter outlined
+		// dark so it reads against stripes of its own colour
 		ctx.save();
 		ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+		ctx.lineJoin = 'round'; ctx.strokeStyle = '#0b0b12';
 		let size = s * 0.09;
 		ctx.font = size + 'px Bungee, Impact, sans-serif';
 		const parts = [['R', '#e8283a'], ['U', '#ff7a1a'], ['B', '#ffd21a'], ['I', '#16c060'], ['K', '#1f6bff'], ["'S", '#f4f4f0']];
 		const full = parts.map((q) => q[0]).join(''), wide = ctx.measureText(full).width;
 		if (wide > s * 0.58) { size *= s * 0.58 / wide; ctx.font = size + 'px Bungee, Impact, sans-serif'; }
 		let x = -ctx.measureText(full).width / 2;
+		ctx.lineWidth = size * 0.22;
+		{ let x2 = x; for (const [ch] of parts) { ctx.strokeText(ch, x2, -s * 0.05); x2 += ctx.measureText(ch).width; } }
 		for (const [ch, col] of parts) { ctx.fillStyle = col; ctx.fillText(ch, x, -s * 0.05); x += ctx.measureText(ch).width; }
 		ctx.textAlign = 'center';
 		ctx.font = (size * 0.95) + 'px Bungee, Impact, sans-serif';
+		ctx.lineWidth = size * 0.22;
+		ctx.strokeText('ESCAPE', 0, s * 0.06);
 		ctx.fillStyle = '#5ff4ff';
 		ctx.fillText('ESCAPE', 0, s * 0.06);
 		ctx.restore();
