@@ -743,7 +743,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		bossG.userData.hands = hands;
 		bossG.userData.handMat = handMat;
 	}
-	const _bv = new THREE.Vector3(), _bc = new THREE.Vector3();
+	const _bv = new THREE.Vector3(), _bc = new THREE.Vector3(), _bA = new THREE.Vector3(), _bB = new THREE.Vector3();
 	// a point in the room, d in front of the eye, that shows at (x, y) on the puzzle layer; and the
 	// world size there of px pixels
 	function onWall(x, y, d, out) {
@@ -823,15 +823,23 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		if (!bossG.visible) return;
 		const P = PUZ.boss, p = P.pos(st);
 		const d = 0.9;
-		const per = onWall(p.x, p.y, d, _bv);
+		let per = onWall(p.x, p.y, d, _bv);
+		if (p.dash) {
+			// (round the corner: along the arc between the two walls' spots, at the same distance)
+			const pa = onWall(p.dash.a.x, p.dash.a.y, d, _bA), pb = onWall(p.dash.b.x, p.dash.b.y, d, _bB);
+			_bA.sub(_bc); _bB.sub(_bc);
+			_bv.lerpVectors(_bA, _bB, p.dash.f).normalize().multiplyScalar(d).add(_bc);
+			_bv.y += Math.sin(p.dash.f * Math.PI) * 0.06;
+			per = lerp(pa, pb, p.dash.f);
+		}
 		bossG.position.copy(_bv);
 		bossG.lookAt(_bc);
 		// (its size: S pixels tall on the wall)
 		const size = per * P.S * 0.82;
 		const appear = roomState === 'arrive' ? between(rs, arriveLen * 0.4, arriveLen) : 1;
 		bossG.scale.setScalar(Math.max(0.001, size * p.k * appear * (1 + 0.08 * st.hurt)));
-		// alive: it sways, and a hit jolts it; shaken while it warps
-		const jolt = st.hurt * 0.25 + (st.mode === 'warp' ? 0.12 : 0);
+		// alive: it sways, and a hit jolts it; a little shaken as it darts about
+		const jolt = st.hurt * 0.25 + (st.mode === 'warp' ? 0.05 : 0);
 		bossBody.rotation.set(0.32 + Math.sin(rt * 1.1) * 0.12 + rand(-jolt, jolt), -0.45 + Math.sin(rt * 0.8) * 0.18 + rand(-jolt, jolt), Math.sin(rt * 1.3) * 0.05);
 		const dead = st.hp <= 0 ? st.dead : 0;
 		// (a new fight: every piece back, and a fresh order to knock them off in: the pieces you can
@@ -2200,18 +2208,27 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		// the core's battle: a malevolent black cube, hypercolour light bleeding from its edges, with
 		// glowing eyes and blocky fists. Hit it anywhere: each hit knocks off one of its pieces. Three
 		// hits and it reels away to another wall; too slow, and it winds up and punches the wall it's
-		// on, stunning everyone for a few seconds (no taps), then warps away
+		// on, stunning everyone for a few seconds (no taps), then darts away
 		boss: {
 			name: 'THE BLACK CUBE', boss: true, caption: 'HIT THE BLACK CUBE TO KNOCK ITS PIECES OFF. TOO SLOW, AND IT PUNCHES THE WALL AND STUNS YOU',
-			make: () => ({ hp: 14, max: 14, wall: 1, ox: 0, mode: 'open', t: 0, hits: 0, hurt: 0, warp: 0, from: 1, look: [0, 0], dead: 0, stun: 0, fist: 1, crack: null }),
+			make: () => ({ hp: 14, max: 14, wall: 1, ox: 0, oy: 0, mode: 'open', t: 0, hits: 0, hurt: 0, hops: [], hop: 0, ht: 0, look: [0, 0], dead: 0, stun: 0, fist: 1, crack: null }),
 			S: 270,
 			WIND: 0.75, PUNCH: 0.16, STUN: 3,
-			// where it is now (its middle), and how big (0..1, for the warp)
+			// where it is now (its middle); k, its size (always whole now). Darting from one spot to
+			// the next ('warp'), a dash round a corner to the next wall gives dash: the two ends and how
+			// far along, for bossSync to swing it round the room between them
+			HOP: 0.2, PAUSE: 0.14,
+			spot: (s) => ({ x: wallX(s.wall) + s.ox, y: 525 + s.oy }),
 			pos(st) {
-				const w = st.mode === 'warp' && st.warp < 0.5 ? st.from : st.wall;
-				const k = st.mode === 'warp' ? Math.abs(st.warp - 0.5) * 2 : 1;
+				if (st.mode === 'warp' && st.hops[st.hop]) {
+					const h = st.hops[st.hop], a = this.spot(h.from), b = this.spot(h.to), f = easeInOut(between(st.ht, 0, this.HOP));
+					const at = { x: lerp(a.x, b.x, f), y: lerp(a.y, b.y, f) - Math.sin(f * Math.PI) * 40, k: 1 };
+					if (h.from.wall !== h.to.wall) at.dash = { a, b, f };
+					return at;
+				}
 				const calm = st.mode === 'wind' || st.mode === 'punch' ? 0.2 : 1;   // (it plants itself to punch)
-				return { x: wallX(w) + st.ox + Math.sin(rt * 0.9) * 40 * calm, y: 525 + Math.sin(rt * 1.7) * 18 * calm, k };
+				const o = this.spot(st);
+				return { x: o.x + Math.sin(rt * 0.9) * 40 * calm, y: o.y + Math.sin(rt * 1.7) * 18 * calm, k: 1 };
 			},
 			openFor: (st) => 2.6 - 1.0 * (1 - st.hp / st.max),
 			tap(st, x, y, who) {
@@ -2250,10 +2267,14 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				} else if (st.mode === 'gloat' && st.t > this.STUN - 0.3) { this.leave(st); }
 				else if (st.mode === 'shut' && st.t > 0.5) { this.leave(st); }
 				else if (st.mode === 'warp') {
-					const was = st.warp;
-					st.warp = Math.min(1, st.warp + dt / 0.7);
-					if (was < 0.5 && st.warp >= 0.5) st.ox = (Math.random() * 2 - 1) * 260;
-					if (st.warp >= 1) { st.mode = 'open'; st.t = 0; st.hits = 0; show.fx('charge', 0.35, 1.4); }
+					// darting: each hop a quick dash, then a beat's pause, then the next
+					st.ht += dt;
+					if (st.ht >= this.HOP + this.PAUSE) {
+						Object.assign(st, { wall: st.hops[st.hop].to.wall, ox: st.hops[st.hop].to.ox, oy: st.hops[st.hop].to.oy });
+						st.hop++; st.ht = 0;
+						if (st.hop >= st.hops.length) { st.mode = 'open'; st.t = 0; st.hits = 0; show.fx('charge', 0.35, 1.4); }
+						else show.fx('whoosh', 0.4, 1.5 + Math.random() * 0.3);
+					}
 				}
 				// its eyes drift back to the room
 				st.look = st.look.map((v) => v * Math.max(0, 1 - dt * 1.5));
@@ -2270,14 +2291,30 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					const j = (i + 1) % NR;
 					const pts = k === 0 ? [[c.x, c.y], grid[1][i], grid[1][j]] : [grid[k][i], grid[k + 1][i], grid[k + 1][j], grid[k][j]];
 					const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
-					out.push({ pts, cx, cy, r: Math.hypot(cx - c.x, cy - c.y), tint: (0.02 + rnd() * 0.1).toFixed(3) });
+					// (when it drops out: the ones at the fist first, then outwards, ring by ring, over the stun)
+					const r = Math.hypot(cx - c.x, cy - c.y);
+					const fall = 0.35 + (this.STUN - 1.3) * Math.min(1, Math.max(0, r / 950 + (rnd() - 0.5) * 0.08));
+					out.push({ pts, cx, cy, r, tint: (0.02 + rnd() * 0.1).toFixed(3), fall, spin: (rnd() - 0.5) * 2.4, drift: (rnd() - 0.5) * 120 });
 				}
 				return out;
 			},
 			leave(st) {
-				st.mode = 'warp'; st.t = 0; st.warp = 0; st.from = st.wall;
-				st.wall = (st.wall + 1 + Math.floor(Math.random() * 2)) % 3;
-				show.fx('villainReveal', 0.45, 1.3);
+				// two or three quick dashes, each to a new spot on its wall or round the corner to the
+				// next (left and right are both next to the front, not to each other), ending up on
+				// another wall than it started on
+				const start = st.wall, n = 2 + Math.floor(Math.random() * 2);
+				let cur = { wall: st.wall, ox: st.ox, oy: st.oy };
+				const next = (w) => (w === 1 ? (Math.random() < 0.5 ? 0 : 2) : 1);
+				st.hops = [];
+				for (let i = 0; i < n; i++) {
+					const last = i === n - 1;
+					const wall = last && cur.wall === start ? next(cur.wall) : !last && Math.random() < 0.5 ? cur.wall : next(cur.wall);
+					const to = { wall, ox: (Math.random() * 2 - 1) * 300, oy: (Math.random() * 2 - 1) * 110 };
+					st.hops.push({ from: cur, to });
+					cur = to;
+				}
+				st.mode = 'warp'; st.t = 0; st.hop = 0; st.ht = 0;
+				show.fx('whoosh', 0.45, 1.5); show.fx('villainReveal', 0.3, 1.4);
 			},
 			done: (st) => st.hp <= 0 && st.dead > 1.2,
 			// (no health bar: each hit knocks one of its pieces off; the cube and its fists are 3D, bossSync.
@@ -2294,10 +2331,19 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				const age = this.STUN - st.stun;
 				ctx.save();
 				ctx.beginPath(); ctx.rect(c.wall * W, 0, W, H); ctx.clip();
-				ctx.globalAlpha *= Math.min(1, k * 2.5);
 				ctx.lineJoin = 'round';
 				for (const f of c.facets) {
 					if (age * 4200 < f.r) continue;   // (the break races out from the fist)
+					// one by one, as the stun runs down, each facet drops away: falling, turning, fading
+					const ft = age - f.fall;
+					if (ft > 0.9) continue;
+					ctx.save();
+					if (ft > 0) {
+						ctx.globalAlpha *= 1 - ft / 0.9;
+						ctx.translate(f.cx + f.drift * ft, f.cy + 60 * ft + 900 * ft * ft);
+						ctx.rotate(f.spin * ft);
+						ctx.translate(-f.cx, -f.cy);
+					}
 					const P = f.pts, n = P.length, cx = f.cx, cy = f.cy;
 					ctx.beginPath(); P.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
 					ctx.fillStyle = 'rgba(255,255,255,' + f.tint + ')'; ctx.fill();
@@ -2316,6 +2362,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					// and the crack itself, dark, round it
 					ctx.beginPath(); P.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
 					ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 3; ctx.stroke();
+					ctx.restore();
 				}
 				ctx.restore();
 				// everyone stunned: the walls dim, and the word, with its count
