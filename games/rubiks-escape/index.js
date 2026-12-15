@@ -1315,6 +1315,13 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const g = mgeom(C, R, size), r = Math.floor(i / C), gc = i % C, w = Math.floor(gc / g.c), col = gc % g.c;
 		return { x: g.x0(w) + (col + 0.5) * g.cell, y: g.y0 + (r + 0.5) * g.cell, cell: g.cell, w };
 	}
+	// a step of a path from square a to b, if it crosses from one wall to the next: a bridge, a
+	// straight band at its row's height, over the gap between the two walls' panels
+	function crossing(a, b, C, R, style, out) {
+		const pa = mPos(a, C, R), pb = mPos(b, C, R);
+		if (pa.w === pb.w) return;
+		out.push(Object.assign({ y: pa.y, wa: Math.min(pa.w, pb.w) }, style));
+	}
 	function mEach(C, R, fn, size) { for (let i = 0; i < C * R; i++) { const q = mPos(i, C, R, size); fn(i, q.x, q.y, q.cell, q.w); } }
 
 	// One Line's boards: built from a 3 x 4 block on each wall, each picked from every way through
@@ -1574,11 +1581,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				for (let w = 0; w < 3; w++) {
 					label(ctx, msg, wallX(w), PB.y + 272, 36, st.mode === 'input' ? GOLD : 'white');
 				}
-				mEach(3, 2, (i, x, y, s) => {
-					ctx.save(); ctx.globalAlpha *= 0.42 + 0.58 * st.lit[i];
-					sticker2D(ctx, x, y, s * 0.92, ECHO_COLS[i], { lit: st.lit[i] });
-					ctx.restore();
-				});
+				// (solid black squares; each one's colour shows only as it flashes, from nothing to full)
+				mEach(3, 2, (i, x, y, s) => sticker2D(ctx, x, y, s * 0.92, ECHO_COLS[i], { lit: st.lit[i], face: st.lit[i] }));
 			},
 		},
 		pipes: {
@@ -1613,6 +1617,16 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				show.fx('tap', 0.6, 1.2);
 			},
 			update(st, dt) { for (let i = 0; i < st.lag.length; i++) st.lag[i] *= Math.max(0, 1 - dt * 14); },
+			bridges(st, col) {
+				const lit = pipeFlow(st), out = [], cell = mgeom(PC, PR).cell;
+				for (let w = 0; w < 2; w++) for (let r = 0; r < PR; r++) {
+					const a = r * PC + w * 3 + 2, b = a + 1;
+					if (!((st.m[a] & BIT.E) && (st.m[b] & BIT.W))) continue;
+					const on = lit.has(a) && lit.has(b);
+					crossing(a, b, PC, PR, { color: on ? col : '#0b0b12', width: cell * 0.2, glow: on }, out);
+				}
+				return out;
+			},
 			done(st) { const lit = pipeFlow(st), end = st.r1 * PC + PC - 1; return lit.has(end) && !!(st.m[end] & BIT.E); },
 			draw(ctx, st, col) {
 				const lit = pipeFlow(st), g = mgeom(PC, PR);
@@ -1636,10 +1650,20 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					ctx.fill();
 					ctx.restore();
 				});
-				// where a row runs on round the corner to the next wall
+				// where a row runs on round the corner to the next wall: joined (both ends turned to meet),
+				// its pipe runs on out of the panel (and bridges over to the next: see bridges); else arrows
 				for (let w = 0; w < 2; w++) for (let r = 0; r < PR; r++) {
 					const a = r * PC + w * 3 + 2, b = a + 1, on = lit.has(a) && lit.has(b) && (st.m[a] & BIT.E) && (st.m[b] & BIT.W);
 					const y = g.y0 + (r + 0.5) * g.cell;
+					if ((st.m[a] & BIT.E) && (st.m[b] & BIT.W)) {
+						const lw = g.cell * 0.2, xa = g.x0(w) + 3 * g.cell, xb = g.x0(w + 1);
+						ctx.save();
+						ctx.fillStyle = on ? col : '#0b0b12';
+						if (on) { ctx.shadowColor = col; ctx.shadowBlur = 18; }
+						ctx.fillRect(xa, y - lw / 2, xb - xa, lw);
+						ctx.restore();
+						continue;
+					}
 					for (const [x, dir] of [[g.x0(w) + 3 * g.cell + 36, 1], [g.x0(w + 1) - 36, 1]]) {
 						ctx.fillStyle = on ? col : 'rgba(255,255,255,0.3)';
 						ctx.beginPath(); ctx.moveTo(x - 22 * dir, y - 30); ctx.lineTo(x + 22 * dir, y); ctx.lineTo(x - 22 * dir, y + 30); ctx.fill();
@@ -1920,11 +1944,16 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					ctx.strokeStyle = st.cols[k]; ctx.lineWidth = pos[0][2] * 0.32; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
 					if (this.complete(st, k)) { ctx.shadowColor = st.cols[k]; ctx.shadowBlur = 24; }
 					ctx.beginPath();
-					L.forEach((i, j) => { const [x, y] = pos[i]; const w0 = Math.floor((L[j - 1] % 12) / 4), w1 = Math.floor((i % 12) / 4); if (!j || w0 !== w1) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+					L.forEach((i, j) => { const [x, y] = pos[i]; if (!j) ctx.moveTo(x, y); else ctx.lineTo(x, y); });   // (on round the corner too: see bridges)
 					ctx.stroke();
 					ctx.restore();
 				});
-				st.ends.forEach((e, k) => e.forEach((i) => { const [x, y, s] = pos[i]; art.circle(ctx, x, y, s * 0.3, { fill: st.cols[k] }); }));
+				st.ends.forEach((e, k) => e.forEach((i) => { const [x, y, s] = pos[i], q = s * 0.56; ctx.fillStyle = st.cols[k]; ctx.fillRect(x - q / 2, y - q / 2, q, q); }));   // (the dots: squares)
+			},
+			bridges(st) {
+				const out = [], cell = mgeom(12, 4).cell;
+				st.lines.forEach((L, k) => { for (let j = 1; j < L.length; j++) crossing(L[j - 1], L[j], 12, 4, { color: st.cols[k], width: cell * 0.32, glow: this.complete(st, k) }, out); });
+				return out;
 			},
 		},
 		mirror: {
@@ -2040,7 +2069,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				// the line: in the room's colour and glowing (like the lit pipes), square at its ends and corners
 				ctx.strokeStyle = col; ctx.lineWidth = pos[0][2] * 0.22; ctx.lineCap = 'square'; ctx.lineJoin = 'miter'; ctx.shadowColor = col; ctx.shadowBlur = 18;
 				ctx.beginPath();
-				st.line.forEach((i, j) => { const [x, y] = pos[i]; const w0 = j ? Math.floor((st.line[j - 1] % st.C) / 4) : -1, w1 = Math.floor((i % st.C) / 4); if (!j || w0 !== w1) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+				st.line.forEach((i, j) => { const [x, y] = pos[i]; if (!j) ctx.moveTo(x, y); else ctx.lineTo(x, y); });   // (on round the corner too: see bridges)
 				ctx.stroke();
 				ctx.restore();
 				const [sx, sy, ss] = pos[st.line[0]];
@@ -2049,6 +2078,11 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				const q0 = ss * 0.42; ctx.fillRect(sx - q0 / 2, sy - q0 / 2, q0, q0);
 				const [ex, ey, es] = pos[st.line[st.line.length - 1]];
 				const q1 = es * (0.4 + 0.06 * Math.sin(rt * 8)); ctx.fillRect(ex - q1 / 2, ey - q1 / 2, q1, q1);
+			},
+			bridges(st, col) {
+				const out = [], cell = mgeom(st.C, st.R).cell;
+				for (let j = 1; j < st.line.length; j++) crossing(st.line[j - 1], st.line[j], st.C, st.R, { color: col, width: cell * 0.22, glow: true }, out);
+				return out;
 			},
 		},
 		picross: {
@@ -2191,15 +2225,15 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			},
 			done: (st) => st.round >= 1,
 			draw(ctx, st, col) {
+				// solid black squares; the pattern flashes up on them, from nothing to bright and glowing, and
+				// back to nothing; the ones you've found stay, in the room's colour
+				const flashK = st.mode === 'show' ? clamp(st.t / 0.3, 0, 1) * clamp((3 - st.t) / 0.3, 0, 1) : 0;
 				mEach(12, 4, (i, x, y, s) => {
-					const lit = st.mode === 'show' ? st.pat.has(i) : st.found.has(i);
+					const flash = st.pat.has(i) ? flashK : 0, found = st.mode !== 'show' && st.found.has(i);
 					ctx.save();
-					if (!lit) ctx.globalAlpha *= 0.35;
-					// the pattern to remember: bright and glowing
-					const show = lit && st.mode === 'show';
-					if (show) { ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 50; }
-					sticker2D(ctx, x, y, s, show ? '#ffffff' : col, { glitch: !lit, seed: i * 1.7 });
-					if (show) { ctx.shadowBlur = 0; ctx.globalAlpha *= 0.35 + 0.15 * Math.sin(rt * 10); ctx.fillStyle = col; tileRect(ctx, x - s * 0.45, y - s * 0.45, s * 0.9, s * 0.9); ctx.fill(); }
+					if (flash > 0) { ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 50 * flash; }
+					sticker2D(ctx, x, y, s, flash > 0 ? '#ffffff' : col, { face: found ? 1 : flash });
+					if (flash > 0) { ctx.shadowBlur = 0; ctx.globalAlpha *= flash * (0.35 + 0.15 * Math.sin(rt * 10)); ctx.fillStyle = col; tileRect(ctx, x - s * 0.45, y - s * 0.45, s * 0.9, s * 0.9); ctx.fill(); }
 					ctx.restore();
 					if (i === st.wrong && st.wrongT > 0) { ctx.save(); ctx.globalAlpha *= st.wrongT; ctx.fillStyle = 'rgba(255,64,96,0.7)'; tileRect(ctx, x - s * 0.45, y - s * 0.45, s * 0.9, s * 0.9); ctx.fill(); ctx.restore(); }
 				});
@@ -2993,14 +3027,19 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	function tileRect(ctx, x, y, w, h) { ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.min(w, h) * TILE_R); }
 	// a tile: a flat sticker on the cube's black plastic (neighbouring tiles' plastic meets, so a
 	// grid of them has the black seams of a cube's face); lit, it brightens
-	function sticker2D(ctx, x, y, s, fill, { glitch = false, seed = 0, lit = 0 } = {}) {
+	// (face: how much of its coloured face shows, 0 none (just its black back) to 1)
+	function sticker2D(ctx, x, y, s, fill, { glitch = false, seed = 0, lit = 0, face = 1 } = {}) {
 		ctx.fillStyle = '#08080c';
 		ctx.beginPath(); ctx.roundRect(x - s * 0.51, y - s * 0.51, s * 1.02, s * 1.02, s * 0.06); ctx.fill();
+		if (face <= 0) return;
 		const w = s * 0.84;
+		ctx.save();
+		ctx.globalAlpha *= Math.min(1, face);
 		// (an unlit or hidden tile is flat black: tiles never use the hypercolour)
 		ctx.fillStyle = glitch ? '#0b0b12' : fill;
 		tileRect(ctx, x - w / 2, y - w / 2, w, w); ctx.fill();
 		if (lit > 0) { ctx.save(); ctx.globalAlpha *= lit * 0.45; ctx.fillStyle = 'white'; ctx.fill(); ctx.restore(); }
+		ctx.restore();
 	}
 	// the back of a Pairs card: black, with the game's logo (RUBIK'S in the cube's colours, ESCAPE under it)
 	function cardBack(ctx, s) {
@@ -3152,6 +3191,24 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			ctx.translate(cx, PB.y); ctx.scale(FILL, FILL); ctx.translate(-cx, -PB.y);
 			P.draw(ctx, here.p, col);
 			ctx.restore();
+			ctx.restore();
+		}
+		// paths that cross to the next wall bridge the gap between the panels, round the corner
+		// (drawn everywhere but over the panels: the panels draw their own parts)
+		if (P.bridges && open < 1) {
+			ctx.save();
+			ctx.beginPath(); ctx.rect(0, 0, W * 3, H);
+			for (let w = 0; w < 3; w++) ctx.rect(w * W + (W - pw) / 2, py0, pw, ph);
+			ctx.clip('evenodd');
+			ctx.globalAlpha *= (1 - open) * (here.solved ? 1 - between(rs, 0.1, 0.5) * 0.5 : 1);
+			for (const b of P.bridges(here.p, col)) {
+				const y = PB.y + (b.y - PB.y) * FILL;
+				ctx.save();
+				if (b.glow) { ctx.shadowColor = b.color; ctx.shadowBlur = 18; }
+				ctx.fillStyle = b.color;
+				ctx.fillRect(wallX(b.wa), y - b.width * FILL / 2, W, b.width * FILL);
+				ctx.restore();
+			}
 			ctx.restore();
 		}
 		if (P.overlay && !here.solved) P.overlay(ctx, here.p);
