@@ -223,6 +223,7 @@ $(function () {
 		// (fades once the game has drawn its first frame; on timers, so it goes even where frames are held back)
 		loadingTimer = setTimeout(() => {
 			$loading.addClass('done');
+			announceReady();   // (the game's first screen is up)
 			loadingTimer = setTimeout(() => $loading.hide(), 300);
 		}, 80);
 	}
@@ -289,11 +290,24 @@ $(function () {
 
 	/* ---------- routing ---------- */
 
+	// Tell the host (window.vuplex: Vuplex, or the Electron host's stand-in) once something's
+	// on the walls (the menu, or a game's first screen) and taps will land on it: it hands
+	// the walls over then, not when the last icon has downloaded. (Once; a host that comes
+	// later gets it when it does.)
+	let readySent = false;
+	function announceReady() {
+		if (readySent) return;
+		if (!window.vuplex) { window.addEventListener('vuplexready', announceReady, { once: true }); return; }
+		readySent = true;
+		window.vuplex.postMessage({ type: 'ready', game: gameKey || null });
+	}
+
 	function route(key) {
 		const m = /^folder=(.*)$/.exec(key || '');
 		if (m) showMenu(findFolder(m[1]));
 		else if (key) launch(key);
 		else showMenu();
+		if (!key || m) requestAnimationFrame(() => requestAnimationFrame(announceReady));   // (the menu: drawn by the frame after next)
 	}
 
 	window.addEventListener('hashchange', function () {

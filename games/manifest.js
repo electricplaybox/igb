@@ -88,7 +88,7 @@ IGB.manifest = [
 		{ id: 'box-party', name: 'Box Party', icon: 'assets/icons/box-party.png', css: true },
 		{ id: 'name-entry', name: 'Name Entry', icon: 'assets/icons/name-entry.png', css: true },
 		{ id: 'minigame-score', name: 'Minigame Score', icon: 'assets/icons/minigame-score.png' },
-		{ id: 'final-frenzy', name: 'Final Frenzy', icon: 'assets/icons/final-frenzy.gif',
+		{ id: 'final-frenzy', name: 'Final Frenzy', icon: 'assets/icons/final-frenzy.png',
 			box: { name: '', color: 'white', bg: 'url(assets/shared/bg-cosmos.gif) center / cover' } },
 		{ id: 'finale-sequence', name: 'Finale Sequence', icon: 'assets/icons/finale-sequence.png',
 			box: { name: '', color: 'white', bg: 'url(assets/shared/bg-cosmos.gif) center / cover' } },
