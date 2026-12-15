@@ -185,10 +185,22 @@ IGB.players = (function () {
 		if (rec) { rec.lastX = cx; rec.lastY = cy; }
 	}
 
-	// A tracking message (see the top), or a wall touch.
+	// The session's squad, {"squad":N}, for a page the host started ahead of
+	// the session (so loaded already): it goes into the address as ?players=N,
+	// where the launcher looks each time a game starts, as if it had loaded so.
+	function setSquad(n) {
+		n = parseInt(n, 10);
+		if (!(n > 0)) return;
+		const url = new URL(window.location.href);
+		if (url.searchParams.get('players') === String(n)) return;
+		url.searchParams.set('players', n);
+		history.replaceState(history.state, '', url);
+	}
+
+	// A tracking message (see the top), a wall touch, or the session's squad.
 	function receive(str) {
 		if (typeof str === 'string' && str.charAt(0) === '{') {
-			try { const m = JSON.parse(str); if (m.touch) wallTouch(m.touch); } catch (e) { /* (not one of ours) */ }
+			try { const m = JSON.parse(str); if (m.touch) wallTouch(m.touch); else if (m.squad) setSquad(m.squad); } catch (e) { /* (not one of ours) */ }
 			return;
 		}
 		const parts = String(str).split('|');
