@@ -631,6 +631,17 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		for (const h of holes) { const p = squareHole(h.s); p.curves.forEach((c) => { for (const k of ['v0', 'v1', 'v2']) if (c[k]) { c[k].x += h.x; c[k].y += h.y; } }); shape.holes.push(p); }
 		return new THREE.ShapeGeometry(shape, 8);
 	}
+	// each panel stands a little proud of its seams: a raised slab, its edges (and its doors' edges)
+	// chamfered down to the wall. (ExtrudeGeometry's caps are the shape; its middle flares out by
+	// RAISE_B, so the shape is inset by that, and its holes opened out by it, so the base lands just
+	// inside the seams and just clear of each door.) Placed at the pane: its back half is behind it.
+	const RAISE_T = 0.028, RAISE_B = 0.04;
+	function raisedGeo(hw, hh, holes) {
+		const w = hw - SEAM - RAISE_B - 0.006, h = hh - SEAM - RAISE_B - 0.006;
+		const shape = roundRectPath(new THREE.Shape(), w, h, Math.max(0.01, PANEL_R - RAISE_B));
+		for (const o of holes) { const p = squareHole(o.s + 2 * RAISE_B + 0.01, 0.04); p.curves.forEach((c) => { for (const k of ['v0', 'v1', 'v2']) if (c[k]) { c[k].x += o.x; c[k].y += o.y; } }); shape.holes.push(p); }
+		return new THREE.ExtrudeGeometry(shape, { depth: 0, bevelEnabled: true, bevelThickness: RAISE_T, bevelSize: RAISE_B, bevelSegments: 1, curveSegments: 8 });
+	}
 	const tunnelGeos = {};
 	function tunnelGeo(size, depth) {
 		const key = size + ':' + depth;
@@ -895,6 +906,9 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			const pane = new THREE.Mesh(paneGeo(f.hw, f.hh, holes), fmat);
 			pane.position.z = -f.d0 - DEPTH;
 			fg.add(pane);
+			const raised = new THREE.Mesh(raisedGeo(f.hw, f.hh, holes), fmat);
+			pane.add(raised);
+			pane.userData.raised = raised;
 			for (const h of holes) {
 				// the tunnel: through to the next room's pane, or (a portal) a short way to its colour
 				// (it sits wholly behind the pane, its rim hidden, so a covered door can't be seen at all)
@@ -916,10 +930,10 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				}
 				// the wall across a door: four strips round a square opening that grows as it opens
 				const cover = new THREE.Group();
-				cover.userData.s = h.s + 0.02;
+				cover.userData.s = h.s + 2 * RAISE_B + 0.03;
 				for (let k = 0; k < 4; k++) cover.add(new THREE.Mesh(UNIT_PLANE, fmat));
 				setOpening(cover, 0);
-				cover.position.set(h.x, h.y, -f.d0 - DEPTH + 0.003);
+				cover.position.set(h.x, h.y, -f.d0 - DEPTH + RAISE_T + 0.003);
 				fg.add(cover);
 				addCover(h.dir, cover);
 			}
@@ -958,6 +972,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			if (sd.flat) continue;
 			sd.pane.geometry.dispose();
 			sd.pane.geometry = paneGeo(sd.f.hw, hh, sd.holes);
+			sd.pane.userData.raised.geometry.dispose();
+			sd.pane.userData.raised.geometry = raisedGeo(sd.f.hw, hh, sd.holes);
 			if (sd.seam.geometry !== GEO.wallSeam.back) sd.seam.geometry.dispose();
 			sd.seam.geometry = k === 0 ? GEO.wallSeam.back : seamGeo(sd.f.hw, hh).back;
 		}
