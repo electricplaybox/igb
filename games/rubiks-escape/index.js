@@ -635,7 +635,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	// chamfered down to the wall. (ExtrudeGeometry's caps are the shape; its middle flares out by
 	// RAISE_B, so the shape is inset by that, and its holes opened out by it, so the base lands just
 	// inside the seams and just clear of each door.) Placed at the pane: its back half is behind it.
-	const RAISE_T = 0.028, RAISE_B = 0.04;
+	const RAISE_T = 0.016, RAISE_B = 0.018;
 	function raisedGeo(hw, hh, holes) {
 		const w = hw - SEAM - RAISE_B - 0.006, h = hh - SEAM - RAISE_B - 0.006;
 		const shape = roundRectPath(new THREE.Shape(), w, h, Math.max(0.01, PANEL_R - RAISE_B));
@@ -659,6 +659,8 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 	// the flood of colour as it's fixed), a standard material with the colour worked out per point
 	const wallMat = () => {
 		const U = { uColor: { value: new THREE.Color('#ffffff') }, uGlitch: { value: 1 }, uTime: { value: 0 }, uWipe: { value: 0 }, uDark: { value: 0 }, uRoomO: { value: new THREE.Vector3() } };
+		// (and a second, for the panels' bevelled edges: the same colour, lit up brighter)
+		const make = (edge) => {
 		const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0, side: THREE.FrontSide });   // (from outside, the near walls fall away)
 		m.onBeforeCompile = (sh) => {
 			Object.assign(sh.uniforms, U);
@@ -674,10 +676,13 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 					hy *= mix(0.3, 0.055 + 0.02 * sin(uTime * 1.6), uDark);
 					diffuseColor.rgb = mix(uColor * mix(0.72, 0.42, smoothstep(0.55, 0.95, lum)), hy, gl);
 					wipeEdge = exp(-pow((uWipe - field) * 14.0, 2.0)) * step(0.001, uWipe) * step(uWipe, 1.2);`)
-				.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * 0.08 + vec3(1.2) * wipeEdge;');
+				.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * ' + (edge ? '0.75 + vec3(0.07)' : '0.08') + ' + vec3(1.2) * wipeEdge;');
 		};
-		m.customProgramCacheKey = () => 'rubiks-wall';
-		return { uniforms: U, wall: m, flat: m, dispose() { m.dispose(); } };
+		m.customProgramCacheKey = () => edge ? 'rubiks-wall-edge' : 'rubiks-wall';
+		return m;
+		};
+		const m = make(false), e = make(true);
+		return { uniforms: U, wall: m, flat: m, edge: e, dispose() { m.dispose(); e.dispose(); } };
 	};
 	// a door into a room that's still broken: a see-through veil of its rainbow across the opening
 	const VEIL = new THREE.ShaderMaterial({
@@ -721,7 +726,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		const eyes = [eye(1), eye(-1)];
 		eyes.forEach((m) => bossBody.add(m));
 		Object.assign(bossG.userData, { eyes });   // (no mouth: just the eyes)
-		// its hands: blocky fists, black, their edges glowing hypercolour, floating either side
+		// its hands: a black cube each, their edges glowing hypercolour, floating either side
 		const handMat = new THREE.MeshStandardMaterial({ color: '#040406', roughness: 0.45, metalness: 0.2, envMapIntensity: 0.2, emissive: '#ffffff', emissiveIntensity: 0 });
 		const block = (g, w, h, d, x, y, z) => {
 			const geo = new THREE.BoxGeometry(w, h, d), m = new THREE.Mesh(geo, handMat);
@@ -730,11 +735,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 		};
 		const hands = [-1, 1].map((sx) => {
 			const g = new THREE.Group();
-			block(g, 0.3, 0.26, 0.22, 0, 0, 0);                                                   // the back of the fist
-			for (let f = 0; f < 4; f++) block(g, 0.07, 0.09, 0.1, -0.105 + f * 0.07, 0.1, 0.14);   // knuckles
-			for (let f = 0; f < 4; f++) block(g, 0.07, 0.12, 0.08, -0.105 + f * 0.07, -0.02, 0.17); // curled fingers
-			block(g, 0.08, 0.15, 0.1, -sx * 0.18, -0.03, 0.08);                                    // the thumb
-			block(g, 0.2, 0.14, 0.16, 0, -0.18, -0.02);                                           // the wrist
+			block(g, 0.32, 0.32, 0.32, 0, 0, 0);   // (each fist: one black cube)
 			g.userData.side = sx;
 			bossG.add(g);
 			return g;
@@ -906,7 +907,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			const pane = new THREE.Mesh(paneGeo(f.hw, f.hh, holes), fmat);
 			pane.position.z = -f.d0 - DEPTH;
 			fg.add(pane);
-			const raised = new THREE.Mesh(raisedGeo(f.hw, f.hh, holes), fmat);
+			const raised = new THREE.Mesh(raisedGeo(f.hw, f.hh, holes), [fmat, mat.edge]);   // (its face; its bevelled edges, brighter)
 			pane.add(raised);
 			pane.userData.raised = raised;
 			for (const h of holes) {
@@ -2257,6 +2258,22 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 				// its eyes drift back to the room
 				st.look = st.look.map((v) => v * Math.max(0, 1 - dt * 1.5));
 			},
+			shatter(c) {
+				let sd = c.seed;
+				const rnd = () => ((sd = (sd * 9301 + 49297) % 233280) / 233280);
+				const NR = 16, rings = [0, 70, 170, 300, 470, 680, 940, 1250, 1700];
+				const ang = []; for (let i = 0; i < NR; i++) ang.push((i + 0.2 + rnd() * 0.6) / NR * Math.PI * 2);
+				const pt = (i, k) => { const r = rings[k] * (k ? 0.82 + rnd() * 0.36 : 0), a = ang[i % NR] + (k ? (rnd() - 0.5) * 0.12 : 0); return [c.x + Math.cos(a) * r, c.y + Math.sin(a) * r]; };
+				const grid = rings.map((_, k) => ang.map((_, i) => pt(i, k)));
+				const out = [];
+				for (let k = 0; k < rings.length - 1; k++) for (let i = 0; i < NR; i++) {
+					const j = (i + 1) % NR;
+					const pts = k === 0 ? [[c.x, c.y], grid[1][i], grid[1][j]] : [grid[k][i], grid[k + 1][i], grid[k + 1][j], grid[k][j]];
+					const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+					out.push({ pts, cx, cy, r: Math.hypot(cx - c.x, cy - c.y), tint: (0.02 + rnd() * 0.1).toFixed(3) });
+				}
+				return out;
+			},
 			leave(st) {
 				st.mode = 'warp'; st.t = 0; st.warp = 0; st.from = st.wall;
 				st.wall = (st.wall + 1 + Math.floor(Math.random() * 2)) % 3;
@@ -2265,32 +2282,46 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			done: (st) => st.hp <= 0 && st.dead > 1.2,
 			// (no health bar: each hit knocks one of its pieces off; the cube and its fists are 3D, bossSync.
 			// Here only the punch: the wall it hit, cracked, and everyone STUNNED for a moment)
-			draw(ctx, st) {
+			draw() {},
+			// (over each whole wall, not just its puzzle's opening)
+			overlay(ctx, st) {
 				const c = st.crack, k = st.stun / this.STUN;
 				if (!c || k <= 0) return;
-				// the crack: jagged lines out from where the fist hit, fading as the stun wears off
+				// the crack: the whole wall it hit shatters into facets, each with a bevelled edge (lit
+				// on the side facing up-left, shadowed opposite), spreading out from the fist, fading as
+				// the stun wears off
+				if (!c.facets) c.facets = this.shatter(c);
+				const age = this.STUN - st.stun;
 				ctx.save();
-				ctx.globalAlpha *= Math.min(1, k * 2);
-				ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.lineJoin = 'miter';
-				ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 18;
-				let sd = c.seed;
-				const rnd = () => ((sd = (sd * 9301 + 49297) % 233280) / 233280);
-				for (let a = 0; a < 9; a++) {
-					let ang = (a / 9) * Math.PI * 2 + rnd() * 0.5, x = c.x, y = c.y;
-					ctx.beginPath(); ctx.moveTo(x, y);
-					for (let s2 = 0; s2 < 5; s2++) {
-						const len = 40 + rnd() * 70;
-						ang += (rnd() - 0.5) * 0.9;
-						x += Math.cos(ang) * len; y += Math.sin(ang) * len;
-						ctx.lineTo(x, y);
+				ctx.beginPath(); ctx.rect(c.wall * W, 0, W, H); ctx.clip();
+				ctx.globalAlpha *= Math.min(1, k * 2.5);
+				ctx.lineJoin = 'round';
+				for (const f of c.facets) {
+					if (age * 4200 < f.r) continue;   // (the break races out from the fist)
+					const P = f.pts, n = P.length, cx = f.cx, cy = f.cy;
+					ctx.beginPath(); P.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
+					ctx.fillStyle = 'rgba(255,255,255,' + f.tint + ')'; ctx.fill();
+					// the bevel: a band round the inside of each edge, shaded by which way it faces
+					const B = 9;
+					const inn = P.map(([x, y]) => { const dx = cx - x, dy = cy - y, d = Math.hypot(dx, dy) || 1, t = Math.min(B, d * 0.4) / d; return [x + dx * t, y + dy * t]; });
+					for (let i = 0; i < n; i++) {
+						const j = (i + 1) % n, [ax, ay] = P[i], [bx, by] = P[j];
+						let nx = by - ay, ny = -(bx - ax); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+						if (nx * (cx - ax) + ny * (cy - ay) < 0) { nx = -nx; ny = -ny; }   // (pointing into the facet)
+						const lit = nx * 0.6 + ny * 0.8;   // (light from the top left)
+						ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.lineTo(inn[j][0], inn[j][1]); ctx.lineTo(inn[i][0], inn[i][1]); ctx.closePath();
+						ctx.fillStyle = lit > 0 ? 'rgba(255,255,255,' + (0.18 + 0.5 * lit).toFixed(3) + ')' : 'rgba(0,0,0,' + (0.15 - 0.45 * lit).toFixed(3) + ')';
+						ctx.fill();
 					}
-					ctx.stroke();
+					// and the crack itself, dark, round it
+					ctx.beginPath(); P.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
+					ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 3; ctx.stroke();
 				}
 				ctx.restore();
 				// everyone stunned: the walls dim, and the word, with its count
 				ctx.save();
 				ctx.fillStyle = 'rgba(0,0,0,' + (0.35 * Math.min(1, k * 3)) + ')';
-				ctx.fillRect(-W, -H, W * 5, H * 3);   // (well past every wall's edges: the layer is drawn scaled)
+				ctx.fillRect(0, 0, W * 3, H);
 				ctx.restore();
 				for (let w = 0; w < 3; w++) {
 					const wob = Math.sin(rt * 14) * 6 * k;
@@ -3076,6 +3107,7 @@ IGB.register('rubiks-escape', function RubiksEscape(stage, playersMeta) {
 			ctx.restore();
 			ctx.restore();
 		}
+		if (P.overlay && !here.solved) P.overlay(ctx, here.p);
 		if (solved) for (let w = 0; w < 3; w++) show.slam(ctx, here.type === 'boss' ? 'DEFEATED!' : 'SOLVED!', wallX(w), PB.y, 130, rs, { font: TITLE_FONT, exact: true, plain: true, fill: '#000000', alpha: 1 - between(rs, DOOR[0] + 0.3, DOOR[1]) });
 	}
 
