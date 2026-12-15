@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>IGB Art Kit</title>
+	<link rel="stylesheet" href="core/artkit/artkit.css">
+</head>
+<body>
+	<header id="bar">
+		<b class="logo">IGB <span>ART KIT</span></b>
+		<span id="gameTitle"></span>
+		<div class="seg" id="skins" title="Which skin's pictures you're looking at and changing">
+			<button data-skin="painted">Painted</button>
+			<button data-skin="outlined">Outlined</button>
+		</div>
+		<span class="grow"></span>
+		<span id="status"></span>
+		<button id="openGame" title="Play the game in a new tab: it starts again with every change you make here">Open game ↗</button>
+		<button id="discard" title="Throw away every change not saved into the project">Discard changes</button>
+		<button id="download" title="Download the game's art file with your changes, to hand over or commit">Download art file</button>
+		<button id="save" class="primary" title="Write your changes into the igb-proto folder on this computer">Save to project</button>
+	</header>
+	<div id="main">
+		<nav id="nav"></nav>
+		<section id="view"></section>
+	</div>
+	<div id="toast"></div>
+	<script type="module" src="core/artkit/artkit.js"></script>
+</body>
+</html>
