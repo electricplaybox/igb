@@ -378,7 +378,7 @@ window.Showtime = function (stage, opts) {
 		wooshLong: ['assets/shared/sfx-woosh-long.mp3', 0.4],
 		woosh: ['assets/shared/sfx-woosh.mp3', 0.4],
 		cheer: ['assets/shared/sfx-cheer.mp3', 0.6],
-		tick: ['assets/shared/sfx-tick.mp3', 0.4],
+		tick: ['assets/shared/sfx-select.mp3', 0.4],
 		tock: ['assets/shared/sfx-tock.mp3', 0.5],
 		coin: ['assets/shared/sfx-coin.mp3', 0.35],
 		buzz: ['assets/shared/sfx-buzz.mp3', 0.5],

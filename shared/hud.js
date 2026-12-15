@@ -17,7 +17,7 @@ window.HUD = function (colour = '#40B0ED') {
 	const audio = new AudioPlayer();
 	audio.add('charge', 'assets/shared/sfx-charge.mp3', 0.3);
 	audio.add('blip', 'assets/shared/sfx-select.mp3', 0.3);
-	audio.add('tick', 'assets/shared/sfx-tick.mp3', 0.3);
+	audio.add('tick', 'assets/shared/sfx-select.mp3', 0.3);
 	audio.add('tock', 'assets/shared/sfx-tock.mp3', 0.3);
 	audio.add('coin', 'assets/shared/sfx-coin.mp3', 0.3);
 	audio.add('music', 'assets/shared/music-tutorial.mp3', 0.3);

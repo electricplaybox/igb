@@ -115,7 +115,7 @@ IGB.register('mystery-maze', function MysteryMazeGame(stage, playersMeta) {
 	audio.add('fall', 'assets/shared/sfx-fall.mp3', 0.3);
 	audio.add('blip', 'assets/shared/sfx-select.mp3', 0.3);
 	audio.add('correct', 'assets/shared/sfx-correct.mp3', 0.3);
-	audio.add('sequence', 'assets/shared/sfx-sequence.mp3', 0.3);
+	audio.add('sequence', 'assets/shared/sfx-reveal.mp3', 0.3);
 	audio.add('music', 'assets/shared/music-run.mp3', 0.3, true);
 
 	/* ---------- colours ---------- */

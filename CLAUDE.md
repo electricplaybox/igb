@@ -18,6 +18,9 @@ game.
 - 3D games are ES modules (`module: true`) using `lib/three/`; copy the shape
   of `games/loop-island/` or `games/red-light-green-light/` (a camera per
   wall, `lib/three/walls.js` for the bloom).
+- Menu icons: `icon: 'assets/icons/<id>.png'` (square), then run
+  `node tools/icon-sheet.mjs`. The menu draws every icon from one spritesheet,
+  `assets/icons/sheet.webp`; an icon left out of it loads its own big file.
 - Assets go in `assets/<id>/`. Only use assets you made or that are openly
   licensed (CC0 or similar). No copyrighted characters, art or music.
 - Run it with `python3 -m http.server 4300` and open

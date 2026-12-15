@@ -105,7 +105,7 @@ IGB.register('plummet-panic', function PlummetPanicGame(stage, playersMeta) {
 	const audio = stage.audio();
 	audio.add('music', 'assets/shared/music-run.mp3', 0.3, true);
 	audio.add('crush', 'assets/plummet-panic/sfx-crush.mp3', 0.3);
-	audio.add('checkpoint', 'assets/shared/sfx-sequence.mp3', 0.3);
+	audio.add('checkpoint', 'assets/shared/sfx-reveal.mp3', 0.3);
 	audio.add('coin', 'assets/shared/sfx-coin.mp3', 0.3);
 
 	/* ---------- art ---------- */

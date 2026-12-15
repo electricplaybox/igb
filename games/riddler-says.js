@@ -145,10 +145,10 @@ IGB.register('riddler-says', function RiddlerSaysGame(stage, playersMeta) {
 	audio.add('tension', A + 'riddler-tension.mp3', 0.5, false, true);
 	audio.add('boom', A + 'riddler-boom.mp3');
 	audio.add('music', A + 'riddler-music.mp3', 0.5, true, false);
-	audio.add('select', A + 'riddler-select.mp3');
+	audio.add('select', 'assets/shared/sfx-select.mp3');
 	audio.add('correct', A + 'riddler-correct.mp3');
 	audio.add('fail', A + 'riddler-fail.mp3');
-	audio.add('incorrect', A + 'riddler-fail-short.mp3');
+	audio.add('incorrect', 'assets/shared/sfx-incorrect.mp3');
 	audio.add('tv-on', A + 'riddler-tv-on.mp3');
 	audio.add('tv-off', A + 'riddler-tv-off.mp3');
 	audio.add('laugh-a', A + 'riddler-laugh.mp3');

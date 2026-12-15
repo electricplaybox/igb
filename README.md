@@ -44,8 +44,10 @@ skip the player picker, and `#<id>` to go straight to a game, e.g.
    `assets/<id>/`. A 3D game is a folder (`games/<id>/index.js`, with
    `module: true, file: 'games/<id>/index.js'` in its manifest entry); copy the
    shape of an existing one such as `games/loop-island/`.
-4. Give it a menu icon (`icon: 'assets/icons/<id>.png'`, square). Without one
-   the menu shows its initials.
+4. Give it a menu icon (`icon: 'assets/icons/<id>.png'`, square), then run
+   `node tools/icon-sheet.mjs`: it packs every icon, cut to 160 x 160 (as big
+   as the menu ever draws one), into one spritesheet, `assets/icons/sheet.webp`,
+   which is all the menu loads. Without an icon the menu shows its initials.
 
 To **update** a prototype, find its id in `games/manifest.js`: its code is
 `games/<id>.js` (or the `file` its entry names) and its assets are in

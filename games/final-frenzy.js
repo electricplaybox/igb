@@ -571,7 +571,7 @@ IGB.register('final-frenzy', function FinalFrenzyGame(stage, playersMeta) {
 	audio.add('blip', 'assets/shared/sfx-select.mp3', 0.1);
 	audio.add('explode', 'assets/shared/sfx-explode.mp3', 0.3);
 	audio.add('coin', 'assets/shared/sfx-coin.mp3', 0.3);
-	audio.add('spawn', 'assets/shared/sfx-sequence.mp3', 0.3);
+	audio.add('spawn', 'assets/shared/sfx-reveal.mp3', 0.3);
 	audio.add('correct-echo', 'assets/shared/sfx-correct-echo.mp3', 0.3);
 
 	audio.add('tutorial-final-frenzy-intro', 'assets/final-frenzy/tutorial-final-frenzy-intro.mp3', 0.5);

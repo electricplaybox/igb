@@ -63,7 +63,17 @@ $(function () {
 	function icon(entry) {
 		const $icon = $('<igb-icon>');
 		const src = iconOf(entry);
-		if (src) $icon.css('background-image', `url("${src}")`);
+		const sheet = IGB.iconSheet, cell = sheet && sheet.cells[entry.icon];
+		if (cell) {
+			// (its cell of the spritesheet, scaled to whatever size the icon is drawn: see tools/icon-sheet.mjs)
+			const T = sheet.cell + sheet.pad * 2, W = sheet.cols * T, H = sheet.rows * T;
+			$icon.css({
+				'background-image': `url("${sheet.file}")`,
+				'background-size': `${W / sheet.cell * 100}% ${H / sheet.cell * 100}%`,
+				'background-position': `${(cell[0] * T + sheet.pad) / (W - sheet.cell) * 100}% ${(cell[1] * T + sheet.pad) / (H - sheet.cell) * 100}%`,
+			});
+		}
+		else if (src) $icon.css('background-image', `url("${src}")`);
 		else $icon.text(entry.name.replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase());
 		return $icon;
 	}
