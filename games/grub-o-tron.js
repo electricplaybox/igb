@@ -36,6 +36,12 @@
  * device is named for what it does, and the hint over each cook is the same
  * thing in two words: GRAB IT, FRY IT, SOAK IT, SERVE IT, BIN IT.
  *
+ * Tickets show the finished dish, not the recipe: chips are sticks, fried is golden (or in a
+ * cone), salted glints, warped is ice-blue. A recipe's steps show under its picture (tagged NEW)
+ * only until the team has served it once. Steps can go in any order. A mutant handed the wrong
+ * thing hints at what's off (TOO PALE, BLAND, TOO NORMAL...) and hands it back; one step too many,
+ * or the wrong food done right, they take for half the money.
+ *
  * Score: a finished dish pays everyone who had a hand in it (grabbed it,
  * worked it, carried it, served it) its price plus a tip for speed. The
  * shifts ramp over the ten minutes: more windows, longer recipes, less
@@ -382,6 +388,17 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		'THE WASTELAND HAS BETTER SERVICE', 'I\'LL HAUNT YOUR FRYER',
 	];
 	const NOPE = ['THAT\'S NOT WHAT I ORDERED!', 'DO I LOOK LIKE I EAT THAT?', 'WRONG! READ THE TICKET!', 'NOPE. NOT TODAY.'];
+	// What a mutant says of a dish that's not quite right: hints, never the machine's name, so the
+	// cooks work out what to do (the user asked for less telling, more working it out, 2026-12-16).
+	// Short a step: they hand it back, and it can still be put right
+	const MISSING = {
+		chop: 'TOO CHUNKY. I WANT STICKS.', fry: 'TOO PALE. I LIKE IT GOLDEN.',
+		salt: 'BLAND! WHERE\'S THE SPARKLE?', warp: 'TOO NORMAL. FROM ANOTHER DIMENSION, PLEASE.',
+	};
+	// one step too many, or the wrong thing done right: they take it, grumbling, for half the money
+	const EXTRA = { chop: 'WHY IS IT IN BITS?', fry: 'UGH, GREASY.', salt: 'TOO SALTY!', warp: 'IT KEEPS FLICKERING...' };
+	const WANT_ING = { spud: 'SOMETHING YELLOW', mutato: 'SOMETHING PURPLE', slop: 'GREEN GOOP' };
+	const MEH = ['IT\'LL DO.', 'I\'VE HAD WORSE. NOT MUCH WORSE.', 'HALF PRICE FOR THAT.', 'CLOSE ENOUGH. BARELY.'];
 
 
 	/* ---------- helpers ---------- */
@@ -414,6 +431,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	const chefs = [];
 	let stations = [];
 	const customers = [null, null, null, null];
+	const learned = new Set();   // recipes served at least once: their tickets stop showing the steps
 	const slotWait = [0, 0, 0, 0];
 	let disp = [];                // the food hatches: each its ingredient, jammed or not
 	let binFlash = 0;
@@ -957,7 +975,15 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		};
 	}
 
-	const sameSteps = (a, b) => a.length === b.length && a.every((s, i) => s === b[i]);
+	// (any order: the ticket shows the finished dish, and a dish looks the same whichever way round it was made)
+	const sameSteps = (a, b) => a.length === b.length && a.every((s) => b.includes(s));
+	// how far a dish is from a part of an order: the wrong food, steps it's short of, steps too many
+	function offBy(item, part) {
+		return { ing: part.ing !== '*' && item.ing !== part.ing, missing: part.steps.filter((st) => !item.steps.includes(st)), extra: item.steps.filter((st) => !part.steps.includes(st)) };
+	}
+	const nearMiss = (o) => !o.missing.length && o.extra.length + (o.ing ? 1 : 0) === 1;
+	const offScore = (o) => (o.ing ? 2 : 0) + o.missing.length + o.extra.length;
+	const EXTRA_SAY = (o, item, part) => o.ing ? 'WRONG ONE. I WANTED ' + (WANT_ING[part.ing] || INGS[part.ing].short) + '.' : EXTRA[o.extra[0]] || pick(NOPE);
 	function fits(item, part) {
 		if (!item || item.burnt || (part.ing !== '*' && item.ing !== part.ing) || part.filled) return false;
 		return part.steps[0] === '*' ? item.steps.length > 0 : sameSteps(item.steps, part.steps);
@@ -970,21 +996,33 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			const item = chefs[i].held;
 			const part = item && cu.parts.find((pt) => fits(item, pt));
 			if (!part) continue;
-			part.filled = true;
-			part.item = item;
-			chefs[i].held = null;
-			for (const n of item.by.concat([i])) if (!cu.by.includes(n)) cu.by.push(n);
-			doing(i, 'serve');
-			show.fx('lockIn', 0.7);
-			if (cu.parts.every((pt) => pt.filled)) complete(cu);
-			else { cu.say = 'AND THE REST?'; cu.sayT = 1.6; murmur(cu, 4); }
+			handOver(cu, part, i, false);
+			return;
+		}
+		// nothing right: a near miss (one step too many, or the wrong food done right) they take, for half
+		const open = cu.parts.filter((pt) => !pt.filled && pt.steps[0] !== '*');
+		for (const i of hit) {
+			const item = chefs[i].held;
+			if (!item || item.burnt) continue;
+			const part = open.find((pt) => nearMiss(offBy(item, pt)));
+			if (!part) continue;
+			const o = offBy(item, part);
+			handOver(cu, part, i, true);
+			if (cu.state === 'wait') { cu.say = EXTRA_SAY(o, item, part) + ' FINE.'; cu.sayT = 2.2; }
 			return;
 		}
 		const holder = hit.find((i) => chefs[i].held);
 		if (holder !== undefined) {
-			cu.say = chefs[holder].held.burnt ? 'IS THAT... CHARCOAL?' : pick(NOPE);
+			const item = chefs[holder].held;
+			// the nearest part of the order, and a hint at what's wrong with it
+			const best = open.map((pt) => [pt, offBy(item, pt)]).sort((a, b) => offScore(a[1]) - offScore(b[1]))[0];
+			cu.say = item.burnt ? 'IS THAT... CHARCOAL?'
+				: !best ? pick(NOPE)
+				: best[1].ing ? EXTRA_SAY(best[1], item, best[0])
+				: best[1].missing.length ? MISSING[best[1].missing[0]] || pick(NOPE)
+				: EXTRA[best[1].extra[0]] || pick(NOPE);
 			murmur(cu, 5, 'cross');
-			cu.sayT = 1.8;
+			cu.sayT = 2.4;
 			show.fx('buzz', 0.5);
 		} else if (cu.sayT <= 0) {
 			cu.say = 'WELL? I\'M WAITING.';
@@ -993,15 +1031,30 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		}
 	}
 
+	function handOver(cu, part, i, off) {
+		const item = chefs[i].held;
+		part.filled = true;
+		part.item = item;
+		part.off = off;
+		chefs[i].held = null;
+		for (const n of item.by.concat([i])) if (!cu.by.includes(n)) cu.by.push(n);
+		doing(i, 'serve');
+		show.fx('lockIn', 0.7);
+		if (cu.parts.every((pt) => pt.filled)) complete(cu);
+		else { cu.say = 'AND THE REST?'; cu.sayT = 1.6; murmur(cu, 4); }
+	}
+
 	function complete(c) {
 		c.state = 'eat';
 		c.stateT = 0;
-		c.say = pick(YUM);
+		const offs = c.parts.filter((pt) => pt.off).length;
+		learned.add(c.recipe.name);   // (served once: from now on its ticket shows only the dish)
+		c.say = offs ? pick(MEH) : pick(YUM);
 		murmur(c, 5, 'happy');
 		c.sayT = 2.6;
 		show.fx('kaching', 0.8);
 		if (phase === 'tutorial') { tut.served++; return; }
-		const price = PRICE[c.recipe.tier];
+		const price = Math.round(PRICE[c.recipe.tier] * (1 - 0.5 * offs / c.parts.length));   // (half for each part that wasn't quite right)
 		const tip = Math.round(price * 0.5 * clamp(c.left / c.patience, 0, 1));
 		for (const i of c.by) {
 			scores[i] += price + tip;
@@ -5019,10 +5072,58 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	// the whole outline, tail and all, draining clockwise from the top middle: the user asked)
 	const BUBBLE = { pad: 18, tail: 30, tailW: 16, line: 6 };
 	const _headV = new THREE.Vector3();
+	// The finished dish as a 2D picture (for tickets): the same sprite, tint and salt the cooks will
+	// see on their trays, cut from the food sheet of whichever skin is showing
+	const picCache = new WeakMap();
+	function foodCanvas(item) {
+		if (!propTex.food) propSprite('food', 0, 1);   // (starts the food sheet loading)
+		const img = propTex.food.image;
+		if (!img || !img.width) return null;
+		const has = (k) => item.steps.includes(k);
+		const ingK = { spud: 0, mutato: 1, slop: 2 }[item.ing] ?? 0, chop = has('chop') && item.ing !== 'slop', fried = has('fry');
+		const idx = chop ? (fried ? 5 + Math.min(ingK, 1) : 3 + Math.min(ingK, 1)) : ingK;
+		const tint = has('warp') ? '#a8f0ff' : fried && !chop ? '#e8b060' : null;
+		if (!picCache.has(img)) picCache.set(img, new Map());
+		const cache = picCache.get(img), key = idx + (tint || '');
+		if (!cache.has(key)) {
+			const sh = PROP_SHEETS.food, b = sh.boxes[idx], k = img.width / sh.w;
+			const cv = document.createElement('canvas');
+			cv.width = Math.round((b[2] - b[0]) * k); cv.height = Math.round((b[3] - b[1]) * k);
+			const g = cv.getContext('2d');
+			g.drawImage(img, b[0] * k, b[1] * k, cv.width, cv.height, 0, 0, cv.width, cv.height);
+			if (tint) {   // (as the sprite's material colour does: multiplied, keeping the picture's own alpha)
+				g.globalCompositeOperation = 'multiply'; g.fillStyle = tint; g.fillRect(0, 0, cv.width, cv.height);
+				g.globalCompositeOperation = 'destination-in'; g.drawImage(img, b[0] * k, b[1] * k, cv.width, cv.height, 0, 0, cv.width, cv.height);
+			}
+			cache.set(key, cv);
+		}
+		return cache.get(key);
+	}
+	function foodPic(ctx, item, x, y, tall) {   // (centred on x, y)
+		const cv = foodCanvas(item);
+		if (!cv) { simpleIcon(ctx, item.ing, x, y, tall * 0.4); return; }
+		const wide = tall * cv.width / cv.height;
+		ctx.drawImage(cv, x - wide / 2, y - tall / 2, wide, tall);
+		if (item.steps.includes('salt')) {   // (salt: glinting specks over the top, as on the trays)
+			const rnd = seeded(7);
+			ctx.save(); ctx.shadowColor = '#eaffd8'; ctx.shadowBlur = 8; ctx.fillStyle = '#ffffff';
+			for (let n = 0; n < 12; n++) { ctx.beginPath(); ctx.arc(x + (rnd() - 0.5) * wide * 0.7, y - tall * (0.5 - rnd() * 0.45), 2.6, 0, Math.PI * 2); ctx.fill(); }
+			ctx.restore();
+		}
+	}
+	// A ticket shows the finished dish. Until the team has served that recipe once, the steps to
+	// make it show under the picture (and a NEW tag); after that, only the dish: what it needs is
+	// worked out from how it looks (the user asked, 2026-12-16)
+	const PIC_ROW = 104, STEP_ROW = 64;
 	function drawOrder(ctx, c, x, headY, w) {
 		w += BUBBLE.pad * 2;
 		const rows = c.parts.length, P = BUBBLE.pad;
-		const h = P + 46 + rows * BROW + 4 + P;
+		const known = learned.has(c.recipe.name) && c.recipe !== PRACTICE;
+		const picH = rows > 1 ? 80 : PIC_ROW, stepH = rows > 1 ? 54 : STEP_ROW;   // (smaller for orders of two or three things, so the ticket still fits over the mutant)
+		const rowH = (r) => c.parts[r].ing === '*' ? BROW : picH + (known ? 0 : stepH);
+		let hRows = 0;
+		for (let r = 0; r < rows; r++) hRows += rowH(r);
+		const h = P + 46 + hRows + 4 + P;
 		const y = Math.max(ORDER_TOP, headY - h - BUBBLE.tail - 4);   // (the tail's tip just over the head; always below the clock and its label)
 		const bob = Math.sin(rt * 2 + c.seed) * 3;
 		ctx.save();
@@ -5060,22 +5161,32 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		}
 		ctx.translate(0, P);   // (everything inside sits within the padding)
 		art.text(ctx, c.recipe.name, 0, 25, { outline: '#000', outlineWidth: 4, size: c.recipe.name.length > 20 ? 20 : 24, weight: 900, font: FONT, fill: '#ffd8f0' });
+		if (!known && c.recipe !== PRACTICE) art.text(ctx, 'NEW', -w / 2 + 34, -P, { outline: '#000', outlineWidth: 4, size: 18, weight: 900, font: FONT, fill: '#ff4aa8' });
+		let top = 46;
 		for (let r = 0; r < rows; r++) {
-			const part = c.parts[r];
-			const ry = 46 + r * BROW + BROW / 2;
-			const steps = part.steps[0] === '*' ? ['*'] : part.steps;
-			const gap = Math.min(84, (w - 2 * P - 44) / Math.max(1, steps.length));   // (big icons, but always inside the box)
-			let px = -(steps.length * gap) / 2;
-			if (part.filled) art.rect(ctx, -w / 2 + P, ry - BROW / 2 + 4, w - 2 * P, BROW - 8, { fill: 'rgba(122,255,58,0.18)' });
-			if (part.ing === '*') art.text(ctx, 'ANY', px, ry, { outline: '#000', outlineWidth: 4, size: 24, weight: 900, font: FONT, fill: '#ffd8f0' });
-			else simpleIcon(ctx, part.ing, px, ry, 35);
-			for (const st of steps) {
-				px += gap;
-				art.text(ctx, '›', px - gap / 2, ry, { outline: '#000', outlineWidth: 4, size: 36, weight: 900, font: FONT, fill: '#c8b8ea' });
-				if (st === '*') art.text(ctx, 'ANY', px, ry, { outline: '#000', outlineWidth: 4, size: 24, weight: 900, font: FONT, fill: '#ffd8f0' });
-				else simpleIcon(ctx, st, px, ry, 35);
+			const part = c.parts[r], rh = rowH(r);
+			if (part.filled) art.rect(ctx, -w / 2 + P, top + 4, w - 2 * P, rh - 8, { fill: 'rgba(122,255,58,0.18)' });
+			if (part.ing === '*') {   // (the practice order: anything at all)
+				const ry = top + rh / 2;
+				art.text(ctx, 'ANY', -42, ry, { outline: '#000', outlineWidth: 4, size: 24, weight: 900, font: FONT, fill: '#ffd8f0' });
+				art.text(ctx, '›', 0, ry, { outline: '#000', outlineWidth: 4, size: 36, weight: 900, font: FONT, fill: '#c8b8ea' });
+				art.text(ctx, 'ANY', 42, ry, { outline: '#000', outlineWidth: 4, size: 24, weight: 900, font: FONT, fill: '#ffd8f0' });
+			} else {
+				foodPic(ctx, { ing: part.ing, steps: part.steps }, 0, top + picH / 2, picH - 12);
+				if (!known) {   // (the steps, smaller, under the picture)
+					const ry = top + picH + stepH / 2 - 4, n = part.steps.length + 1;
+					const gap = Math.min(64, (w - 2 * P - 60) / Math.max(1, n - 1));
+					let px = -((n - 1) * gap) / 2;
+					simpleIcon(ctx, part.ing, px, ry, 25);
+					for (const st of part.steps) {
+						px += gap;
+						art.text(ctx, '›', px - gap / 2, ry, { outline: '#000', outlineWidth: 4, size: 28, weight: 900, font: FONT, fill: '#c8b8ea' });
+						simpleIcon(ctx, st, px, ry, 25);
+					}
+				}
 			}
-			if (part.filled) art.text(ctx, '✓', w / 2 - P - 18, ry, { outline: '#000', outlineWidth: 4, size: 36, weight: 900, font: FONT, fill: '#7aff3a' });
+			if (part.filled) art.text(ctx, '✓', w / 2 - P - 18, top + rh / 2, { outline: '#000', outlineWidth: 4, size: 36, weight: 900, font: FONT, fill: part.off ? '#ffc21a' : '#7aff3a' });
+			top += rh;
 		}
 		ctx.restore();
 	}
