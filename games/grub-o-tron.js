@@ -4586,6 +4586,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		if (!p) {
 			if (parts3.length >= 420) return;
 			p = { s: new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.soft, transparent: true, depthWrite: false })) };
+			p.s.renderOrder = 6;   // (after the neon strip (4) and the light beams (5), so steam rises in front of the strip: the user asked; the wall names (20) still sit over it)
 			parts3.push(p);
 		}
 		Object.assign(p, { alive: true, age: 0, life: o.life || 1, vx: o.vx || 0, vy: o.vy === undefined ? 0.6 : o.vy, vz: o.vz || 0, s0: o.size || 0.3, s1: o.grow || (o.size || 0.3) * 2.2, a: o.alpha || 0.6 });
