@@ -226,14 +226,14 @@ function imageCard(it, sk) {
 
 /* ---------- a sheet: its sprites' boxes and TV screens, dragged about ---------- */
 
-const sheetUi = { zoom: 0, sel: null };   // sel: { box: i } or { box: i, screen: j }
+const sheetUi = { zoom: 0, sel: null };   // sel: { box: i }, { box: i, screen: j } or { box: i, cut: true }
 function renderSheet(it) {
-	const name = it.sheet, sh = cur.sheets[name], hasScreens = !!sh.screens;
+	const name = it.sheet, sh = cur.sheets[name], hasScreens = !!sh.screens, hasCuts = !!sh.cuts;
 	const imgPath = ['images', skin, name];
 	const url = getAt(cur, imgPath) || cur.images.painted[name];
 	const v = $('#view');
 	v.innerHTML = '';
-	v.append(h('h2', {}, it.title), h('p', { class: 'note' }, it.note + ' The boxes are shared by both skins' + (hasScreens ? '; the screens are each skin\'s own, as drawn.' : '.') + ' Drag a box or a corner to change it (arrow keys nudge the selected one, Shift for 10 px).'));
+	v.append(h('h2', {}, it.title), h('p', { class: 'note' }, it.note + ' The boxes are shared by both skins' + (hasScreens ? '; the screens are each skin\'s own, as drawn.' : '.') + (hasCuts ? ' Every head floats clear of its body: the yellow line is where the game splits head from body, so it must run through the empty gap between them (nothing of the figure crossing it). Lift is how far a head was raised on the sheet to clear its body; the game lowers it back by that much.' : '') + ' Drag a box, a corner or a cut line to change it (arrow keys nudge the selected one, Shift for 10 px).'));
 	const main = h('div', { class: 'sheetMain' });
 	const side = h('div', { class: 'side' });
 	v.append(h('div', { class: 'sheet' }, main, side));
@@ -250,7 +250,7 @@ function renderSheet(it) {
 		h('span', { class: 'grow' }),
 		h('span', { class: 'hint' }, 'Zoom'),
 		...[['Fit', 0], ['50%', 0.5], ['100%', 1], ['200%', 2]].map(([t, z]) => h('button', { class: 'small' + (sheetUi.zoom === z ? ' primary' : ''), onclick: () => { sheetUi.zoom = z; render(); } }, t))));
-	main.append(h('div', { class: 'legend' }, h('span', {}, h('i', { style: 'border-color:#fc1992' }), 'sprite box (stands on its bottom edge)'), hasScreens ? h('span', {}, h('i', { style: 'border-color:#2ae8ff' }), 'TV screen (gets a face)') : null));
+	main.append(h('div', { class: 'legend' }, h('span', {}, h('i', { style: 'border-color:#fc1992' }), 'sprite box (stands on its bottom edge)'), hasScreens ? h('span', {}, h('i', { style: 'border-color:#2ae8ff' }), 'TV screen (gets a face)') : null, hasCuts ? h('span', {}, h('i', { style: 'border-color:#ffd23a' }), 'head / body cut') : null));
 	const stage = h('div', { class: 'stage' });
 	main.append(stage);
 	dropTarget(stage, (f) => replace(imgPath, f));
@@ -262,6 +262,7 @@ function renderSheet(it) {
 	let im = null, Z = 1;
 	const boxes = clone(sh.boxes);
 	const screens = hasScreens ? clone(sh.screens[skin]) : null;
+	const cuts = hasCuts ? clone(sh.cuts) : null, lifts = hasCuts ? clone(sh.lifts || sh.cuts.map(() => 0)) : null;
 	const fitZoom = () => (sheetUi.zoom || Math.min(1.5, (stage.clientWidth - 4) / sh.w));
 	function draw() {
 		Z = fitZoom();
@@ -283,13 +284,19 @@ function renderSheet(it) {
 		};
 		boxes.forEach((b, i) => rect(b, '#fc1992', sheetUi.sel && sheetUi.sel.box === i && sheetUi.sel.screen == null, (i + 1) + ' ' + (it.names[i] || '')));
 		if (screens) screens.forEach((list, i) => list.forEach((r, j) => rect(r, '#2ae8ff', sheetUi.sel && sheetUi.sel.box === i && sheetUi.sel.screen === j)));
+		if (cuts) cuts.forEach((y, i) => {
+			const b = boxes[i], on = sheetUi.sel && sheetUi.sel.box === i && sheetUi.sel.cut;
+			ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = on ? 3 : 1.5; ctx.setLineDash(on ? [] : [8, 4]);
+			ctx.beginPath(); ctx.moveTo(b[0] * Z, y * Z); ctx.lineTo(b[2] * Z, y * Z); ctx.stroke(); ctx.setLineDash([]);
+			if (on) { ctx.fillStyle = '#ffd23a'; ctx.fillRect((b[0] + b[2]) / 2 * Z - 6, y * Z - 6, 12, 12); }
+		});
 	}
 	loadImg(url).then((i) => { im = i; draw(); drawThumbs(); });
 	requestAnimationFrame(draw);
 
 	// dragging
 	const at = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / Z, (e.clientY - r.top) / Z]; };
-	const selRect = () => (sheetUi.sel ? (sheetUi.sel.screen != null ? screens[sheetUi.sel.box][sheetUi.sel.screen] : boxes[sheetUi.sel.box]) : null);
+	const selRect = () => (sheetUi.sel && !sheetUi.sel.cut ? (sheetUi.sel.screen != null ? screens[sheetUi.sel.box][sheetUi.sel.screen] : boxes[sheetUi.sel.box]) : null);
 	function hit(x, y) {
 		const tol = 7 / Z, r0 = selRect();
 		if (r0) {
@@ -297,6 +304,7 @@ function renderSheet(it) {
 			for (const [cx, cy] of cs) if (Math.abs(x - r0[cx]) < tol && Math.abs(y - r0[cy]) < tol) return { sel: sheetUi.sel, corner: [cx, cy] };
 		}
 		const inside = (r) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3];
+		if (cuts) for (let i = 0; i < cuts.length; i++) if (Math.abs(y - cuts[i]) < tol && x >= boxes[i][0] && x <= boxes[i][2]) return { sel: { box: i, cut: true } };
 		if (screens) for (let i = 0; i < screens.length; i++) for (let j = 0; j < screens[i].length; j++) if (inside(screens[i][j])) return { sel: { box: i, screen: j } };
 		for (let i = boxes.length - 1; i >= 0; i--) if (inside(boxes[i])) return { sel: { box: i } };
 		return null;
@@ -306,13 +314,14 @@ function renderSheet(it) {
 		const [x, y] = at(e), k = hit(x, y);
 		if (!k) { sheetUi.sel = null; draw(); paintSide(); return; }
 		sheetUi.sel = k.sel;
-		drag = { x, y, corner: k.corner, start: clone(selRect()) };
+		drag = { x, y, corner: k.corner, start: k.sel.cut ? cuts[k.sel.box] : clone(selRect()) };
 		cv.setPointerCapture(e.pointerId);
 		draw(); paintSide();
 	});
 	cv.addEventListener('pointermove', (e) => {
 		const [x, y] = at(e);
-		if (!drag) { const k = hit(x, y); cv.style.cursor = k ? (k.corner ? 'nwse-resize' : 'move') : 'default'; return; }
+		if (!drag) { const k = hit(x, y); cv.style.cursor = k ? (k.corner ? 'nwse-resize' : k.sel.cut ? 'ns-resize' : 'move') : 'default'; return; }
+		if (sheetUi.sel.cut) { cuts[sheetUi.sel.box] = drag.start + Math.round(y - drag.y); draw(); paintNums(); return; }
 		const r = selRect(), s0 = drag.start, dx = Math.round(x - drag.x), dy = Math.round(y - drag.y);
 		if (drag.corner) { r[drag.corner[0]] = s0[drag.corner[0]] + dx; r[drag.corner[1]] = s0[drag.corner[1]] + dy; }
 		else { r[0] = s0[0] + dx; r[2] = s0[2] + dx; r[1] = s0[1] + dy; r[3] = s0[3] + dy; }
@@ -323,9 +332,15 @@ function renderSheet(it) {
 		for (const r of boxes.concat(screens ? screens.flat() : [])) { if (r[0] > r[2]) [r[0], r[2]] = [r[2], r[0]]; if (r[1] > r[3]) [r[1], r[3]] = [r[3], r[1]]; }
 		set(['sheets', name, 'boxes'], boxes, true);
 		if (screens) set(['sheets', name, 'screens', skin], screens, true);
+		if (cuts) { set(['sheets', name, 'cuts'], cuts, true); set(['sheets', name, 'lifts'], lifts, true); }
 		draw(); drawThumbs(); paintSide(true);
 	}
 	keyHandler = (e) => {
+		if (sheetUi.sel && sheetUi.sel.cut && e.target.tagName !== 'INPUT') {
+			const n = e.shiftKey ? 10 : 1, d = { ArrowUp: -n, ArrowDown: n }[e.key];
+			if (d) { e.preventDefault(); cuts[sheetUi.sel.box] += d; commit(); }
+			return;
+		}
 		const r = selRect();
 		if (!r || e.target.tagName === 'INPUT') return;
 		const n = e.shiftKey ? 10 : 1, d = { ArrowLeft: [-n, 0], ArrowRight: [n, 0], ArrowUp: [0, -n], ArrowDown: [0, n] }[e.key];
@@ -334,7 +349,7 @@ function renderSheet(it) {
 	};
 
 	// the sprites, listed
-	const thumbs = [], numsEls = [];
+	const thumbs = [], numsEls = [], cutEls = [];
 	function drawThumbs() {
 		boxes.forEach((b, i) => {
 			const c = thumbs[i]; if (!c || !im) return;
@@ -349,16 +364,23 @@ function renderSheet(it) {
 		numsEls.push([r, ins]);
 		return h('div', { class: 'nums' }, ...['x0', 'y0', 'x1', 'y1'].map((l) => h('label', {}, l)), ...ins);
 	}
-	function paintNums() { for (const [r, ins] of numsEls) ins.forEach((inp, q) => { if (document.activeElement !== inp) inp.value = r[q]; }); }
+	function paintNums() {
+		for (const [r, ins] of numsEls) ins.forEach((inp, q) => { if (document.activeElement !== inp) inp.value = r[q]; });
+		for (const [arr, i, inp] of cutEls) if (document.activeElement !== inp) inp.value = arr[i];
+	}
 	function paintSide(keepScroll) {
 		const top = side.scrollTop;
 		side.innerHTML = '';
-		thumbs.length = 0; numsEls.length = 0;
+		thumbs.length = 0; numsEls.length = 0; cutEls.length = 0;
 		boxes.forEach((b, i) => {
 			const c = h('canvas', { width: 128, height: 128 });
 			thumbs[i] = c;
 			const on = sheetUi.sel && sheetUi.sel.box === i;
 			const body = h('div', { style: 'flex:1;min-width:0' }, h('b', {}, `${i + 1}. ${it.names[i] || ''}`), numRow(b, commit));
+			if (cuts) {   // (where the head comes off, and how far it was raised on the sheet)
+				const num = (arr, lab) => { const inp = h('input', { type: 'number', value: arr[i], onchange: (e) => { arr[i] = Math.round(+e.target.value || 0); commit(); } }); cutEls.push([arr, i, inp]); return [h('label', {}, lab), inp]; };
+				body.append(h('div', { class: 'nums', style: 'grid-template-columns:auto 1fr auto 1fr;align-items:center;margin-top:4px' }, ...num(cuts, 'head cut y'), ...num(lifts, 'lift')));
+			}
 			if (screens) {
 				screens[i].forEach((r, j) => body.append(h('div', { class: 'scr' }, h('div', { class: 'hint' }, `screen ${screens[i].length > 1 ? j + 1 : ''} (${skin})`,
 					screens[i].length > 1 ? h('button', { class: 'small', style: 'margin-left:6px;padding:0 6px', onclick: (e) => { e.stopPropagation(); screens[i].splice(j, 1); sheetUi.sel = { box: i }; commit(); } }, '×') : null), numRow(r, commit))));
@@ -382,6 +404,7 @@ async function guides(it, url) {
 	x.font = `600 ${Math.round(22 * k)}px system-ui`;
 	sh.boxes.forEach((b, i) => { x.strokeStyle = x.fillStyle = '#fc1992'; x.strokeRect(b[0] * k, b[1] * k, (b[2] - b[0]) * k, (b[3] - b[1]) * k); x.fillText(`${i + 1} ${it.names[i] || ''}`, b[0] * k + 4, b[3] * k - 6); });
 	if (sh.screens) for (const list of sh.screens[skin]) for (const r of list) { x.strokeStyle = '#2ae8ff'; x.strokeRect(r[0] * k, r[1] * k, (r[2] - r[0]) * k, (r[3] - r[1]) * k); }
+	if (sh.cuts) sh.cuts.forEach((y, i) => { const b = sh.boxes[i]; x.strokeStyle = '#ffd23a'; x.beginPath(); x.moveTo(b[0] * k, y * k); x.lineTo(b[2] * k, y * k); x.stroke(); });
 	c.toBlob((b) => download(`${GAME}-${it.sheet}-${skin}-guides.png`, b));
 }
 

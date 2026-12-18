@@ -319,7 +319,10 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	// each figure's box on the sheet: the user's line-up, each figure cut out on its own
 	// (three overlapped) and set in a row, 2037 × 636 px ([x0, y0, x1, y1]); the embedded copy is
 	// 1528 px wide. Source: tools/out/customers-lineup-src.webp, the cut-outs customers-lineup.webp.
-	const SHEET = { w: ART.sheets.customers.w, y0: 0, h: ART.sheets.customers.h };
+	// (every figure is drawn with its head floating clear of its body, the user asked, 2026-12-18:
+	// cuts[i] is the y, in sheet px, of the empty band between them; lifts[i] how far that head was
+	// raised on the sheet to clear its body, put back when it's drawn)
+	const SHEET = { w: ART.sheets.customers.w, y0: 0, h: ART.sheets.customers.h, cuts: ART.sheets.customers.cuts, lifts: ART.sheets.customers.lifts };
 	const SPRITES = ART.sheets.customers.boxes;
 	// the dark screens on their TV heads, in the same px (the many-headed one has four)
 	const SCREENS = ART.sheets.customers.screens.painted;
@@ -4015,7 +4018,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	// 2D assets from the line-up's style; drawn by ChatGPT, tools/out/fc2-sprites/fc2-robots2.png):
 	// six of the same little TV-headed cook, one per player colour, a china plate on its head that
 	// carries what it holds; its screen gets a pixel face in the player's colour, like the customers'.
-	const ROBOT_SHEET = { w: ART.sheets.robots.w, h: ART.sheets.robots.h, url: ART.images.painted.robots, boxes: ART.sheets.robots.boxes,
+	const ROBOT_SHEET = { w: ART.sheets.robots.w, h: ART.sheets.robots.h, url: ART.images.painted.robots, boxes: ART.sheets.robots.boxes, cuts: ART.sheets.robots.cuts, lifts: ART.sheets.robots.lifts,
 		screens: ART.sheets.robots.screens.painted.map((r) => r[0]), screensOutlined: ART.sheets.robots.screens.outlined.map((r) => r[0]) };
 	const ROBOT_H = LAY.robotH;   // (how tall a robot stands, plate and all, in metres)
 	let robotTex = null;
@@ -4033,7 +4036,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		g.add(card);
 		void geo;
 		const robotScreens = (look) => [(look === 'outlined' ? ROBOT_SHEET.screensOutlined : ROBOT_SHEET.screens)[k]];
-		const fig = splitFigure(card, mat, ROBOT_SHEET, b, robotScreens(LOOK)[0], pxm);
+		const fig = splitFigure(card, mat, ROBOT_SHEET, b, robotScreens(LOOK)[0], pxm, k);
 		const sprite = fig.body;
 		// (a screen face: addScreens works in sheet px with PX_M; scale its rectangles to fit)
 		const screens = addScreens(fig.pivot, b, pxm / PX_M, robotScreens, w, fig.px, fig.hb, fig);
@@ -4062,14 +4065,19 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		sc.key = key;
 		drawScreen(sc, mode, mode === 'heart' ? '#ff6aa8' : m.colour, t, look, blink);
 	}
-	// Split a painted figure at the neck (the user asked for the TV heads to move on their own):
-	// the body from the cut down, and the head (TV, hood, halo, the lot) from the top to just past
-	// the cut, on a pivot at the neck so it can tilt, bob and nod. The cut sits a little under the
-	// figure's main screen (its bezel). Returns { body, pivot, head, hb } (hb: the body's height).
+	// Split a figure into its head and its body (the user asked for the TV heads to move on their
+	// own): every figure is drawn with its head floating clear of its body, and the sheet gives the
+	// y of the empty band between them (cut) and how far the head was raised on the sheet to clear
+	// its body (lift). The body is the box from the cut down; the head (TV, hood, halo, plate, the
+	// lot) from the top to the cut, on a pivot at the bottom of the head, put back down by its lift.
+	// (A sheet without cuts falls back to guessing a neck a little under the main screen.)
+	// Returns { body, pivot, head, top, hb, px, cut } (hb: the body's height).
 	const HEAD_MOVE = 2.5;   // (how big the heads' moves are: 2.5x the first go, the user asked)
-	function splitFigure(parent, mat, sheet, b, screen, pxm) {
-		const sh = screen[3] - screen[1];
-		const cut = Math.min(b[3] - 20, Math.round(screen[3] + sh * 0.24)), ov = 5;   // (the head runs a few px past the cut: no gap when it tilts)
+	function splitFigure(parent, mat, sheet, b, screen, pxm, i) {
+		const sh = screen[3] - screen[1], given = sheet.cuts && sheet.cuts[i] != null;
+		const cut = given ? sheet.cuts[i] : Math.min(b[3] - 20, Math.round(screen[3] + sh * 0.24));
+		const ov = given ? 0 : 5;   // (a guessed neck: the head runs a few px past the cut, so there's no gap when it tilts)
+		const lift = given && sheet.lifts ? sheet.lifts[i] || 0 : 0;
 		const w = (b[2] - b[0]) * pxm, hb = (b[3] - cut) * pxm, hh = (cut + ov - b[1]) * pxm;
 		const u0 = b[0] / sheet.w, u1 = b[2] / sheet.w, v = (y) => 1 - (y - (sheet.y0 || 0)) / sheet.h;
 		const part = (y0, y1, hgt) => {
@@ -4084,7 +4092,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		body.castShadow = true;
 		const px = ((screen[0] + screen[2]) / 2 - b[0]) * pxm - w / 2;   // (the neck: under the screen's middle)
 		const pivot = new THREE.Group();
-		pivot.position.set(px, hb, 0.004);
+		pivot.position.set(px, hb - lift * pxm, 0.004);
 		body.add(pivot);
 		const hg = part(b[1], cut + ov, hh);
 		hg.translate(-px, hh / 2 - ov * pxm, 0);
@@ -4112,7 +4120,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		void geo;
 		const custScreens = (look) => (look === 'outlined' ? SCREENS_OUTLINED : SCREENS)[type.sprite != null ? type.sprite : 5] || [];
 		const rects = custScreens(LOOK);
-		const fig = splitFigure(card, mat, SHEET, b, rects[0] || [b[0], b[1], b[2], b[1] + (b[3] - b[1]) * 0.25], PX_M * big);
+		const fig = splitFigure(card, mat, SHEET, b, rects[0] || [b[0], b[1], b[2], b[1] + (b[3] - b[1]) * 0.25], PX_M * big, type.sprite != null ? type.sprite : 5);
 		card.position.y = -Math.max(0, h - CUST_TOP);   // (the tall ones stand lower, more of them behind the counter: the user asked)
 		const sprite = fig.body;
 		const screens = addScreens(fig.pivot, b, big, custScreens, w, fig.px, fig.hb, fig);
@@ -4815,7 +4823,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			if (m.headPivot) {   // (the TV head on its own: tilting toward what it's watching, bobbing as it talks, shaking when cross, nodding over its food, jittering in a panic)
 				const hp = m.headPivot, T = rt + c.seed;
 				const K = HEAD_MOVE;   // (bigger moves: the user asked)
-				let tilt = (-clamp(yawOff / 0.3, -1, 1) * 0.1 + Math.sin(T * 1.1) * 0.035) * K, bob = 0, sq = 1;
+				let tilt = (-clamp(yawOff / 0.3, -1, 1) * 0.1 + Math.sin(T * 1.1) * 0.035) * K, bob = Math.sin(T * 2.1) * 0.014, sq = 1;   // (a slow hover: the heads float free of their bodies)
 				if (talking) { tilt += Math.sin(T * 7) * 0.06 * K; bob = Math.abs(Math.sin(T * 9)) * 0.02 * K; }
 				if (angry && !panic) tilt += Math.sin(T * 38) * 0.07 * K;
 				if (panic) { tilt += Math.sin(T * 55) * 0.05 * K; bob += Math.abs(Math.sin(T * 30)) * 0.01 * K; }
@@ -4915,7 +4923,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 					const hp = m.headPivot;
 					const K = HEAD_MOVE;   // (bigger moves: the user asked)
 					hp.rotation.z = lerp(hp.rotation.z, (-Math.sin(m.phase - 0.6) * 0.07 * m.stride - clamp((m.vx || 0) * 0.08, -0.12, 0.12) + (a && a.kind === 'chop' ? Math.sin(u * Math.PI * 6) * 0.1 : 0) + Math.sin(time * 1.3) * 0.02 * (1 - m.stride)) * K, Math.min(1, dt * 12));
-					hp.position.y = (hp.userData.y0 ?? (hp.userData.y0 = hp.position.y)) + (-pulse * 0.02 + Math.abs(Math.sin(m.phase - 0.5)) * 0.012 * m.stride) * K;
+					hp.position.y = (hp.userData.y0 ?? (hp.userData.y0 = hp.position.y)) + (-pulse * 0.02 + Math.abs(Math.sin(m.phase - 0.5)) * 0.012 * m.stride) * K + Math.sin(time * 2.6 + i) * 0.012;   // (and a slow hover: the head floats free)
 				}
 			} else animateBot(m, {
 				dt, time, clock: rt, i, speed, held: !!c.held, act: c.act,
