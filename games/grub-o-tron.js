@@ -61,6 +61,13 @@ import { mergeGeometries } from '../lib/three/addons/utils/BufferGeometryUtils.j
 // every picture, its sprite boxes and the kitchen's layout: edited in the Art Kit (artkit.html?game=grub-o-tron)
 import { ART, CHANNEL as ART_CHANNEL } from './grub-o-tron-art.js';
 
+// the icons (food, tools, bin, serve): one strip drawn in ChatGPT (the user asked, 2026-12-18),
+// ready before anything paints them onto a label
+const ICON_STRIP = new Image();
+if (ART.images.painted.icons) { ICON_STRIP.src = ART.images.painted.icons; await ICON_STRIP.decode().catch(() => {}); }
+const ICON_AT = {};
+(ART.icons?.keys || []).forEach((k, i) => (ICON_AT[k] = i));
+
 IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 
 	const self = this;
@@ -5084,7 +5091,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	const ORDER_TOP = 160;   // (the clock hangs from the top of every wall, its label under it)
 	// (square corners, roomy padding, a straight tail straight down; the patience timer runs round
 	// the whole outline, tail and all, draining clockwise from the top middle: the user asked)
-	const BUBBLE = { pad: 18, tail: 30, tailW: 16, line: 6, lift: 80 };   // (lift: how far above the head the bubble floats, its tail reaching down: the user asked, 2026-12-18)
+	const BUBBLE = { pad: 18, tail: 30, tailW: 16, line: 6, lift: 170 };   // (lift: how far above the head the bubble floats, its tail reaching down: the user asked, twice, 2026-12-18)
 	const _headV = new THREE.Vector3();
 	// The finished dish as a 2D picture (for tickets): the same sprite, tint and salt the cooks will
 	// see on their trays, cut from the food sheet of whichever skin is showing
@@ -5138,7 +5145,8 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		const picH = practice ? 0 : rows > 1 ? 96 : PIC_ROW, stepH = rows > 1 ? 48 : STEP_ROW;
 		const stepsH = practice ? 64 : known ? 0 : rows * stepH;
 		const h = (practice ? P : picH / 2 + 6) + stepsH + NAME_ROW + P;
-		const y = Math.max(ORDER_TOP + picH / 2, headY - h - BUBBLE.tail - 4 - BUBBLE.lift);   // (lifted well above the head; the dishes on top always below the clock and its label)
+		const ceil = Math.abs(x - (W + W / 2)) < w / 2 + 150 ? ORDER_TOP : 30;   // (only bubbles under the clock, in the middle of the wall, keep below it and its label)
+		const y = Math.max(ceil + picH / 2, headY - h - BUBBLE.tail - 4 - BUBBLE.lift);   // (lifted well above the head)
 		const bob = Math.sin(rt * 2 + c.seed) * 3;
 		ctx.save();
 		ctx.translate(x, y + bob);
@@ -5454,6 +5462,12 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		pool.addColorStop(1, 'rgba(4,2,10,0)');
 		ctx.fillStyle = pool;
 		ctx.beginPath(); ctx.arc(0, 0, 28, 0, Math.PI * 2); ctx.fill();
+		if (ICON_AT[key] !== undefined && ICON_STRIP.naturalWidth) {   // (the drawn icon: a disc 20.5 across, its black edge included)
+			const S = ART.icons.size;
+			ctx.drawImage(ICON_STRIP, ICON_AT[key] * S, 0, S, S, -21, -21, 42, 42);
+			ctx.restore();
+			return;
+		}
 		// (a disc filled with the thing's colour, the drawing on it in black: the user asked)
 		ctx.fillStyle = ICON_COLOUR[key] || '#ffe12a';
 		ctx.beginPath(); ctx.arc(0, 0, 19, 0, Math.PI * 2); ctx.fill();
