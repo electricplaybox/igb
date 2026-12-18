@@ -5084,7 +5084,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	const ORDER_TOP = 160;   // (the clock hangs from the top of every wall, its label under it)
 	// (square corners, roomy padding, a straight tail straight down; the patience timer runs round
 	// the whole outline, tail and all, draining clockwise from the top middle: the user asked)
-	const BUBBLE = { pad: 18, tail: 30, tailW: 16, line: 6 };
+	const BUBBLE = { pad: 18, tail: 30, tailW: 16, line: 6, lift: 80 };   // (lift: how far above the head the bubble floats, its tail reaching down: the user asked, 2026-12-18)
 	const _headV = new THREE.Vector3();
 	// The finished dish as a 2D picture (for tickets): the same sprite, tint and salt the cooks will
 	// see on their trays, cut from the food sheet of whichever skin is showing
@@ -5126,7 +5126,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		}
 	}
 	// A ticket shows the finished dish. Until the team has served that recipe once, the steps to
-	// make it show under the picture (and a NEW tag); after that, only the dish: what it needs is
+	// make it show under the picture (no NEW tag: the user asked to remove it, 2026-12-18); after that, only the dish: what it needs is
 	// worked out from how it looks (the user asked, 2026-12-16). The dishes sit on the bubble's top
 	// edge, half out of it, side by side; the name goes along the bottom (the user asked, 2026-12-18)
 	const PIC_ROW = 120, STEP_ROW = 56, NAME_ROW = 40;
@@ -5138,13 +5138,13 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		const picH = practice ? 0 : rows > 1 ? 96 : PIC_ROW, stepH = rows > 1 ? 48 : STEP_ROW;
 		const stepsH = practice ? 64 : known ? 0 : rows * stepH;
 		const h = (practice ? P : picH / 2 + 6) + stepsH + NAME_ROW + P;
-		const y = Math.max(ORDER_TOP + picH / 2, headY - h - BUBBLE.tail - 4);   // (the tail's tip just over the head; the dishes on top always below the clock and its label)
+		const y = Math.max(ORDER_TOP + picH / 2, headY - h - BUBBLE.tail - 4 - BUBBLE.lift);   // (lifted well above the head; the dishes on top always below the clock and its label)
 		const bob = Math.sin(rt * 2 + c.seed) * 3;
 		ctx.save();
 		ctx.translate(x, y + bob);
 		const panic = c.state === 'wait' && c.left / c.patience < 0.25;
 		if (panic) ctx.translate(Math.sin(rt * 40) * 2, 0);
-		const T = BUBBLE.tail, TW = BUBBLE.tailW;
+		const T = clamp(headY - 4 - (y + h), BUBBLE.tail, BUBBLE.tail + BUBBLE.lift), TW = BUBBLE.tailW;   // (the tail reaches on down to the head)
 		// the outline: the box and its tail as one path, clockwise from the top middle
 		// the outline: the box and its tail as one path, the tail in the middle (the user asked)
 		const outline = [[0, 0], [w / 2, 0], [w / 2, h], [TW, h], [0, h + T], [-TW, h], [-w / 2, h], [-w / 2, 0], [0, 0]];
@@ -5181,7 +5181,6 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			foodPic(ctx, { ing: part.ing, steps: part.steps }, px, 0, picH);
 			if (part.filled) art.text(ctx, '✓', px + picH * 0.32, picH * 0.28, { outline: '#000', outlineWidth: 4, size: 34, weight: 900, font: FONT, fill: part.off ? '#ffc21a' : '#7aff3a' });
 		});
-		if (!known && c.recipe !== PRACTICE) art.text(ctx, 'NEW', -w / 2 + 34, 0, { outline: '#000', outlineWidth: 4, size: 18, weight: 900, font: FONT, fill: '#ff4aa8' });
 		// the steps (until it's been served once), a row for each dish
 		let top = practice ? P : picH / 2 + 6;
 		const stepRow = (part, ry) => {
