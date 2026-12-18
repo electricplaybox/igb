@@ -5081,7 +5081,6 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	// A mutant's order, in a speech bubble by its head: each part a row of icons
 	// (the food, then each tool in turn), ticked off as it's handed over; how
 	// patient it still is along the bottom
-	const BROW = 84;
 	const ORDER_TOP = 160;   // (the clock hangs from the top of every wall, its label under it)
 	// (square corners, roomy padding, a straight tail straight down; the patience timer runs round
 	// the whole outline, tail and all, draining clockwise from the top middle: the user asked)
@@ -5128,18 +5127,18 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	}
 	// A ticket shows the finished dish. Until the team has served that recipe once, the steps to
 	// make it show under the picture (and a NEW tag); after that, only the dish: what it needs is
-	// worked out from how it looks (the user asked, 2026-12-16)
-	const PIC_ROW = 104, STEP_ROW = 64;
+	// worked out from how it looks (the user asked, 2026-12-16). The dishes sit on the bubble's top
+	// edge, half out of it, side by side; the name goes along the bottom (the user asked, 2026-12-18)
+	const PIC_ROW = 120, STEP_ROW = 56, NAME_ROW = 40;
 	function drawOrder(ctx, c, x, headY, w) {
 		w += BUBBLE.pad * 2;
 		const rows = c.parts.length, P = BUBBLE.pad;
+		const practice = c.parts[0].ing === '*';
 		const known = learned.has(c.recipe.name) && c.recipe !== PRACTICE;
-		const picH = rows > 1 ? 80 : PIC_ROW, stepH = rows > 1 ? 54 : STEP_ROW;   // (smaller for orders of two or three things, so the ticket still fits over the mutant)
-		const rowH = (r) => c.parts[r].ing === '*' ? BROW : picH + (known ? 0 : stepH);
-		let hRows = 0;
-		for (let r = 0; r < rows; r++) hRows += rowH(r);
-		const h = P + 46 + hRows + 4 + P;
-		const y = Math.max(ORDER_TOP, headY - h - BUBBLE.tail - 4);   // (the tail's tip just over the head; always below the clock and its label)
+		const picH = practice ? 0 : rows > 1 ? 96 : PIC_ROW, stepH = rows > 1 ? 48 : STEP_ROW;
+		const stepsH = practice ? 64 : known ? 0 : rows * stepH;
+		const h = (practice ? P : picH / 2 + 6) + stepsH + NAME_ROW + P;
+		const y = Math.max(ORDER_TOP + picH / 2, headY - h - BUBBLE.tail - 4);   // (the tail's tip just over the head; the dishes on top always below the clock and its label)
 		const bob = Math.sin(rt * 2 + c.seed) * 3;
 		ctx.save();
 		ctx.translate(x, y + bob);
@@ -5174,35 +5173,39 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			trace(part); ctx.stroke();
 			trace(part.map(([px, py]) => [-px, py])); ctx.stroke();
 		}
-		ctx.translate(0, P);   // (everything inside sits within the padding)
-		art.text(ctx, c.recipe.name, 0, 25, { outline: '#000', outlineWidth: 4, size: c.recipe.name.length > 20 ? 20 : 24, weight: 900, font: FONT, fill: '#ffd8f0' });
-		if (!known && c.recipe !== PRACTICE) art.text(ctx, 'NEW', -w / 2 + 34, -P, { outline: '#000', outlineWidth: 4, size: 18, weight: 900, font: FONT, fill: '#ff4aa8' });
-		let top = 46;
-		for (let r = 0; r < rows; r++) {
-			const part = c.parts[r], rh = rowH(r);
-			if (part.filled) art.rect(ctx, -w / 2 + P, top + 4, w - 2 * P, rh - 8, { fill: 'rgba(122,255,58,0.18)' });
-			if (part.ing === '*') {   // (the practice order: anything at all)
-				const ry = top + rh / 2;
-				art.text(ctx, 'ANY', -42, ry, { outline: '#000', outlineWidth: 4, size: 24, weight: 900, font: FONT, fill: '#ffd8f0' });
-				art.text(ctx, '›', 0, ry, { outline: '#000', outlineWidth: 4, size: 36, weight: 900, font: FONT, fill: '#c8b8ea' });
-				art.text(ctx, 'ANY', 42, ry, { outline: '#000', outlineWidth: 4, size: 24, weight: 900, font: FONT, fill: '#ffd8f0' });
-			} else {
-				foodPic(ctx, { ing: part.ing, steps: part.steps }, 0, top + picH / 2, picH - 12);
-				if (!known) {   // (the steps, smaller, under the picture)
-					const ry = top + picH + stepH / 2 - 4, n = part.steps.length + 1;
-					const gap = Math.min(64, (w - 2 * P - 60) / Math.max(1, n - 1));
-					let px = -((n - 1) * gap) / 2;
-					simpleIcon(ctx, part.ing, px, ry, 25);
-					for (const st of part.steps) {
-						px += gap;
-						art.text(ctx, '›', px - gap / 2, ry, { outline: '#000', outlineWidth: 4, size: 28, weight: 900, font: FONT, fill: '#c8b8ea' });
-						simpleIcon(ctx, st, px, ry, 25);
-					}
-				}
+		// the dishes, on the top edge
+		const gapX = rows > 1 ? Math.min(picH * 1.05, (w - 20) / rows) : 0;
+		if (!practice) c.parts.forEach((part, r) => {
+			const px = (r - (rows - 1) / 2) * gapX;
+			if (part.filled) art.circle(ctx, px, 0, picH * 0.46, { fill: 'rgba(122,255,58,0.28)' });
+			foodPic(ctx, { ing: part.ing, steps: part.steps }, px, 0, picH);
+			if (part.filled) art.text(ctx, '✓', px + picH * 0.32, picH * 0.28, { outline: '#000', outlineWidth: 4, size: 34, weight: 900, font: FONT, fill: part.off ? '#ffc21a' : '#7aff3a' });
+		});
+		if (!known && c.recipe !== PRACTICE) art.text(ctx, 'NEW', -w / 2 + 34, 0, { outline: '#000', outlineWidth: 4, size: 18, weight: 900, font: FONT, fill: '#ff4aa8' });
+		// the steps (until it's been served once), a row for each dish
+		let top = practice ? P : picH / 2 + 6;
+		const stepRow = (part, ry) => {
+			const n = part.steps.length + 1;
+			const gap = Math.min(64, (w - 2 * P - 60) / Math.max(1, n - 1));
+			let px = -((n - 1) * gap) / 2;
+			if (part.filled) art.rect(ctx, -w / 2 + P, ry - stepH / 2 + 3, w - 2 * P, stepH - 6, { fill: 'rgba(122,255,58,0.18)' });
+			simpleIcon(ctx, part.ing, px, ry, 22);
+			for (const st of part.steps) {
+				px += gap;
+				art.text(ctx, '›', px - gap / 2, ry, { outline: '#000', outlineWidth: 4, size: 26, weight: 900, font: FONT, fill: '#c8b8ea' });
+				simpleIcon(ctx, st, px, ry, 22);
 			}
-			if (part.filled) art.text(ctx, '✓', w / 2 - P - 18, top + rh / 2, { outline: '#000', outlineWidth: 4, size: 36, weight: 900, font: FONT, fill: part.off ? '#ffc21a' : '#7aff3a' });
-			top += rh;
-		}
+		};
+		if (practice) {   // (the practice order: anything at all)
+			const ry = top + 32;
+			art.text(ctx, 'ANY', -42, ry, { outline: '#000', outlineWidth: 4, size: 24, weight: 900, font: FONT, fill: '#ffd8f0' });
+			art.text(ctx, '›', 0, ry, { outline: '#000', outlineWidth: 4, size: 36, weight: 900, font: FONT, fill: '#c8b8ea' });
+			art.text(ctx, 'ANY', 42, ry, { outline: '#000', outlineWidth: 4, size: 24, weight: 900, font: FONT, fill: '#ffd8f0' });
+			if (c.parts[0].filled) art.text(ctx, '✓', w / 2 - P - 18, ry, { outline: '#000', outlineWidth: 4, size: 36, weight: 900, font: FONT, fill: '#7aff3a' });
+		} else if (!known) c.parts.forEach((part, r) => stepRow(part, top + r * stepH + stepH / 2));
+		top += stepsH;
+		// the name, along the bottom
+		art.text(ctx, c.recipe.name, 0, top + NAME_ROW / 2, { outline: '#000', outlineWidth: 4, size: c.recipe.name.length > 20 ? 20 : 24, weight: 900, font: FONT, fill: '#ffd8f0' });
 		ctx.restore();
 	}
 
