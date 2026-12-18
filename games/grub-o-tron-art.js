@@ -19,8 +19,8 @@ export const TITLE = 'Fission Chips';
 export const META = {
 	groups: [
 		{ id: 'characters', title: 'Characters', items: [
-			{ sheet: 'customers', title: 'Customers', note: 'The mutants who queue at the front counter. Each stands on the bottom of its box; the dark screen on its TV head gets a glowing pixel face. Design rule: every head floats free of its body, with an empty gap between (no neck, nothing crossing the gap), so the game can move the head on its own.', names: ['Brother Static', 'Lil\' Wrench', 'Big Red', 'The Blue Hood', 'Nana Channel', 'The Overlord (the feast)', 'Saint Signal', 'The Enforcer', 'Sparky'] },
-			{ sheet: 'robots', title: 'Player robots', note: 'One cook per player colour. The plate on its head carries the food; its screen gets a face in the player\'s colour. Design rule: the head (with its plate) floats free of the body, with an empty gap between (no neck, no hose, nothing crossing the gap).', names: ['Red', 'Blue', 'Lime', 'Magenta', 'Orange', 'Gold'] },
+			{ sheet: 'customers', title: 'Customers', note: 'The mutants who queue at the front counter. Each stands on the bottom of its box; the dark screen on its TV head gets a glowing pixel face. Design rule: every head is drawn apart from its body, with an empty gap between (no neck, nothing crossing the gap), so the game can move the head on its own; in the game it sits back down on the shoulders.', names: ['Brother Static', 'Lil\' Wrench', 'Big Red', 'The Blue Hood', 'Nana Channel', 'The Overlord (the feast)', 'Saint Signal', 'The Enforcer', 'Sparky'] },
+			{ sheet: 'robots', title: 'Player robots', note: 'One cook per player colour. The plate on its head carries the food; its screen gets a face in the player\'s colour. Design rule: the head (with its plate) is drawn apart from the body, with an empty gap between (no neck, no hose, nothing crossing the gap); in the game it sits back down on the shoulders.', names: ['Red', 'Blue', 'Lime', 'Magenta', 'Orange', 'Gold'] },
 		] },
 		{ id: 'props', title: 'Machines & food', items: [
 			{ sheet: 'dev', title: 'Machines and heaps', note: 'Stand on the counters, always facing the camera.', names: ['Chopper', 'Fryer', 'Salter', 'Warper', 'Binner', 'Spud heap', 'Mutato heap', 'Slop bowl'] },
@@ -178,7 +178,10 @@ export const DATA = /*ART-DATA*/
 			"h": 569,
 			"boxes": [[20, 54, 244, 549], [264, 45, 430, 549], [450, 77, 665, 549], [686, 49, 837, 549], [857, 118, 1093, 549], [1113, 20, 1339, 549], [1359, 49, 1548, 549], [1568, 96, 1764, 549], [1784, 39, 1986, 549]],
 			"cuts": [191, 222, 267, 243, 302, 213, 250, 272, 241],
-			"lifts": [2, 0, 2, 2, 0, 2, 0, 0, 0],
+			"lifts": {
+				"painted": [24, 56, 22, 32, 43, 20, 29, 20, 31],
+				"outlined": [45, 75, 21, 71, 50, 68, 31, 18, 56]
+			},
 			"screens": {
 				"painted": [
 					[[138, 79, 211, 155]],
@@ -209,7 +212,10 @@ export const DATA = /*ART-DATA*/
 			"h": 1056,
 			"boxes": [[25, 26, 363, 516], [390, 26, 726, 516], [754, 26, 1090, 516], [24, 540, 364, 1032], [388, 540, 728, 1032], [752, 540, 1092, 1032]],
 			"cuts": [246, 246, 245, 759, 759, 759],
-			"lifts": [0, 0, 0, 4, 4, 4],
+			"lifts": {
+				"painted": [26, 26, 25, 26, 27, 27],
+				"outlined": [27, 29, 29, 28, 30, 30]
+			},
 			"screens": {
 				"painted": [
 					[[170, 110, 290, 218]],

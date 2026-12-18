@@ -233,7 +233,7 @@ function renderSheet(it) {
 	const url = getAt(cur, imgPath) || cur.images.painted[name];
 	const v = $('#view');
 	v.innerHTML = '';
-	v.append(h('h2', {}, it.title), h('p', { class: 'note' }, it.note + ' The boxes are shared by both skins' + (hasScreens ? '; the screens are each skin\'s own, as drawn.' : '.') + (hasCuts ? ' Every head floats clear of its body: the yellow line is where the game splits head from body, so it must run through the empty gap between them (nothing of the figure crossing it). Lift is how far a head was raised on the sheet to clear its body; the game lowers it back by that much.' : '') + ' Drag a box, a corner or a cut line to change it (arrow keys nudge the selected one, Shift for 10 px).'));
+	v.append(h('h2', {}, it.title), h('p', { class: 'note' }, it.note + ' The boxes are shared by both skins' + (hasScreens ? '; the screens are each skin\'s own, as drawn.' : '.') + (hasCuts ? ' Every head is drawn clear of its body: the yellow line is where the game splits head from body, so it must run through the empty gap between them (nothing of the figure crossing it). Lift is how far (in sheet px) the game brings the head down to sit it on its shoulders: this skin\'s own, as the two drawings leave different gaps.' : '') + ' Drag a box, a corner or a cut line to change it (arrow keys nudge the selected one, Shift for 10 px).'));
 	const main = h('div', { class: 'sheetMain' });
 	const side = h('div', { class: 'side' });
 	v.append(h('div', { class: 'sheet' }, main, side));
@@ -262,7 +262,8 @@ function renderSheet(it) {
 	let im = null, Z = 1;
 	const boxes = clone(sh.boxes);
 	const screens = hasScreens ? clone(sh.screens[skin]) : null;
-	const cuts = hasCuts ? clone(sh.cuts) : null, lifts = hasCuts ? clone(sh.lifts || sh.cuts.map(() => 0)) : null;
+	const perSkinLift = hasCuts && sh.lifts && !Array.isArray(sh.lifts);   // (lifts: one list, or each skin's own)
+	const cuts = hasCuts ? clone(sh.cuts) : null, lifts = hasCuts ? clone((perSkinLift ? sh.lifts[skin] : sh.lifts) || sh.cuts.map(() => 0)) : null;
 	const fitZoom = () => (sheetUi.zoom || Math.min(1.5, (stage.clientWidth - 4) / sh.w));
 	function draw() {
 		Z = fitZoom();
@@ -332,7 +333,7 @@ function renderSheet(it) {
 		for (const r of boxes.concat(screens ? screens.flat() : [])) { if (r[0] > r[2]) [r[0], r[2]] = [r[2], r[0]]; if (r[1] > r[3]) [r[1], r[3]] = [r[3], r[1]]; }
 		set(['sheets', name, 'boxes'], boxes, true);
 		if (screens) set(['sheets', name, 'screens', skin], screens, true);
-		if (cuts) { set(['sheets', name, 'cuts'], cuts, true); set(['sheets', name, 'lifts'], lifts, true); }
+		if (cuts) { set(['sheets', name, 'cuts'], cuts, true); set(perSkinLift ? ['sheets', name, 'lifts', skin] : ['sheets', name, 'lifts'], lifts, true); }
 		draw(); drawThumbs(); paintSide(true);
 	}
 	keyHandler = (e) => {

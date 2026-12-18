@@ -216,6 +216,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		try { localStorage.setItem('fission-look', skin); } catch { /* (not kept) */ }
 		skinUses.forEach(skinFill);
 		for (const f of facePanes) if (f.pane.parent) f.place(f.at(LOOK));
+		for (const f of headSeats) f.seat(LOOK);   // (each skin's drawing needs its own drop to sit the head on its body)
 	}
 	const INK = '#0b0d0c';
 
@@ -3875,6 +3876,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		music: ['..###', '..#.#', '..#.#', '###.#', '##.##', '.....'],
 	};
 	const SCREEN_COLS = 16;
+	const headSeats = [];   // (every head pivot, to re-seat when the skin changes)
 	const facePanes = [];   // (every face pane, to move when the skin changes: the screens sit a little differently)
 	function addScreens(sprite, b, big, rectsAt, w, ox = 0, oy = 0, fig = null) {
 		const out = [];
@@ -4068,8 +4070,10 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 	// Split a figure into its head and its body (the user asked for the TV heads to move on their
 	// own): every figure is drawn with its head floating clear of its body, and the sheet gives the
 	// y of the empty band between them (cut) and how far the head was raised on the sheet to clear
-	// its body (lift). The body is the box from the cut down; the head (TV, hood, halo, plate, the
-	// lot) from the top to the cut, on a pivot at the bottom of the head, put back down by its lift.
+	// its body. The body is the box from the cut down; the head (TV, hood, halo, plate, the lot)
+	// from the top to the cut, on a pivot, brought down by its lift so it sits on its shoulders,
+	// connected (the user asked, 2026-12-18). Lifts are per skin ({ painted, outlined }): the two
+	// drawings leave different gaps.
 	// (A sheet without cuts falls back to guessing a neck a little under the main screen.)
 	// Returns { body, pivot, head, top, hb, px, cut } (hb: the body's height).
 	const HEAD_MOVE = 2.5;   // (how big the heads' moves are: 2.5x the first go, the user asked)
@@ -4077,7 +4081,8 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		const sh = screen[3] - screen[1], given = sheet.cuts && sheet.cuts[i] != null;
 		const cut = given ? sheet.cuts[i] : Math.min(b[3] - 20, Math.round(screen[3] + sh * 0.24));
 		const ov = given ? 0 : 5;   // (a guessed neck: the head runs a few px past the cut, so there's no gap when it tilts)
-		const lift = given && sheet.lifts ? sheet.lifts[i] || 0 : 0;
+		const liftAt = (look) => { const L = given && sheet.lifts; return !L ? 0 : Array.isArray(L) ? L[i] || 0 : ((L[look] || L.painted || [])[i] || 0); };
+		const lift = liftAt(LOOK);
 		const w = (b[2] - b[0]) * pxm, hb = (b[3] - cut) * pxm, hh = (cut + ov - b[1]) * pxm;
 		const u0 = b[0] / sheet.w, u1 = b[2] / sheet.w, v = (y) => 1 - (y - (sheet.y0 || 0)) / sheet.h;
 		const part = (y0, y1, hgt) => {
@@ -4093,6 +4098,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 		const px = ((screen[0] + screen[2]) / 2 - b[0]) * pxm - w / 2;   // (the neck: under the screen's middle)
 		const pivot = new THREE.Group();
 		pivot.position.set(px, hb - lift * pxm, 0.004);
+		headSeats.push({ seat: (look) => { pivot.position.y = hb - liftAt(look) * pxm; pivot.userData.y0 = pivot.position.y; } });
 		body.add(pivot);
 		const hg = part(b[1], cut + ov, hh);
 		hg.translate(-px, hh / 2 - ov * pxm, 0);
@@ -4823,7 +4829,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 			if (m.headPivot) {   // (the TV head on its own: tilting toward what it's watching, bobbing as it talks, shaking when cross, nodding over its food, jittering in a panic)
 				const hp = m.headPivot, T = rt + c.seed;
 				const K = HEAD_MOVE;   // (bigger moves: the user asked)
-				let tilt = (-clamp(yawOff / 0.3, -1, 1) * 0.1 + Math.sin(T * 1.1) * 0.035) * K, bob = Math.sin(T * 2.1) * 0.014, sq = 1;   // (a slow hover: the heads float free of their bodies)
+				let tilt = (-clamp(yawOff / 0.3, -1, 1) * 0.1 + Math.sin(T * 1.1) * 0.035) * K, bob = 0, sq = 1;
 				if (talking) { tilt += Math.sin(T * 7) * 0.06 * K; bob += Math.abs(Math.sin(T * 9)) * 0.045 * K; }   // (a big bob on every syllable: more, the user asked 2026-12-18; on top of the hover)
 				if (angry && !panic) tilt += Math.sin(T * 38) * 0.07 * K;
 				if (panic) { tilt += Math.sin(T * 55) * 0.05 * K; bob += Math.abs(Math.sin(T * 30)) * 0.01 * K; }
@@ -4923,7 +4929,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 					const hp = m.headPivot;
 					const K = HEAD_MOVE;   // (bigger moves: the user asked)
 					hp.rotation.z = lerp(hp.rotation.z, (-Math.sin(m.phase - 0.6) * 0.07 * m.stride - clamp((m.vx || 0) * 0.08, -0.12, 0.12) + (a && a.kind === 'chop' ? Math.sin(u * Math.PI * 6) * 0.1 : 0) + Math.sin(time * 1.3) * 0.02 * (1 - m.stride)) * K, Math.min(1, dt * 12));
-					hp.position.y = (hp.userData.y0 ?? (hp.userData.y0 = hp.position.y)) + (-pulse * 0.02 + Math.abs(Math.sin(m.phase - 0.5)) * 0.012 * m.stride) * K + Math.sin(time * 2.6 + i) * 0.012;   // (and a slow hover: the head floats free)
+					hp.position.y = (hp.userData.y0 ?? (hp.userData.y0 = hp.position.y)) + (-pulse * 0.02 + Math.abs(Math.sin(m.phase - 0.5)) * 0.012 * m.stride) * K;
 				}
 			} else animateBot(m, {
 				dt, time, clock: rt, i, speed, held: !!c.held, act: c.act,
