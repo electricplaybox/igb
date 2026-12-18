@@ -4824,7 +4824,7 @@ IGB.register('grub-o-tron', function GrubOTron(stage, playersMeta) {
 				const hp = m.headPivot, T = rt + c.seed;
 				const K = HEAD_MOVE;   // (bigger moves: the user asked)
 				let tilt = (-clamp(yawOff / 0.3, -1, 1) * 0.1 + Math.sin(T * 1.1) * 0.035) * K, bob = Math.sin(T * 2.1) * 0.014, sq = 1;   // (a slow hover: the heads float free of their bodies)
-				if (talking) { tilt += Math.sin(T * 7) * 0.06 * K; bob = Math.abs(Math.sin(T * 9)) * 0.02 * K; }
+				if (talking) { tilt += Math.sin(T * 7) * 0.06 * K; bob += Math.abs(Math.sin(T * 9)) * 0.045 * K; }   // (a big bob on every syllable: more, the user asked 2026-12-18; on top of the hover)
 				if (angry && !panic) tilt += Math.sin(T * 38) * 0.07 * K;
 				if (panic) { tilt += Math.sin(T * 55) * 0.05 * K; bob += Math.abs(Math.sin(T * 30)) * 0.01 * K; }
 				if (c.state === 'eat') { sq = 1 - Math.abs(Math.sin(T * 8)) * 0.08 * K; tilt += Math.sin(T * 4) * 0.05 * K; }
